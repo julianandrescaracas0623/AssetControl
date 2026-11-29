@@ -1,10 +1,10 @@
 # Tasks 021 — Lista de activos: filtros, orden y espera
 
-Seis tareas, cada una ≤ 1 día, tests primero. Estado: G1–G3 aprobadas el 2026-11-29 (mismas condiciones que `spec.md`). **T1, T2, T3, T5 y T6 HECHAS y aprobadas el 2026-11-29; T4 (docs) hecha el mismo día, a revisar por el reviewer. Nada tiene commit todavía: se comitea al cierre de la spec. Web: 1540 pruebas en verde; backend: 103 pruebas de activos en verde. Sin `[PENDIENTE]`: C2 resolvió el de «Editar» sobre la lista. La deuda y los pendientes del humano están al final.**
+Seis tareas, cada una ≤ 1 día, tests primero. Estado: G1–G3 aprobadas el 2026-11-29 (mismas condiciones que `spec.md`). **Spec CERRADA y en `develop`: backend T1–T2 en db148c6; web T3, T5 y T6 en c30fc5d; docs T4 y cierre en 9a96723. Web: 1540 pruebas en verde; backend: 103 pruebas de activos en verde. Sin `[PENDIENTE]`: C2 resolvió el de «Editar» sobre la lista. La deuda y los pendientes del humano están al final.**
 
 Verificación común: `uv run ruff check .` en `backend`, y `npm run lint` más `npm run typecheck` en `web` cuando la tarea toca la web. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>`.
 
-## T1 — Backend: una consulta por página (req. 1) — HECHA (aprobada por reviewer, security-reviewer y domain-guardian, 2026-11-29; sin commit)
+## T1 — Backend: una consulta por página (req. 1) — HECHA (aprobada por reviewer, security-reviewer y domain-guardian, 2026-11-29; commit db148c6)
 
 - **Resultado:** `buscar()` arma las 25 filas con un `JOIN` a categoría, ubicación y padre del box (ruta «Sala › Box», el mismo texto que `_ruta`) y un `COUNT(*)` aparte sobre el mismo filtro. Con 25 filas no hay un `SELECT` extra por activo. El JSON de la lista no cambia. `vista()` de la ficha no se modifica. El orden por defecto sigue siendo el más reciente primero.
 - **Archivos probables:** `backend/app/activos/service.py` (`buscar`, el armado de la fila de la lista; no `vista()`), `backend/tests/test_activos_busqueda.py`.
@@ -13,7 +13,7 @@ Verificación común: `uv run ruff check .` en `backend`, y `npm run lint` más 
 - **Dependencia:** ninguna.
 - **Agente y revisión:** implementer; reviewer + security-reviewer (SQL y tenant) + domain-guardian (la lista no gana ni pierde precio; la ficha no cambia).
 
-## T2 — Backend: categoría, orden y el mismo Excel (req. 2–8) — HECHA (aprobada por reviewer, security-reviewer y domain-guardian, 2026-11-29; sin commit)
+## T2 — Backend: categoría, orden y el mismo Excel (req. 2–8) — HECHA (aprobada por reviewer, security-reviewer y domain-guardian, 2026-11-29; commit db148c6)
 
 - **Verificado:** T1 + T2, 103 pruebas pytest en verde (`test_activos_busqueda.py` y `test_activos_exportar.py`).
 
@@ -24,7 +24,7 @@ Verificación común: `uv run ruff check .` en `backend`, y `npm run lint` más 
 - **Dependencia:** T1.
 - **Agente y revisión:** implementer; reviewer + security-reviewer (rol, `orden=precio`, exportación, tenant) + domain-guardian (precio, `Decimal`, P13).
 
-## T3 — Web: orden, categoría, vacíos y espera (req. 9–14) — HECHA (aprobada por reviewer y domain-guardian, 2026-11-29; verificada en navegador; lo de escritorio que reabrió C1 lo cerró T5; sin commit)
+## T3 — Web: orden, categoría, vacíos y espera (req. 9–14) — HECHA (aprobada por reviewer y domain-guardian, 2026-11-29; verificada en navegador; lo de escritorio que reabrió C1 lo cerró T5; commit c30fc5d)
 
 > **C1:** el diseño de escritorio de T3 (el `Filtro` de categoría y el `LocationPicker` en la barra de 1440 px) lo sustituye el req. 10 nuevo: filtros en el encabezado. El resto de T3 sigue vigente: orden, vacíos, espera, teléfono y contador sin precio. Lo que falta lo cierra T5. Las capturas de 1440 px que muestren la barra de T3 quedan como históricas y T5 las sustituye. Por el nombre, lo son probablemente `activos-1440-filtro-categoria.png`, `activos-1440-categoria-mobiliario.png`, `admin-1440-05-filtro-categoria-abierto.png` y `admin-1440-06-categoria-aplicada.png`; el designer lo confirma.
 
@@ -48,9 +48,9 @@ Lo aprobó el humano («Adoptarlo en la 021»). Está en el requisito 16, en «C
 
 Lo aprobó el humano («Sí, encabezado fijo»). Lo encontraron el designer y el reviewer en la parte C1 de T5. Está en el requisito 17, en «Criterios de aceptación de C3» y en «Riesgos» de `spec.md`. El diseño, la decisión sobre `TablaDatos` (opción que solo usa Activos) y la alternativa descartada están en `plan.md` («Web › Cambio C3»). Solo web: sin backend, sin migración y sin dependencias nuevas. Lo implementa T6, junto con los menores a–e del reviewer de C1.
 
-## T5 — Web: filtros en el encabezado, menú «Orden», subtítulo y lint (C1), y «Editar» sobre la lista (C2) — HECHA (C1 y C2 aprobadas por reviewer y domain-guardian, 2026-11-29; sin commit)
+## T5 — Web: filtros en el encabezado, menú «Orden», subtítulo y lint (C1), y «Editar» sobre la lista (C2) — HECHA (C1 y C2 aprobadas por reviewer y domain-guardian, 2026-11-29; commit c30fc5d)
 
-> **Estado (2026-11-29):** parte **C1 HECHA y aprobada por el reviewer**; 170 pruebas en verde en los archivos tocados; capturas `c1-*` en `specs/021-lista-activos-filtros-orden/capturas/`. Lo que el reviewer encontró en C1 lo recogió T6. Parte **C2 HECHA**, después de T6, y aprobada por el reviewer. El domain-guardian aprobó T5 y T6 juntas. H3 decidido: el error se avisa una sola vez, dentro del formulario; «No se actualizó: …» solo con el formulario ya cerrado, y un 412 con el formulario cerrado avisa «No se guardó: alguien cambió este activo». H1: si la página se queda sin filas tras guardar, salta a la última página según el total. H4: el foco vuelve al `⋯` que abrió el formulario. Sin commit.
+> **Estado (2026-11-29):** parte **C1 HECHA y aprobada por el reviewer**; 170 pruebas en verde en los archivos tocados; capturas `c1-*` en `specs/021-lista-activos-filtros-orden/capturas/`. Lo que el reviewer encontró en C1 lo recogió T6. Parte **C2 HECHA**, después de T6, y aprobada por el reviewer. El domain-guardian aprobó T5 y T6 juntas. H3 decidido: el error se avisa una sola vez, dentro del formulario; «No se actualizó: …» solo con el formulario ya cerrado, y un 412 con el formulario cerrado avisa «No se guardó: alguien cambió este activo». H1: si la página se queda sin filas tras guardar, salta a la última página según el total. H4: el foco vuelve al `⋯` que abrió el formulario. Commit c30fc5d.
 
 - **Resultado:**
   - En escritorio, Categoría, Ubicación y Estado se filtran desde el encabezado, como describe el req. 10 nuevo. Ya está en el código: T5 lo cubre con pruebas y capturas y corrige lo que no cumpla.
@@ -93,7 +93,7 @@ Lo aprobó el humano («Sí, encabezado fijo»). Lo encontraron el designer y el
   - Sin security-reviewer: C1 y C2 no tocan el backend, los endpoints, los roles ni el SQL. C2 usa el `PATCH /activos/{id}` que ya revisaron las specs 005 y 020. Si T5 tuviera que cambiar algo del servidor, se para y se pide security-reviewer.
 - **Deuda (fuera de C1, ya pasaba antes):** a 375 px, la pestaña «Dados de baja» queda cortada y no hay señal de que la fila de pestañas se desplaza. No entra en T5. Se resuelve en otra tarea o con `/feature`.
 
-## T6 — Web: encabezado fijo en escritorio (C3) y menores del reviewer de C1 — HECHA (aprobada por reviewer y domain-guardian, 2026-11-29; sin commit)
+## T6 — Web: encabezado fijo en escritorio (C3) y menores del reviewer de C1 — HECHA (aprobada por reviewer y domain-guardian, 2026-11-29; commit c30fc5d)
 
 - **Resultado:**
   - Desde `md`, Activos conserva los encabezados, con su orden y sus filtros, visibles y montados mientras carga, sin filas y con error (req. 17). Solo cambia el cuerpo: filas fantasma del esqueleto con «Cargando activos» (`role="status"`), el vacío o el error dentro de la tabla.
@@ -125,7 +125,7 @@ Lo aprobó el humano («Sí, encabezado fijo»). Lo encontraron el designer y el
 - **Agente y revisión:** designer; después reviewer (req. 17, criterios de C3, la opción sin efecto en las demás pantallas, el req. 14 y los menores a–e). El domain-guardian la revisa junto con T5 al final, antes del commit: el contador sigue sin precio en el encabezado, el error y el vacío. Sin security-reviewer: no toca backend, endpoints, roles ni SQL.
 - **Deuda:** el menor e entró (nombre «Ubicación» y descripción «Cargando ubicaciones…» con `aria-describedby`). La captura del menor b (`/plataforma`) queda para el humano. Lo demás, en «Deuda» al final.
 
-## T4 — Cierre de docs (después de T1–T3, T5 y T6) — HECHA (2026-11-29; a revisar por el reviewer; sin commit)
+## T4 — Cierre de docs (después de T1–T3, T5 y T6) — HECHA (2026-11-29; commit 9a96723, con el cierre de la spec)
 
 - **Resultado:** `docs/08-diseno-visual.md` §4.3 deja de marcar como `[PENDIENTE]` la paginación, el orden y el filtro **de Activos**: los resuelve el servidor (25, anterior/siguiente, orden por Código, Nombre y Precio de compra solo admin, filtros de búsqueda, estado, categoría y ubicación). Las demás pantallas de esa sección siguen en `[PENDIENTE]`. §7.7 describe el filtro de categoría (C1: en escritorio, Categoría, Ubicación y Estado en el encabezado de su columna y la barra solo con búsqueda y «Limpiar filtros»; en el teléfono, «Orden», categoría y ubicación en la barra y el estado en las pestañas; el menú «Orden» sin pie «Limpiar»), los encabezados, la ausencia del texto «Orden: más recientes primero», el botón «Orden» del teléfono y los vacíos de esta spec, y quita la nota de la 020 que dejaba la categoría como mejora futura. **(C2)** §7.7 también recoge «Editar» sobre la lista: en el `⋯` de la fila y de la tarjeta, para el admin y el contador (sin precio), con el diálogo centrado desde `md` y la hoja inferior por debajo, los avisos «Se actualizó <nombre>» y «No se actualizó: …», la lista intacta al cerrar y sin «Editar» en un dado de baja. **(C3)** §7.7 recoge que, desde `md`, los encabezados de Activos (orden y filtros) siguen a la vista mientras carga, sin filas y con error, y que el esqueleto, el vacío y el error van dentro del cuerpo de la tabla; §4.3 anota que `TablaDatos` lo ofrece como opción y que las demás tablas siguen sustituyendo la tabla por el estado. Se corrige «Editar (sheet lateral)» de §7.7 y la fila de §3.3 «Admin desde `md`, editar un activo desde la tabla: sheet lateral derecho» (hallazgo H5). `docs/07` CU-CAT-05 cambia solo la precondición: «ficha o fila de la lista, con su `row_version`» (hallazgo H6). La fila «Activos» de §8 se actualiza con los mismos vacíos, para que no contradiga a §7.7. `docs/01-alcance-mvp.md` ajusta la línea de exportar la lista: los filtros vigentes pasan a ser búsqueda, estado, categoría y ubicación, con el mismo orden que la pantalla (spec 021, 2026-11-29); el resto de esa línea (solo admin, precio, sin fila de total, tope 5.000, no es un informe) se conserva.
 - **No hace:** no edita `docs/adr/`. No escribe `MEMORY.md` como si la spec ya estuviera implementada: eso lo actualiza el coordinator al cerrar la implementación, en no más de 50 líneas.
