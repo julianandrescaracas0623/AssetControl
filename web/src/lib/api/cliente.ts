@@ -334,8 +334,18 @@ export const api = {
   resolverCodigo: (token: string, codigo: string) =>
     pedir('get', '/activos/por-codigo', { token, consulta: { codigo } }),
   fichaActivo: (token: string, id: string) => pedir('get', '/activos/{id}', { token, parametros: { id } }),
-  buscarActivos: (token: string, consulta: { q?: string; estado?: string; ubicacion_id?: string; pagina?: number }) =>
-    pedir('get', '/activos', { token, consulta }),
+  buscarActivos: (
+    token: string,
+    consulta: {
+      q?: string
+      estado?: string
+      ubicacion_id?: string
+      pagina?: number
+      categoria_id?: string
+      orden?: 'codigo' | 'nombre' | 'precio'
+      dir?: 'asc' | 'desc'
+    },
+  ) => pedir('get', '/activos', { token, consulta }),
   sugerenciasActivos: (token: string, campo: string, q: string) =>
     pedir('get', '/activos/sugerencias', { token, consulta: { campo, q } }),
   crearActivo: (token: string, cuerpo: Esquemas['CrearActivoBody'] | Esquemas['DuplicarActivoBody']) =>

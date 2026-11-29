@@ -131,7 +131,7 @@ describe('/admin/ubicaciones', () => {
   })
 
   it('con activos dentro, el aviso lleva a la lista filtrada por esa ubicación (spec 005, R10)', async () => {
-    const { catalogo } = abrir()
+    const { catalogo, f } = abrir()
     catalogo.fallar('PATCH /api/ubicaciones/b', () =>
       errorApi(409, 'tiene_activos', 'Tiene 2 activos: muévelos antes de desactivarla.'),
     )
@@ -142,7 +142,11 @@ describe('/admin/ubicaciones', () => {
     expect(await screen.findByText('Tiene 2 activos: muévelos antes de desactivarla.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ver activos' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Activos' })).toBeTruthy()
-    expect(await screen.findByRole('button', { name: /Quitar el filtro de ubicación Consultorios › Box 2/ })).toBeTruthy()
+    // Spec 021, C1: el filtro de ubicación vive en el encabezado de la columna; sin filas
+    // de ese box (este catálogo no tiene activos), la lista dice que nada coincide.
+    await waitFor(() => expect(f.mock.calls.some(([url]) => String(url).startsWith('/api/activos?') && String(url).includes('ubicacion_id=b'))).toBe(true))
+    expect(await screen.findByText('Nada coincide')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeTruthy()
   })
 
   it('desactiva un box y lo puede reactivar', async () => {

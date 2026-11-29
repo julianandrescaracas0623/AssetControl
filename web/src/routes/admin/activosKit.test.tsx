@@ -114,7 +114,7 @@ describe('diseño de Activos (T8): kit', () => {
   it('el filtro de ubicación conserva su buscador (LocationPicker) para listas largas', async () => {
     abrir('/admin/activos')
     await waitFor(() => expect(filas()).toHaveLength(2))
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filtrar por ubicación' }))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Ubicación/ }))
     expect(await screen.findByPlaceholderText('Buscar sala o box…')).toBeTruthy()
   })
 

@@ -86,6 +86,20 @@ describe('TablaDatos: tabla', () => {
     expect(screen.getAllByRole('columnheader')[0].getAttribute('aria-sort')).toBe('descending')
   })
 
+  it('una cifra ordenable alinea el rótulo y después la flecha, al final de la columna', () => {
+    const cambio = vi.fn<(o: OrdenTabla) => void>()
+    const columnas = COLUMNAS.map((c) => (c.id === 'precio' ? { ...c, ordenable: true } : c))
+    tabla({ columnas, onOrdenChange: cambio, orden: { columna: 'precio', direccion: 'asc' } })
+    const th = screen.getAllByRole('columnheader')[3]
+    expect(th.getAttribute('aria-sort')).toBe('ascending')
+    const boton = within(th).getByRole('button', { name: /Precio de compra/ })
+    expect(boton.className).not.toContain('flex-row-reverse')
+    expect(boton.className).toMatch(/ml-auto|justify-end/)
+    expect(boton.lastElementChild?.tagName).toBe('svg')
+    fireEvent.click(boton)
+    expect(cambio).toHaveBeenLastCalledWith({ columna: 'precio', direccion: 'desc' })
+  })
+
   it('fila: doble clic o Enter la abren; un doble clic en un control de la fila no', () => {
     const abrir = vi.fn()
     const menu = vi.fn()
@@ -456,5 +470,125 @@ describe('TablaDatos: relleno compacto en el teléfono', () => {
       expect(c.className.split(/\s+/)).toContain('px-2')
       expect(c.className.split(/\s+/)).toContain('md:px-3')
     }
+  })
+})
+
+// Spec 021, C3 (req. 17): con `encabezadoFijo`, desde md la tabla conserva sus
+// encabezados (con el orden y los filtros) al cargar, sin filas y con error; solo cambia
+// el cuerpo. Sin la opción, los estados sustituyen a la tabla como siempre (pruebas de arriba).
+describe('TablaDatos: encabezado fijo (spec 021, C3)', () => {
+  const COLUMNAS_FILTRO: ColumnaTabla<Fila>[] = [
+    ...COLUMNAS.slice(0, 2),
+    { id: 'ubicacion', encabezado: 'Ubicación', celda: (f) => f.ubicacion, filtro: <button type="button">Ubicación</button> },
+    COLUMNAS[3],
+  ]
+
+  function fija(props: Partial<Parameters<typeof TablaDatos<Fila>>[0]> = {}) {
+    const base = {
+      etiqueta: 'Activos',
+      columnas: COLUMNAS_FILTRO,
+      claveFila: (f: Fila) => f.id,
+      vacio: { titulo: 'Nada coincide', descripcion: 'Prueba con otro código.' },
+      orden: { columna: 'codigo', direccion: 'asc' } as OrdenTabla,
+      onOrdenChange: vi.fn(),
+      encabezadoFijo: true,
+    }
+    const vista = (p: Partial<Parameters<typeof TablaDatos<Fila>>[0]>) => <TablaDatos<Fila> {...base} filas={FILAS} {...p} />
+    const r = render(vista(props))
+    return { ...r, cambiar: (p: Partial<Parameters<typeof TablaDatos<Fila>>[0]>) => r.rerender(vista(p)) }
+  }
+
+  const cuerpo = () => screen.getByRole('table', { name: 'Activos' }).querySelector('tbody') as HTMLElement
+  const encabezados = () => within(screen.getByRole('table', { name: 'Activos' })).getAllByRole('columnheader').map((th) => th.textContent)
+
+  it('cargando: encabezados con su orden y su filtro, filas fantasma ocultas y «Cargando activos»', () => {
+    simularAncho({ movil: false })
+    fija({ filas: undefined, cargando: true })
+    const t = screen.getByRole('table', { name: 'Activos' })
+    expect(encabezados()).toEqual(['Código', 'Nombre', 'Ubicación', 'Precio de compra'])
+    expect(screen.getByRole('columnheader', { name: /^Código/ }).getAttribute('aria-sort')).toBe('ascending')
+    expect(within(screen.getByRole('columnheader', { name: /^Ubicación/ })).getByRole('button', { name: 'Ubicación' })).toBeTruthy()
+    expect(t.getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole('status', { name: 'Cargando activos' }).textContent).toBe('Cargando activos')
+    // Filas fantasma: están, pero ocultas al lector y sin texto; ninguna fila de datos.
+    const fantasmas = Array.from(cuerpo().querySelectorAll('tr'))
+    expect(fantasmas.length).toBeGreaterThan(0)
+    for (const fila of fantasmas) {
+      expect(fila.getAttribute('aria-hidden')).toBe('true')
+      expect(fila.textContent).toBe('')
+    }
+    expect(within(t).getAllByRole('row')).toHaveLength(1)
+    expect(screen.queryByText('Silla ergonómica')).toBeNull()
+  })
+
+  it('vacío: el vacío va dentro del cuerpo, con su acción, y los encabezados siguen', () => {
+    simularAncho({ movil: false })
+    const limpiar = vi.fn()
+    fija({ filas: [], vacio: { titulo: 'Nada coincide', descripcion: 'Prueba con otro código.', accion: <Boton onClick={limpiar}>Limpiar filtros</Boton> } })
+    expect(encabezados()).toEqual(['Código', 'Nombre', 'Ubicación', 'Precio de compra'])
+    const filasCuerpo = within(cuerpo()).getAllByRole('row')
+    expect(filasCuerpo).toHaveLength(1)
+    const celda = within(filasCuerpo[0]).getByRole('cell')
+    expect(celda.getAttribute('colspan')).toBe('4')
+    expect(within(celda).getByText('Nada coincide')).toBeTruthy()
+    fireEvent.click(within(celda).getByRole('button', { name: 'Limpiar filtros' }))
+    expect(limpiar).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('status', { name: 'Cargando activos' })).toBeNull()
+  })
+
+  it('error: el aviso con «Reintentar» va dentro del cuerpo y no hay paginación', () => {
+    simularAncho({ movil: false })
+    const reintentar = vi.fn()
+    fija({
+      filas: undefined,
+      error: { titulo: 'No se pudieron cargar los activos', descripcion: 'Sin conexión.', onReintentar: reintentar },
+      accionesFila: () => <Boton variante="fantasma">⋯</Boton>,
+      paginacion: { desde: 1, hasta: 2, total: 2, hayAnterior: false, haySiguiente: false, onAnterior: vi.fn(), onSiguiente: vi.fn() },
+    })
+    expect(encabezados()).toEqual(['Código', 'Nombre', 'Ubicación', 'Precio de compra', 'Acciones'])
+    const celda = within(cuerpo()).getByRole('cell')
+    expect(celda.getAttribute('colspan')).toBe('5')
+    const aviso = within(celda).getByRole('alert')
+    expect(aviso.textContent).toContain('No se pudieron cargar los activos')
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(reintentar).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByText('Silla ergonómica')).toBeNull()
+  })
+
+  it('el encabezado es el mismo nodo al cargar, con filas, sin filas y con error', () => {
+    simularAncho({ movil: false })
+    const { cambiar } = fija({ filas: FILAS })
+    const thead = screen.getByRole('table').querySelector('thead')
+    const control = screen.getByRole('button', { name: 'Ubicación' })
+    for (const p of [
+      { filas: undefined, cargando: true },
+      { filas: [] },
+      { filas: undefined, error: { titulo: 'No se pudieron cargar los activos' } },
+      { filas: FILAS, error: null },
+    ]) {
+      cambiar(p)
+      expect(screen.getByRole('table').querySelector('thead')).toBe(thead)
+      expect(screen.getByRole('button', { name: 'Ubicación' })).toBe(control)
+    }
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByRole('table').getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('sin filas no hay pie, aunque llegue', () => {
+    simularAncho({ movil: false })
+    fija({ filas: [], pie: [{ contenido: 'Total', columnas: 3 }, { contenido: '$ 1,00', tipo: 'cifra' }] })
+    expect(screen.getByRole('table').querySelector('tfoot')).toBeNull()
+  })
+
+  it('a 375 px la opción no hace nada: tarjetas sin encabezado y estados como siempre', () => {
+    simularAncho({ movil: true })
+    const { cambiar } = fija({ filas: FILAS })
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByRole('columnheader')).toBeNull()
+    expect(within(screen.getByRole('list', { name: 'Activos' })).getAllByRole('listitem')).toHaveLength(2)
+    cambiar({ filas: undefined, cargando: true })
+    expect(screen.getByRole('status', { name: 'Cargando activos' }).getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByRole('table')).toBeNull()
   })
 })

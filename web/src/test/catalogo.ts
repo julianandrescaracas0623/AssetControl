@@ -328,12 +328,40 @@ export function crearCatalogo(
       const texto = (q.get('q') ?? '').toLowerCase()
       const ubicacionId = q.get('ubicacion_id')
       const estado = q.get('estado')
+      const categoriaId = q.get('categoria_id')
+      const orden = q.get('orden')
+      const dir = q.get('dir')
+      // Spec 021: el contador que pide orden=precio recibe 400 y el cuerpo no nombra el precio.
+      if (orden === 'precio' && rol !== 'admin') {
+        return errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.')
+      }
       const encontrados = activos.filter(
         (a) =>
           (!texto || a.codigo.toLowerCase().includes(texto) || a.nombre.toLowerCase().includes(texto)) &&
           (!ubicacionId || a.ubicacion.id === ubicacionId) &&
-          (!estado || a.estado === estado),
+          (!estado || a.estado === estado) &&
+          (!categoriaId || a.categoria.id === categoriaId),
       )
+      if (orden === 'codigo' || orden === 'nombre' || orden === 'precio') {
+        encontrados.sort((a, b) => {
+          const cmp =
+            orden === 'codigo'
+              ? a.codigo < b.codigo
+                ? -1
+                : a.codigo > b.codigo
+                  ? 1
+                  : 0
+              : orden === 'nombre'
+                ? a.nombre.toLowerCase() < b.nombre.toLowerCase()
+                  ? -1
+                  : a.nombre.toLowerCase() > b.nombre.toLowerCase()
+                    ? 1
+                    : 0
+                : centavos(a.precio_compra ?? '0') - centavos(b.precio_compra ?? '0')
+          if (cmp !== 0) return dir === 'desc' ? -cmp : cmp
+          return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+        })
+      }
       const pagina = Number(q.get('pagina') ?? '1')
       return json(200, {
         activos: encontrados.slice((pagina - 1) * 25, pagina * 25).map(sinPrecio),

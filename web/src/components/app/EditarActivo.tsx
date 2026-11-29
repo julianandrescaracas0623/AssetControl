@@ -33,6 +33,7 @@ export function EditarActivo({
   devolverFocoA,
   onCloseAutoFocus,
   rol,
+  desdeLista = false,
 }: {
   activo: Activo
   abierto: boolean
@@ -42,6 +43,11 @@ export function EditarActivo({
   /** A dónde vuelve el foco al cerrar (el botón que lo abrió). */
   devolverFocoA?: RefObject<HTMLElement | null>
   onCloseAutoFocus?: (evento: Event) => void
+  /**
+   * Abierto desde la lista (spec 021, C2): el éxito nombra el activo. Un error se dice una
+   * vez: dentro del formulario si sigue abierto; con un aviso si ya se cerró (H3).
+   */
+  desdeLista?: boolean
 }) {
   // Cada apertura empieza de cero (antes el formulario se desmontaba al cerrar).
   const [ronda, setRonda] = useState(0)
@@ -59,6 +65,7 @@ export function EditarActivo({
       devolverFocoA={devolverFocoA}
       onCloseAutoFocus={onCloseAutoFocus}
       rol={rol}
+      desdeLista={desdeLista}
     />
   )
 }
@@ -76,6 +83,7 @@ function Edicion({
   devolverFocoA,
   onCloseAutoFocus,
   rol,
+  desdeLista,
 }: {
   activo: Activo
   abierto: boolean
@@ -83,6 +91,7 @@ function Edicion({
   devolverFocoA?: RefObject<HTMLElement | null>
   onCloseAutoFocus?: (evento: Event) => void
   rol: Rol
+  desdeLista: boolean
 }) {
   const cerrar = () => onAbierto(false)
   // Spec 016, T10 (Deuda T8 a): la respuesta de un guardado solo cierra este diálogo si
@@ -92,10 +101,28 @@ function Edicion({
   useEffect(() => {
     sigueAbierto.current = abierto
   }, [abierto])
-  const edicion = useEdicionActivo(activo, (_guardado, sinCambios) => {
-    toast.success(sinCambios ? 'Sin cambios que guardar' : 'Cambios guardados')
-    if (sigueAbierto.current) cerrar()
-  }, rol)
+  const edicion = useEdicionActivo(
+    activo,
+    (guardado, sinCambios) => {
+      toast.success(sinCambios ? 'Sin cambios que guardar' : desdeLista ? `Se actualizó ${guardado.nombre}` : 'Cambios guardados')
+      if (sigueAbierto.current) cerrar()
+    },
+    rol,
+    // H3: con el formulario abierto, «No se guardó» (con «Reintentar») ya lo dice al lado de
+    // lo escrito y se queda a la vista; el aviso flotante solo lo repetiría y se iría solo.
+    desdeLista
+      ? (mensaje) => {
+          if (!sigueAbierto.current) toast.error(`No se actualizó: ${mensaje}`)
+        }
+      : undefined,
+    // Un 412 con el formulario ya cerrado: lo escrito no se puede revisar ahí, así que se
+    // avisa para que no se pierda en silencio. Texto fijo: nunca lleva el precio.
+    desdeLista
+      ? () => {
+          if (!sigueAbierto.current) toast.error('No se guardó: alguien cambió este activo')
+        }
+      : undefined,
+  )
   return (
     <Dialogo
       abierto={abierto}

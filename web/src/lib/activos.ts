@@ -90,16 +90,32 @@ export function useActivo(id: string | undefined) {
   })
 }
 
+/**
+ * Buscar activos. `conservarAnterior` (sí, si no se dice) deja la consulta previa en
+ * pantalla mientras llega la nueva: el conteo de escritorio, el buscador global y
+ * «Copiar de un parecido» dependen de eso. La lista de Activos lo pide en falso para
+ * no pintar filas de otra clave (spec 021).
+ */
 export function useBuscarActivos(
-  params: { q?: string; estado?: Activo['estado']; ubicacion_id?: string; pagina?: number },
+  params: {
+    q?: string
+    estado?: Activo['estado']
+    ubicacion_id?: string
+    categoria_id?: string
+    orden?: 'codigo' | 'nombre' | 'precio'
+    dir?: 'asc' | 'desc'
+    pagina?: number
+  },
   activa = true,
+  opciones: { conservarAnterior?: boolean } = {},
 ) {
   const conToken = useApiAutenticada()
+  const conservarAnterior = opciones.conservarAnterior !== false
   return useQuery({
     queryKey: [...CLAVE_ACTIVOS, 'buscar', params],
     enabled: activa,
     retry: false,
-    placeholderData: (previo) => previo,
+    placeholderData: conservarAnterior ? (previo) => previo : undefined,
     queryFn: () => conToken((t) => api.buscarActivos(t, params)),
   })
 }

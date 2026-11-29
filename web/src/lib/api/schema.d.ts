@@ -351,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Buscar por código, nombre o serial; 25 por página, lo más reciente primero */
+        /** Buscar por código, nombre o serial; 25 por página, lo más reciente primero (orden opcional) */
         get: operations["buscarActivos"];
         put?: never;
         /** Dar de alta o duplicar un activo (admin y contador; idempotente por id) */
@@ -3057,6 +3057,12 @@ export interface operations {
                 estado?: components["schemas"]["EstadoActivo"];
                 /** @description Solo los activos de esa ubicación exacta (spec 005, R10). */
                 ubicacion_id?: string;
+                /** @description Solo los activos de esa categoría (UUID exacto). Sin filas, página vacía. */
+                categoria_id?: string;
+                /** @description codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir. */
+                orden?: "codigo" | "nombre" | "precio";
+                /** @description asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora. */
+                dir?: "asc" | "desc";
                 pagina?: number;
             };
             header?: never;
@@ -3139,6 +3145,12 @@ export interface operations {
                 estado?: components["schemas"]["EstadoActivo"];
                 /** @description Solo los activos de esa ubicación exacta. */
                 ubicacion_id?: string;
+                /** @description Solo los activos de esa categoría (UUID exacto). Sin filas, solo el encabezado. */
+                categoria_id?: string;
+                /** @description codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir. El mismo orden que GET /activos. */
+                orden?: "codigo" | "nombre" | "precio";
+                /** @description asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora. */
+                dir?: "asc" | "desc";
             };
             header?: never;
             path?: never;

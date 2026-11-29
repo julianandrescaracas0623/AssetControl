@@ -58,9 +58,12 @@ describe('Activos del contador', () => {
     await waitFor(() => expect(filas()).toHaveLength(2))
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar activos' }), { target: { value: 'silla' } })
     await waitFor(() => expect(filas()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Ubicación/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /Administración/ }))
+    await waitFor(() => expect(enviado(f).some((e) => e.includes('ubicacion_id='))).toBe(true))
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'En reparación' }), { button: 0 })
     await waitFor(() => expect(enviado(f).some((e) => e.startsWith('/api/activos?') && e.includes('estado=en_reparacion'))).toBe(true))
-    expect(screen.getByLabelText('Filtrar por ubicación')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeTruthy()
   })
 
   it('el menú de la fila solo ofrece ver y editar', async () => {
