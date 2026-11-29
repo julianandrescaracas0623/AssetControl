@@ -92,7 +92,7 @@ Reglas: R8; una fila por unidad; el copiado del precio lo hace el servidor (P13)
 
 **CU-CAT-04 Autocompletar y buscar.** Actor: ambos. Sugiere nombre, marca, modelo y `subtipo` desde lo registrado; búsqueda por `codigo`, nombre o `serial` (el serial solo busca, no deduplica). No devuelve precio al contador (P13); el filtrado es del servidor. Contribuye a: C4.
 
-**CU-CAT-05 Editar activo (con conflicto de versión).** Actor: admin y contador (P36, spec 020). Pre: ficha abierta con su `row_version`.
+**CU-CAT-05 Editar activo (con conflicto de versión).** Actor: admin y contador (P36, spec 020). Pre: ficha o fila de la lista de Activos abierta, con su `row_version` (spec 021, C2).
 1. Cambia campos editables: el admin, los del activo (nombre, categoría, precio, marca, etc.; **no** `codigo`); el contador, solo los descriptivos `nombre`, categoría, `marca`, `modelo`, `subtipo`, `serial` y `fecha_compra` (nunca precio, `codigo`, ubicación ni estado). 2. La app envía con `If-Match: row_version`. 3. El servidor guarda, incrementa la versión y escribe eventos en `activo_evento` con su autor (`precio_cambiado`, `categoria_cambiada` con `{antes, despues}`).
 Alternos: falta `If-Match` → `428`; versión desactualizada → `412`; la app avisa y recarga conservando lo escrito para reaplicar; intento de cambiar `codigo` → rechazo; contador que envía un campo fuera de los descriptivos → `400` y el activo no cambia. Al contador, ni el `200` ni el `400` ni el `412` le devuelven precio (P13).
 Reglas: concurrencia optimista (02); `codigo` inmutable; cambios de precio no alteran sesiones cerradas ni `precio_al_contar` (ADR-003); la categoría corregida por el contador solo afecta cálculos futuros, nunca sesiones cerradas ni sus informes (ADR-003). Contribuye a: C3.
