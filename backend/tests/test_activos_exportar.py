@@ -1,8 +1,8 @@
 """Exportar la lista de activos a Excel (spec 015, T4; R1, R1a; A1; Q1–Q4).
 
 - ``GET /activos/exportar`` es solo del admin (``403`` al contador, ``401`` sin sesión)
-  y respeta ``q``, ``estado`` y ``ubicacion_id`` con el mismo resultado y el mismo orden
-  que ``GET /activos`` (una sola consulta, sin paginar).
+  y respeta ``q``, ``estado``, ``ubicacion_id``, ``categoria_id``, ``orden`` y ``dir`` con
+  el mismo resultado y el mismo orden que ``GET /activos`` (una sola consulta, sin paginar).
 - Columnas de Q3 (A), sin fila de total; el dinero es un número desde el ``Decimal``
   exacto con formato COP; ningún texto se vuelve fórmula; cero filas → solo encabezado.
 - Tope técnico de Q4 (B): más filas que ``MAX_FILAS_EXPORTACION`` → ``413``.
@@ -216,6 +216,108 @@ def test_export_has_the_same_rows_and_order_as_the_list_with_each_filter(client)
     assert baja["codigo"] in [f[0] for f in filas(exportar_(client))]
 
 
+def test_export_matches_the_list_for_category_and_order(client):
+    """Misma categoría y el mismo orden que la lista, recorriendo páginas.
+
+    Los anclajes fallan si el archivo (o la lista) se queda en «lo más reciente»
+    o si el precio se ordena como texto (100 antes que 99).
+    """
+    c = Catalogo(client)
+    ids = sorted(uuid.uuid4() for _ in range(26))
+    cero = c.activo(
+        "apple t2x",
+        precio="0.00",
+        categoria=c.mob,
+        ubicacion=c.bodega,
+        id=str(ids[0]),
+        codigo="T2X-10",
+    )
+    diez = c.activo(
+        "Diez t2x",
+        precio="10.00",
+        categoria=c.bio,
+        ubicacion=c.box,
+        id=str(ids[1]),
+        codigo="T2X-2",
+    )
+    for n, id_ in enumerate(ids[2:], start=1):
+        c.activo(
+            "mango t2x" if n % 2 else "Mango t2x",
+            precio="10.00",
+            categoria=c.mob if n % 2 else c.bio,
+            ubicacion=c.bodega if n % 2 else c.box,
+            id=str(id_),
+            codigo=f"T2X-M{n:04d}",
+        )
+    noventa = c.activo(
+        "BANANA t2x",
+        precio="99.00",
+        categoria=c.mob,
+        ubicacion=c.bodega,
+        codigo="T2X-B",
+    )
+    cien = c.activo(
+        "Zebra t2x",
+        precio="100.00",
+        categoria=c.bio,
+        ubicacion=c.box,
+        codigo="T2X-9",
+    )
+    combinaciones = [
+        {},
+        {"categoria_id": c.mob},
+        {"categoria_id": c.bio},
+        {"q": "t2x"},
+        {"ubicacion_id": c.bodega},
+        {"estado": "activo"},
+        {"orden": "codigo", "dir": "asc"},
+        {"orden": "codigo", "dir": "desc"},
+        {"orden": "nombre", "dir": "asc"},
+        {"orden": "nombre", "dir": "desc"},
+        {"orden": "precio", "dir": "asc"},
+        {"orden": "precio", "dir": "desc"},
+        {"orden": "nombre"},
+        {
+            "categoria_id": c.mob,
+            "ubicacion_id": c.bodega,
+            "q": "t2x",
+            "estado": "activo",
+            "orden": "precio",
+            "dir": "desc",
+        },
+    ]
+    for params in combinaciones:
+        assert [f[0] for f in filas(exportar_(client, **params))] == lista_completa(
+            client, **params
+        ), params
+
+    assert lista_completa(client, orden="precio", dir="asc")[0] == cero["codigo"]
+    assert lista_completa(client, orden="precio", dir="asc")[-1] == cien["codigo"]
+    assert lista_completa(client, orden="precio", dir="asc")[-2] == noventa["codigo"]
+    desc_precio = lista_completa(client, orden="precio", dir="desc")
+    assert desc_precio[0] == cien["codigo"]
+    assert desc_precio[1] == noventa["codigo"]
+    assert desc_precio[2] == diez["codigo"]
+    assert lista_completa(client, orden="nombre", dir="asc")[0] == cero["codigo"]
+    assert lista_completa(client, orden="codigo", dir="asc")[:3] == ["T2X-10", "T2X-2", "T2X-9"]
+    de_mobiliario = lista_completa(client, categoria_id=c.mob)
+    assert cero["codigo"] in de_mobiliario
+    assert diez["codigo"] not in de_mobiliario
+    assert cien["codigo"] not in de_mobiliario
+    assert [f[0] for f in filas(exportar_(client, categoria_id=c.mob))] == de_mobiliario
+
+
+def test_export_categoria_of_other_tenant_or_unknown_is_empty(client):
+    c = Catalogo(client)
+    propio = c.activo("Autoclave propio", categoria=c.bio)
+    otro = Catalogo(client, ADMIN_OTRO)
+    ajeno = otro.activo("Autoclave ajeno", categoria=otro.bio)
+    assert [f[0] for f in filas(exportar_(client, categoria_id=c.bio))] == [propio["codigo"]]
+    assert filas(exportar_(client, categoria_id=otro.bio)) == []
+    assert filas(exportar_(client, categoria_id=str(uuid.uuid4()))) == []
+    assert ajeno["codigo"] not in [f[0] for f in filas(exportar_(client))]
+
+
 def test_each_column_has_the_decided_value(client):
     c = Catalogo(client)
     activo = c.activo(
@@ -333,6 +435,10 @@ def test_only_the_admin_exports_and_the_contador_gets_no_price(client):
     assert prohibido.mimetype == "application/json"
     assert "1390000" not in prohibido.get_data(as_text=True)
     assert prohibido.get_json()["error"]["code"] == "prohibido"
+    con_orden = exportar_(client, CONTADOR, orden="precio", categoria_id=c.bio, dir="asc")
+    assert con_orden.status_code == 403
+    assert "1390000" not in con_orden.get_data(as_text=True)
+    assert con_orden.get_json()["error"]["code"] == "prohibido"
     assert exportar_(client, {}).status_code == 401
 
 
@@ -347,7 +453,16 @@ def test_other_tenant_is_not_exported(client):
 
 @pytest.mark.parametrize(
     "params",
-    [{"estado": "otro"}, {"q": "x" * 121}, {"ubicacion_id": "no-es-uuid"}],
+    [
+        {"estado": "otro"},
+        {"q": "x" * 121},
+        {"ubicacion_id": "no-es-uuid"},
+        {"categoria_id": "no-es-uuid"},
+        {"categoria_id": ""},
+        {"orden": ""},
+        {"orden": "estado"},
+        {"orden": "nombre", "dir": "arriba"},
+    ],
 )
 def test_invalid_filters_are_400(client, params):
     response = exportar_(client, **params)

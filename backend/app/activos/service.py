@@ -19,7 +19,7 @@ from decimal import Decimal
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.activos.dominio import normalizar_codigo, parsear_precio
 from app.activos.models import Activo, ActivoEvento
@@ -382,13 +382,17 @@ class Pagina:
     por_pagina: int
 
 
-def _filtro(q: object, estado: object, ubicacion_id: object) -> Select[tuple[Activo]]:
+def _filtro(
+    q: object, estado: object, ubicacion_id: object, categoria_id: object = None
+) -> Select[tuple[Activo]]:
     """Consulta de la lista (sin orden ni página): la comparten la búsqueda y la
-    exportación (spec 015, R1), para que el archivo traiga lo mismo que la pantalla."""
+    exportación (spec 015, R1; spec 021), para que el archivo traiga lo mismo que
+    la pantalla. ``categoria_id`` es igualdad exacta; un UUID sin filas no es error."""
     texto = _consulta_texto(q)
     if estado is not None and estado not in ESTADOS:
         raise ErrorActivo()
     ubicacion = _uuid(ubicacion_id) if ubicacion_id is not None else None
+    categoria = _uuid(categoria_id) if categoria_id is not None else None
     filtro = select(Activo)
     if texto:
         patron = _patron(texto)
@@ -403,12 +407,109 @@ def _filtro(q: object, estado: object, ubicacion_id: object) -> Select[tuple[Act
         filtro = filtro.where(Activo.estado == estado)
     if ubicacion is not None:
         filtro = filtro.where(Activo.ubicacion_id == ubicacion)
+    if categoria is not None:
+        filtro = filtro.where(Activo.categoria_id == categoria)
     return filtro
 
 
-def _orden(filtro: Select[tuple[Activo]]) -> Select[tuple[Activo]]:
-    """Lo más reciente primero; el ``id`` desempata (mismo orden en lista y archivo)."""
-    return filtro.order_by(Activo.creado_en.desc(), Activo.id)
+def _normalizar_orden(orden: object, dir: object) -> tuple[None, None] | tuple[str, str]:
+    """``orden`` ausente ignora ``dir``. Con ``orden``, ``dir`` ausente es ``asc``."""
+    if orden is None:
+        return None, None
+    if not isinstance(orden, str) or orden not in ("codigo", "nombre", "precio"):
+        raise ErrorActivo()
+    if dir is None:
+        return orden, "asc"
+    if not isinstance(dir, str) or dir not in ("asc", "desc"):
+        raise ErrorActivo()
+    return orden, dir
+
+
+def _columna_orden(orden: str):
+    if orden == "codigo":
+        return Activo.codigo
+    if orden == "nombre":
+        return func.lower(Activo.nombre)
+    return Activo.precio_compra
+
+
+def _orden[T](filtro: Select[T], orden: object = None, dir: object = None) -> Select[T]:
+    """Orden de la lista y del Excel (la página con columnas y el ``select`` del archivo).
+
+    Sin ``orden``, lo más reciente primero (``creado_en`` descendente) y ``dir`` se
+    ignora. Con ``orden``, esa columna en ``dir`` (``asc`` si falta) y el ``id``
+    siempre ascendente: ``.asc()`` para que no herede la dirección.
+    """
+    criterio, sentido = _normalizar_orden(orden, dir)
+    if criterio is None:
+        return filtro.order_by(Activo.creado_en.desc(), Activo.id.asc())
+    columna = _columna_orden(criterio)
+    expresion = columna.asc() if sentido == "asc" else columna.desc()
+    return filtro.order_by(expresion, Activo.id.asc())
+
+
+def _texto_ruta(tipo: str | None, nombre: str | None, padre: str | None) -> str:
+    """La misma ruta que ``_ruta``: «sala › box» si es box y hay padre; si no, el nombre."""
+    lugar = nombre or ""
+    if tipo == "box" and padre is not None:
+        return f"{padre} › {lugar}"
+    return lugar
+
+
+def _fila_lista(
+    activo: Activo,
+    categoria_nombre: str | None,
+    ubicacion_nombre: str | None,
+    ubicacion_tipo: str | None,
+    padre_nombre: str | None,
+    *,
+    con_precio: bool,
+) -> dict[str, object]:
+    """Fila de la lista con las mismas claves que ``vista``.
+
+    Categoría, ubicación y padre ya vienen en la consulta de la página: no llama
+    a ``vista`` ni a ``session.get``. ``precio_compra`` solo si ``con_precio``.
+    """
+    datos: dict[str, object] = {
+        "id": str(activo.id),
+        "codigo": activo.codigo,
+        "nombre": activo.nombre,
+        "categoria": {
+            "id": str(activo.categoria_id),
+            "nombre": categoria_nombre or "",
+        },
+        "ubicacion": {
+            "id": str(activo.ubicacion_id),
+            "nombre": ubicacion_nombre or "",
+            "ruta": _texto_ruta(ubicacion_tipo, ubicacion_nombre, padre_nombre),
+        },
+        **{campo: getattr(activo, campo) for campo in OPCIONALES},
+        "fecha_compra": activo.fecha_compra.isoformat() if activo.fecha_compra else None,
+        "estado": activo.estado,
+        "row_version": activo.row_version,
+        "creado_en": activo.creado_en.isoformat(),
+    }
+    if con_precio:
+        datos["precio_compra"] = str(activo.precio_compra)
+    return datos
+
+
+def _consulta_pagina(
+    filtro: Select[tuple[Activo]], numero: int, orden: object = None, dir: object = None
+) -> Select:
+    """La página, en una consulta: categoría, ubicación y el padre del box.
+
+    El ``COUNT`` no usa esta consulta: los joins son de presentación y no deben
+    multiplicar el total.
+    """
+    padre = aliased(Ubicacion)
+    consulta = (
+        filtro.join(Categoria, Categoria.id == Activo.categoria_id)
+        .join(Ubicacion, Ubicacion.id == Activo.ubicacion_id)
+        .outerjoin(padre, padre.id == Ubicacion.padre_id)
+        .add_columns(Categoria.nombre, Ubicacion.nombre, Ubicacion.tipo, padre.nombre)
+    )
+    return _orden(consulta, orden, dir).limit(POR_PAGINA).offset((numero - 1) * POR_PAGINA)
 
 
 def buscar(
@@ -419,8 +520,15 @@ def buscar(
     pagina: object,
     con_precio: bool,
     ubicacion_id: object = None,
+    categoria_id: object = None,
+    orden: object = None,
+    dir: object = None,
 ) -> Pagina:
-    filtro = _filtro(q, estado, ubicacion_id)
+    # El contador no ordena por precio: se rechaza antes de armar ni ejecutar la consulta.
+    if orden == "precio" and not con_precio:
+        raise ErrorActivo()
+    _normalizar_orden(orden, dir)
+    filtro = _filtro(q, estado, ubicacion_id, categoria_id)
     try:
         numero = int(pagina) if pagina is not None else 1
     except (TypeError, ValueError):
@@ -429,9 +537,12 @@ def buscar(
         raise ErrorActivo()
 
     total = session.scalar(select(func.count()).select_from(filtro.subquery()))
-    filas = session.scalars(_orden(filtro).limit(POR_PAGINA).offset((numero - 1) * POR_PAGINA))
+    filas = session.execute(_consulta_pagina(filtro, numero, orden, dir))
     return Pagina(
-        activos=[vista(session, a, con_precio=con_precio) for a in filas],
+        activos=[
+            _fila_lista(activo, categoria, ubicacion, tipo, padre, con_precio=con_precio)
+            for activo, categoria, ubicacion, tipo, padre in filas
+        ],
         total=int(total or 0),
         pagina=numero,
         por_pagina=POR_PAGINA,
@@ -457,15 +568,24 @@ class ExportacionDemasiadoGrande(ErrorActivo):
 
 
 def buscar_todos(
-    session: Session, *, q: object, estado: object, ubicacion_id: object = None
+    session: Session,
+    *,
+    q: object,
+    estado: object,
+    ubicacion_id: object = None,
+    categoria_id: object = None,
+    orden: object = None,
+    dir: object = None,
 ) -> list[Activo]:
     """Todos los activos de la lista con esos filtros, en su orden, sin paginar.
 
     Pide una fila más que el tope: si llega, el archivo sería demasiado grande (``413``)
-    y no se carga el resto.
+    y no se carga el resto. Usa el mismo ``_filtro`` y el mismo ``_orden`` que la lista.
     """
+    _normalizar_orden(orden, dir)
     tope = MAX_FILAS_EXPORTACION
-    filas = list(session.scalars(_orden(_filtro(q, estado, ubicacion_id)).limit(tope + 1)))
+    consulta = _orden(_filtro(q, estado, ubicacion_id, categoria_id), orden, dir)
+    filas = list(session.scalars(consulta.limit(tope + 1)))
     if len(filas) > tope:
         raise ExportacionDemasiadoGrande(tope)
     return filas

@@ -124,6 +124,9 @@ def buscar() -> ResponseReturnValue:
             q=request.args.get("q"),
             estado=request.args.get("estado"),
             ubicacion_id=request.args.get("ubicacion_id"),
+            categoria_id=request.args.get("categoria_id"),
+            orden=request.args.get("orden"),
+            dir=request.args.get("dir"),
             pagina=request.args.get("pagina"),
             con_precio=_es_admin(),
         )
@@ -184,6 +187,9 @@ def exportar_lista() -> ResponseReturnValue:
             q=request.args.get("q"),
             estado=request.args.get("estado"),
             ubicacion_id=request.args.get("ubicacion_id"),
+            categoria_id=request.args.get("categoria_id"),
+            orden=request.args.get("orden"),
+            dir=request.args.get("dir"),
         )
     except service.ErrorActivo as exc:
         return _error(exc)
