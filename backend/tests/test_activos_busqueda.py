@@ -311,9 +311,7 @@ def _alta_sqlp(client, sede_id: str, indice: int) -> None:
         headers=ADMIN,
     )
     assert sala.status_code == 201, sala.get_json()
-    categoria = client.post(
-        "/categorias", json={"nombre": f"Cat SQLP {indice}"}, headers=ADMIN
-    )
+    categoria = client.post("/categorias", json={"nombre": f"Cat SQLP {indice}"}, headers=ADMIN)
     assert categoria.status_code == 201, categoria.get_json()
     alta = client.post(
         "/activos",
@@ -336,9 +334,7 @@ def test_list_page_selects_do_not_grow_from_one_row_to_twenty_five(client, bus_a
     Son el ``COUNT`` (sin los joins de presentación) y la página. Si ``buscar``
     hiciera un ``session.get`` por activo, la de 25 sumaría sentencias.
     """
-    sede = client.post(
-        "/ubicaciones", json={"nombre": "Sede SQLP", "tipo": "sede"}, headers=ADMIN
-    )
+    sede = client.post("/ubicaciones", json={"nombre": "Sede SQLP", "tipo": "sede"}, headers=ADMIN)
     assert sede.status_code == 201, sede.get_json()
     sede_id = sede.get_json()["ubicacion"]["id"]
     _alta_sqlp(client, sede_id, 0)
