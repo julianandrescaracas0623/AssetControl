@@ -1,5 +1,5 @@
 import { CircleAlert, RefreshCw, X } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { CampoFoto, EstadoFoto } from '@/components/app/CampoFoto'
@@ -20,7 +20,7 @@ import {
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel } from '@/components/kit'
+import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useDensidad } from '@/hooks/use-densidad'
 import { useEsEscritorio } from '@/hooks/use-escritorio'
 import type { Activo } from '@/lib/activos'
@@ -48,6 +48,9 @@ import { CabeceraEscritorio } from './Escritorio'
 // otro» encima; los datos en paneles blancos sobre la página; controles de 48 px.
 // Escritorio: encabezado de página, el formulario en un panel con su pie de acciones y la
 // columna derecha con paneles. Mismos pasos, mismos campos y las mismas llamadas.
+// Spec 022, T1 (D5): al guardar con errores, la pantalla va al primero en el orden visual
+// (`useIrAlPrimerError`); «Más datos» plegado se abre si el error está dentro. El código fijo
+// no es un control: se marca con `data-invalido` y `tabIndex={-1}` para recibir el foco.
 
 const rutaActivo = (codigo: string) => `/contar/activo/${encodeURIComponent(codigo)}`
 
@@ -66,6 +69,8 @@ export default function Alta() {
   const categorias = useCategorias()
   const ubicaciones = useUbicaciones()
   const [registrado, setRegistrado] = useState<Activo | null>(null)
+  const formulario = useRef<HTMLFormElement>(null)
+  useIrAlPrimerError(formulario, alta.intento)
   const { campos, errores, copiado, duplicando } = alta
   // Sin código en la URL, o ya en el siguiente activo, el código se escribe o se escanea.
   const codigoEditable = !codigo || alta.ronda > 0
@@ -198,12 +203,21 @@ export default function Alta() {
     </p>
   )
 
+  // El código fijo no es un control, pero con error recibe el foco (spec 022, T1).
+  const codigoFijoAria = {
+    tabIndex: -1,
+    'data-invalido': errores.codigo ? 'true' : undefined,
+    'aria-describedby': errores.codigo ? 'codigo-error' : undefined,
+  }
+
   const codigoFijo = escritorio ? (
     <>
       <div className="flex items-center gap-3 border-b bg-muted/40 px-5 py-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-etiqueta font-normal text-muted-foreground">Código del sticker · nuevo</p>
-          <p className="font-mono text-lg tracking-wider break-all">{codigo}</p>
+          <p {...codigoFijoAria} className="rounded-sm font-mono text-lg tracking-wider break-all">
+            {codigo}
+          </p>
         </div>
         <Confirmacion alta={alta} texto="Coincide con el sticker" />
       </div>
@@ -213,7 +227,9 @@ export default function Alta() {
     <Panel>
       <div className="flex flex-col gap-1">
         <p className="text-etiqueta font-normal text-muted-foreground">Código del sticker · nuevo</p>
-        <p className="font-mono text-xl tracking-wider break-all">{codigo}</p>
+        <p {...codigoFijoAria} className="rounded-sm font-mono text-xl tracking-wider break-all">
+          {codigo}
+        </p>
         <Confirmacion alta={alta} texto="Coincide" />
         {errorCodigo}
       </div>
@@ -271,6 +287,8 @@ export default function Alta() {
           cargando={ubicaciones.isPending}
           valor={campos.ubicacion || undefined}
           onChange={(v) => alta.cambiar('ubicacion', v)}
+          aria-invalid={Boolean(errores.ubicacion)}
+          aria-describedby={errores.ubicacion ? 'ubicacion-error' : 'ubicacion-ayuda'}
           className={claseControlAlta(alta, 'ubicacion', cn('md:h-control', errores.ubicacion && 'border-destructive'))}
         />
       </MarcoCampo>
@@ -302,7 +320,7 @@ export default function Alta() {
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="flex min-w-0 flex-col gap-4">
               {avisos}
-              <form id="alta" noValidate onSubmit={enviar} {...teclas}>
+              <form id="alta" ref={formulario} noValidate onSubmit={enviar} {...teclas}>
                 <Panel
                   relleno={false}
                   pie={
@@ -370,7 +388,7 @@ export default function Alta() {
       }
     >
       <h1 className="sr-only">Registrar activo</h1>
-      <form id="alta" noValidate onSubmit={enviar} {...teclas} className="flex flex-col gap-4">
+      <form id="alta" ref={formulario} noValidate onSubmit={enviar} {...teclas} className="flex flex-col gap-4">
         {avisos}
         {codigoEditable ? (
           <Panel>

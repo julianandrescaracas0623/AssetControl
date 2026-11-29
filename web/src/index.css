@@ -212,6 +212,13 @@
     -webkit-appearance: none;
     appearance: none;
   }
+  /* Spec 022, T1 (D5): al ir al primer error, el campo no queda bajo la cabecera pegajosa
+     (56 px) ni bajo la barra de acciones fija del teléfono (hasta ~11 rem en el conteo). */
+  [aria-invalid='true'],
+  [data-invalido='true'] {
+    scroll-margin-top: 5rem;
+    scroll-margin-bottom: 11rem;
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;

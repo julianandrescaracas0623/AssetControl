@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { act } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { guardarSala } from '@/lib/conteo'
@@ -22,8 +22,8 @@ vi.mock('@/lib/lector', async (original) => ({
   crearLectorZxing: (...args: Parameters<import('@/lib/lector').CrearLector>) => lector.actual!.crear(...args),
 }))
 
-function abrir(path: string, rol: Rol = 'admin', catalogo = catalogoDemo(rol)) {
-  simularAncho({ movil: rol === 'contador' })
+function abrir(path: string, rol: Rol = 'admin', catalogo = catalogoDemo(rol), { movimientoReducido = false } = {}) {
+  simularAncho({ movil: rol === 'contador', movimientoReducido })
   const f = simularSesion(rol, catalogo.manejador)
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
   return { f, catalogo }
@@ -681,5 +681,214 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
     expect(valor(/Precio de compra/)).toBe('389.900')
     expect(screen.queryByText('Se copia de Silla ergonómica')).toBeNull()
+  })
+})
+
+// Spec 022, T1 (req. 1–2, D5): al guardar, la pantalla va al primer campo con error en el
+// orden visual (desplaza, pone el foco y abre «Más datos» plegado). También con los errores
+// del servidor por campo. Escribir no mueve el foco: solo se mueve al intentar guardar.
+describe('ir al primer error (022-T1)', () => {
+  // El movimiento se elige en cada prueba: suave (el de siempre; el foco espera a
+  // `scrollend`, que jsdom no emite y la prueba emite a mano) o reducido (inmediato).
+  // Así ninguna prueba depende de la espera real de 700 ms.
+  let desplazados: { el: Element; opciones: ScrollIntoViewOptions | boolean | undefined }[] = []
+  let reducido = false
+  beforeEach(() => {
+    desplazados = []
+    reducido = false
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, opciones) {
+      desplazados.push({ el: this, opciones })
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const desplazadosA = () => desplazados.map((d) => d.el)
+  const comoSeDesplazo = (el: Element) => {
+    const ultimo = desplazados.findLast((d) => d.el === el)?.opciones
+    return typeof ultimo === 'object' ? ultimo.behavior : undefined
+  }
+  const guardarActivo = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+  /** El campo se desplaza a la vista y recibe el foco: con movimiento suave, al terminar el desplazamiento. */
+  async function enfocado(el: HTMLElement) {
+    await waitFor(() => expect(comoSeDesplazo(el)).toBe(reducido ? 'auto' : 'smooth'))
+    if (!reducido) {
+      expect(document.activeElement).not.toBe(el)
+      act(() => {
+        document.dispatchEvent(new Event('scrollend'))
+      })
+    }
+    expect(document.activeElement).toBe(el)
+  }
+  /** Lleva el foco a otro control, para que el salto se note. */
+  const enfocarOtro = (el: HTMLElement) => act(() => el.focus())
+
+  async function llenarObligatorios({ nombre = 'Lámpara', ubicacion = true, confirmar = true } = {}) {
+    if (confirmar) fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide|Coincide/ }))
+    if (nombre) fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: nombre } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '120.000' } })
+    await elegirSelect(/Categoría/, 'Mobiliario')
+    if (ubicacion) await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+  }
+
+  for (const [pantalla, movil, conMovimientoReducido] of [
+    ['escritorio (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    describe(`/app/activos/nuevo, admin, ${pantalla}`, () => {
+      function abrirAdmin(catalogo = catalogoDemo('admin')) {
+        reducido = conMovimientoReducido
+        simularAncho({ movil, movimientoReducido: reducido })
+        const f = simularSesion('admin', catalogo.manejador)
+        render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/app/activos/nuevo'] })} />)
+        return { f, catalogo }
+      }
+
+      it('con Nombre vacío lleva el foco a Nombre y lo desplaza a la vista', async () => {
+        const { f } = abrirAdmin()
+        fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'QA-T1-01' } })
+        await llenarObligatorios({ nombre: '' })
+        const nombre = screen.getByRole('combobox', { name: /Nombre/ })
+        expect(document.activeElement).not.toBe(nombre)
+        guardarActivo()
+        await enfocado(nombre)
+        expect(desplazadosA()).toContain(nombre)
+        expect(nombre.getAttribute('aria-describedby')).toBe('nombre-error')
+        expect(posts(f)).toHaveLength(0)
+      })
+
+      it('con el código sin confirmar y el Nombre vacío, el foco va a la casilla (va antes)', async () => {
+        abrirAdmin()
+        fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'QA-T1-02' } })
+        await llenarObligatorios({ nombre: '', confirmar: false })
+        guardarActivo()
+        await enfocado(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))
+      })
+
+      it('con la ubicación vacía el foco va al disparador de Ubicación, unido a su error', async () => {
+        abrirAdmin()
+        fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'QA-T1-03' } })
+        await llenarObligatorios({ ubicacion: false })
+        guardarActivo()
+        const ubicacion = screen.getByRole('combobox', { name: /Ubicación/ })
+        await enfocado(ubicacion)
+        expect(ubicacion.getAttribute('aria-invalid')).toBe('true')
+        expect(ubicacion.getAttribute('aria-describedby')).toBe('ubicacion-error')
+        expect(document.getElementById('ubicacion-error')?.textContent).toContain('Elige la ubicación')
+      })
+
+      it('con todo vacío el foco va al código, el primero', async () => {
+        abrirAdmin()
+        const codigo = await screen.findByRole('textbox', { name: /Código del sticker/ })
+        await enfocarOtro(screen.getByRole('combobox', { name: /Nombre/ }))
+        guardarActivo()
+        await enfocado(codigo)
+      })
+
+      for (const [status, code, campo, rolCampo] of [
+        [409, 'codigo_existente', /Código del sticker/, 'textbox'],
+        [400, 'codigo_invalido', /Código del sticker/, 'textbox'],
+        [400, 'precio_invalido', /Precio de compra/, 'textbox'],
+        [400, 'ubicacion_invalida', /Ubicación/, 'combobox'],
+      ] as const) {
+        it(`un ${status} ${code} del servidor lleva el foco a su campo`, async () => {
+          const { catalogo } = abrirAdmin()
+          catalogo.fallar('POST /api/activos', () => errorApi(status, code, 'Revisa este campo.'))
+          fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'QA-T1-04' } })
+          await llenarObligatorios()
+          await enfocarOtro(screen.getByRole('combobox', { name: /Nombre/ }))
+          guardarActivo()
+          const destino = screen.getByRole(rolCampo, { name: campo })
+          await enfocado(destino)
+          expect(destino.getAttribute('aria-invalid')).toBe('true')
+        })
+      }
+    })
+  }
+
+  it('escribir en un campo con error no mueve el foco a otro campo', async () => {
+    reducido = true
+    abrir('/app/activos/nuevo', 'admin', undefined, { movimientoReducido: true })
+    fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'QA-T1-05' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))
+    guardarActivo()
+    const nombre = screen.getByRole('combobox', { name: /Nombre/ })
+    await enfocado(nombre)
+    const precio = screen.getByRole('textbox', { name: /Precio de compra/ })
+    expect(precio.getAttribute('aria-invalid')).toBe('true')
+    await enfocarOtro(precio)
+    const antes = desplazados.length
+    fireEvent.change(precio, { target: { value: '1' } })
+    fireEvent.change(precio, { target: { value: '12' } })
+    fireEvent.change(nombre, { target: { value: 'Lámpara' } })
+    await focoDevuelto()
+    expect(document.activeElement).toBe(precio)
+    expect(desplazados).toHaveLength(antes)
+  })
+
+  it('el contador en /app/activos/nuevo (teléfono) también va al primer error', async () => {
+    abrir('/app/activos/nuevo?codigo=QA-T1-06', 'contador')
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Revisé que coincide/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '120.000' } })
+    guardarActivo()
+    await enfocado(screen.getByRole('combobox', { name: /Nombre/ }))
+  })
+
+  describe('/contar/nuevo (teléfono, contador)', () => {
+    it('con Nombre vacío lleva el foco a Nombre', async () => {
+      abrir('/contar/nuevo?codigo=QA-T1-10', 'contador')
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+      guardarActivo()
+      const nombre = screen.getByRole('combobox', { name: /Nombre/ })
+      await enfocado(nombre)
+      expect(desplazadosA()).toContain(nombre)
+    })
+
+    it('sin confirmar el código el foco va a «Coincide», antes que Nombre', async () => {
+      abrir('/contar/nuevo?codigo=QA-T1-11', 'contador')
+      const casilla = await screen.findByRole('checkbox', { name: 'Coincide' })
+      guardarActivo()
+      await enfocado(casilla)
+    })
+
+    it('una fecha futura dentro de «Más datos» plegado abre el panel y deja el foco en la fecha', async () => {
+      abrir('/contar/nuevo?codigo=QA-T1-12', 'contador')
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+      await llenarObligatorios({ confirmar: false })
+      const plegable = screen.getByRole('button', { name: /Más datos/ })
+      fireEvent.click(plegable)
+      fireEvent.change(screen.getByRole('textbox', { name: /Fecha de compra/ }), { target: { value: '2099-01-01' } })
+      fireEvent.click(plegable)
+      expect(plegable.getAttribute('aria-expanded')).toBe('false')
+      guardarActivo()
+      await waitFor(() => expect(plegable.getAttribute('aria-expanded')).toBe('true'))
+      const fecha = screen.getByRole('textbox', { name: /Fecha de compra/ })
+      await enfocado(fecha)
+      expect(fecha.getAttribute('aria-describedby')).toBe('fecha-error')
+      expect(desplazadosA()).toContain(fecha)
+    })
+
+    it('un 400 precio_invalido del servidor lleva el foco al precio', async () => {
+      const { catalogo } = abrir('/contar/nuevo?codigo=QA-T1-13', 'contador')
+      catalogo.fallar('POST /api/activos', () => errorApi(400, 'precio_invalido', 'El precio no es válido.'))
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+      await llenarObligatorios({ confirmar: false })
+      await enfocarOtro(screen.getByRole('combobox', { name: /Nombre/ }))
+      guardarActivo()
+      await enfocado(screen.getByRole('textbox', { name: /Precio de compra/ }))
+    })
+
+    it('un 409 codigo_existente con el código fijo lleva el foco al código', async () => {
+      reducido = true
+      const { catalogo } = abrir('/contar/nuevo?codigo=QA-T1-14', 'contador', undefined, { movimientoReducido: true })
+      catalogo.fallar('POST /api/activos', () => errorApi(409, 'codigo_existente', 'Ese código ya está registrado.'))
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+      await llenarObligatorios({ confirmar: false })
+      await enfocarOtro(screen.getByRole('combobox', { name: /Nombre/ }))
+      guardarActivo()
+      const codigo = screen.getByText('QA-T1-14')
+      await enfocado(codigo)
+      expect(codigo.getAttribute('aria-describedby')).toBe('codigo-error')
+    })
   })
 })

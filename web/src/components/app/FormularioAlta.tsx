@@ -272,7 +272,8 @@ export function MasDatos({
 
   if (plegable) {
     return (
-      <Panel plegable titulo="Más datos (opcional)">
+      // montarCerrado (spec 022, T1): una fecha con error plegada se abre al guardar.
+      <Panel plegable montarCerrado titulo="Más datos (opcional)">
         <div className="flex flex-col gap-4">{campos_}</div>
       </Panel>
     )

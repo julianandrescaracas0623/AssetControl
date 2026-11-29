@@ -18,7 +18,7 @@ import {
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel } from '@/components/kit'
+import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { type Activo, normalizarCodigo } from '@/lib/activos'
 import { claseControlAlta, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
@@ -49,6 +49,8 @@ import { useRol } from '@/lib/sesion'
 // el alta del conteo. «Varias unidades iguales» deja el precio a la vista: solo el admin.
 // Solo un código válido de la URL entra al campo. Si se llegó desde el conteo (state
 // `{ desde: 'conteo' }`), «Volver al conteo» sustituye a «Cancelar» y sale en «Activo creado».
+// Spec 022, T1 (D5): al guardar con errores (de la web o del servidor), la pantalla va al
+// primero en el orden visual (`useIrAlPrimerError` del kit).
 
 const FORMULARIO = 'registrar-activo'
 const RUTA_CONTEO = '/contar/escanear'
@@ -87,6 +89,7 @@ export default function RegistrarActivo() {
   const [varias, setVarias] = useState(false)
   const [registrado, setRegistrado] = useState<Activo | null>(null)
   const codigoRef = useRef<HTMLInputElement>(null)
+  const formulario = useRef<HTMLFormElement>(null)
   const { campos, errores, copiado, duplicando } = alta
   const esAdmin = rol === 'admin'
   const conVarias = esAdmin && varias
@@ -96,6 +99,7 @@ export default function RegistrarActivo() {
   // código llegó en la URL, el cursor empieza en Nombre (como tras el Enter del lector).
   const enfocar = !movil || alta.ronda > 0
   const empiezaEnNombre = Boolean(codigoInicial) && alta.ronda === 0
+  useIrAlPrimerError(formulario, alta.intento)
   useEffect(() => {
     if (!enfocar) return
     if (empiezaEnNombre) document.getElementById('nombre')?.focus()
@@ -185,6 +189,7 @@ export default function RegistrarActivo() {
           )}
           <form
             id={FORMULARIO}
+            ref={formulario}
             noValidate
             onSubmit={(evento) => {
               evento.preventDefault()
@@ -274,6 +279,8 @@ export default function RegistrarActivo() {
                       cargando={ubicaciones.isPending}
                       valor={campos.ubicacion || undefined}
                       onChange={(v) => alta.cambiar('ubicacion', v)}
+                      aria-invalid={Boolean(errores.ubicacion)}
+                      aria-describedby={errores.ubicacion ? 'ubicacion-error' : 'ubicacion-ayuda'}
                       className={claseControlAlta(alta, 'ubicacion', cn('md:h-control', errores.ubicacion && 'border-destructive'))}
                     />
                   </MarcoCampo>

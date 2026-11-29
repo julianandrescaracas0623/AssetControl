@@ -23,6 +23,9 @@ import { cn } from '@/lib/utils'
 //   «de sala» (categoría, ubicación, marca, modelo y subtipo) y borra código, nombre,
 //   precio, serial, fecha y foto: el precio nunca se arrastra. `ubicacionPorDefecto` (la
 //   sala de trabajo del conteo) llena la ubicación mientras no se elija otra.
+// - Spec 022, T1 (D5): `intento` sube con cada intento de guardar que deja errores por campo
+//   (de la web o del servidor). Las pantallas lo pasan a `useIrAlPrimerError` del kit; como
+//   no depende de `errores`, escribir no mueve el foco.
 
 export type CampoAlta =
   | 'codigo'
@@ -56,6 +59,14 @@ const VACIO: Record<CampoAlta, string> = {
 
 const opcional = (texto: string) => texto.trim() || null
 
+/** Errores del servidor que señalan un campo del formulario (req. 2). */
+const CAMPO_DEL_ERROR: Partial<Record<string, CampoAlta>> = {
+  codigo_existente: 'codigo',
+  codigo_invalido: 'codigo',
+  precio_invalido: 'precio',
+  ubicacion_invalida: 'ubicacion',
+}
+
 export function useAltaActivo({
   rol,
   codigoInicial = '',
@@ -85,6 +96,7 @@ export function useAltaActivo({
   const [confirmado, setConfirmado] = useState(false)
   const [copiado, setCopiado] = useState<Activo | null>(null)
   const [errores, setErrores] = useState<ErroresAlta>({})
+  const [intento, setIntento] = useState(0)
   const [creado, setCreado] = useState<Activo | null>(null)
   const [existente, setExistente] = useState<ActivoResumen | null>(null)
   const [errorGeneral, setErrorGeneral] = useState<{ mensaje: string; reintentable: boolean } | null>(null)
@@ -167,7 +179,10 @@ export function useAltaActivo({
     const { errores: e, cuerpo } = validar(confirmarCodigo)
     setErrores(e)
     setErrorGeneral(null)
-    if (!cuerpo) return
+    if (!cuerpo) {
+      setIntento((n) => n + 1)
+      return
+    }
     const archivo = foto.archivo
     enVuelo.current = true
     crear.mutate(cuerpo, {
@@ -188,14 +203,15 @@ export function useAltaActivo({
           setErrorGeneral({ mensaje: 'Ocurrió un error inesperado. Intenta de nuevo.', reintentable: true })
           return
         }
-        if (error.code === 'codigo_existente') {
-          const cuerpoError = error.cuerpo as { activo?: ActivoResumen } | undefined
-          setExistente(cuerpoError?.activo ?? null)
-          setErrores({ codigo: error.message })
-        } else if (error.code === 'codigo_invalido') setErrores({ codigo: error.message })
-        else if (error.code === 'precio_invalido') setErrores({ precio: error.message })
-        else if (error.code === 'ubicacion_invalida') setErrores({ ubicacion: error.message })
-        else if (error.status === 404) {
+        const campo = CAMPO_DEL_ERROR[error.code]
+        if (campo) {
+          if (error.code === 'codigo_existente') {
+            const cuerpoError = error.cuerpo as { activo?: ActivoResumen } | undefined
+            setExistente(cuerpoError?.activo ?? null)
+          }
+          setErrores({ [campo]: error.message })
+          setIntento((n) => n + 1)
+        } else if (error.status === 404) {
           setErrorGeneral({
             mensaje: 'La categoría, la ubicación o el activo copiado ya no existe. Vuelve a elegirlos.',
             reintentable: false,
@@ -295,6 +311,7 @@ export function useAltaActivo({
     quitarCopia,
     duplicando,
     errores,
+    intento,
     enviar,
     guardando: crear.isPending,
     creado,

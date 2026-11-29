@@ -1,0 +1,203 @@
+# Tasks 022 — Alta rápida en el teléfono
+
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1 HECHA y aprobada por el reviewer el 2026-11-29; sigue T2.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+
+Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
+
+Las tareas T1, T4, T5, T6 y T8 tocan los mismos archivos del alta (`altaActivo.ts`, `FormularioAlta.tsx`, `RegistrarActivo.tsx`, `contar/Alta.tsx`, `AltaActivo.test.tsx`). Van en ese orden, una a la vez.
+
+Capturas: las tareas de UI las hace el designer en navegador real a 375 y 1440 px (skill `browser-qa`), con datos de prueba y la consola limpia, en `specs/022-alta-rapida-telefono/capturas/` con el prefijo de la tarea (`t1-`, `t4-`…). axe solo si ya está instalado; no se añade la dependencia.
+
+## T1 — Kit: ir al primer error, aplicado al alta (req. 1–2) — HECHA (aprobada por el reviewer en segunda revisión, 2026-11-29)
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer. Web: 103 archivos / 1578 pruebas, dos pasadas completas en verde; lint y typecheck limpios. Capturas `t1-*` en `specs/022-alta-rapida-telefono/capturas/`.
+>
+> **Decisiones:**
+> - El foco va al terminar el desplazamiento (`scrollend`, o 700 ms si el navegador no lo emite).
+> - `focusin` y `pointerdown` dentro del formulario cancelan el foco pendiente.
+> - `Panel` gana la opción `montarCerrado` para poder abrirse desde fuera sin cambiar su comportamiento por defecto.
+> - Los campos inválidos llevan `scroll-margin` de 5rem arriba y 11rem abajo, para que no los tapen la cabecera ni la barra.
+>
+> **Deuda de T1:**
+> - (a) Ninguna prueba asegura que al desmontar se quitan los oyentes de `focusin` y `pointerdown` (`primerError.test.tsx:248`).
+> - (b) `AltaActivo.test.tsx:715` sigue con el temporizador real de 700 ms armado mientras `waitFor` espera; si algún día falla al azar, usar temporizadores falsos.
+> - (c) Cualquier `focusin` por código dentro del formulario durante el desplazamiento cancela el salto.
+> - (d) El 404 de `GET /activos/por-codigo` deja un error en la consola con cada código libre.
+> - (e) `/contar/nuevo` no comprueba al abrir si el código fijo ya existe.
+> - (f) La rama de escritorio de `contar/Alta.tsx` es casi inalcanzable.
+>
+> **Pendiente del humano:** probar en un teléfono real con Chrome a 375 px (guardar con Nombre vacío) y en Safari iOS, que no tiene `scrollend` (espera de 700 ms).
+
+- **Resultado:**
+  - Una pieza del kit lleva al primer campo con error en el orden visual al intentar guardar: desplaza sin que lo tapen la cabecera ni la barra, pone el foco y abre «Más datos» si está plegado.
+  - `Panel plegable` se puede abrir desde fuera, sin cambiar su comportamiento por defecto.
+  - Las dos altas la usan con los errores de la web y con los del servidor por campo.
+  - El `LocationPicker` del alta lleva `aria-invalid` y `aria-describedby` con error.
+  - Escribir no mueve el foco.
+  - Es lo primero ejecutable: al terminar, en el teléfono, guardar con Nombre vacío lleva a Nombre.
+- **Archivos probables:** `web/src/components/kit/` (la pieza nueva y su prueba, `Panel.tsx`, `index.ts`), `web/src/lib/altaActivo.ts`, `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/routes/contar/Alta.tsx`, `web/src/components/app/FormularioAlta.tsx`, `web/src/routes/AltaActivo.test.tsx`.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes:
+    - la pieza: orden del DOM, panel plegado que se abre, sin errores no hace nada, movimiento reducido;
+    - el alta: Nombre vacío → Nombre; casilla sin marcar antes que Nombre; fecha futura dentro de «Más datos» plegado; ubicación vacía → su disparador; `409 codigo_existente` → código; `400 precio_invalido` → precio; escribir en un campo con error no mueve el foco.
+  - Las pruebas de `Panel` y de las dos altas siguen verdes.
+  - Capturas a 375 px del error de Nombre y de la fecha en «Más datos», en `/app/activos/nuevo` y en `/contar/nuevo`.
+- **Verificación:** `cd web && npm test -- AltaActivo altaEscritorioKit activosKit Panel`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** G1–G3 aprobadas.
+- **Agente y revisión:** designer; reviewer.
+
+## T2 — Ir al primer error en los formularios de la clínica y de acceso (req. 3)
+
+- **Resultado:**
+  - El designer confirma el inventario de `plan.md` (todas las filas salvo «Consola») y lo completa en esta tarea.
+  - Cada formulario con validación propia usa la pieza de T1.
+  - Los que ya delegan en el navegador (`required` sin `noValidate`) y ya llevan al campo quedan anotados como «ya cumple», con una prueba.
+- **Archivos probables:** `web/src/components/app/EditarActivo.tsx`, `web/src/components/app/AccionesActivo.tsx`, `web/src/routes/admin/Sesiones.tsx`, `Empresa.tsx`, `Usuarios.tsx`, `Categorias.tsx`, `Ubicaciones.tsx`, `web/src/routes/contar/Escribir.tsx`, `web/src/routes/Login.tsx`, `Invitacion.tsx`, `RecuperarContrasena.tsx`, `NuevaContrasena.tsx`, `CambiarContrasena.tsx`, y sus pruebas.
+- **Criterio de terminado:**
+  - Una prueba por formulario: guardar con el primer obligatorio vacío deja el foco en ese campo.
+  - Siguen verdes las pruebas de la ficha y de la lista que usan `EditarActivo`: `FichaActivo.test.tsx`, `activosContador.test.tsx`, `activosKit.test.tsx` y `Activos.test.tsx`. También el 412 y los campos por rol.
+  - El inventario final queda anotado al pie de esta tarea.
+- **Verificación:** `cd web && npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T1.
+- **Agente y revisión:** designer; reviewer.
+
+## T3 — Ir al primer error en la consola `/plataforma` (req. 3)
+
+- **Resultado:** lo mismo que T2, en los formularios de la consola: `Entrar.tsx`, `NuevaEmpresa.tsx`, `EditarEmpresa.tsx` (`CamposFicha`), `EditarUsuario.tsx` y `RestablecerContrasena.tsx`. No cambia ni la sesión de la consola ni sus permisos.
+- **Archivos probables:** `web/src/routes/plataforma/Entrar.tsx`, `web/src/routes/plataforma/modulos/empresas/NuevaEmpresa.tsx`, `EditarEmpresa.tsx`, `CamposFicha.tsx`, `web/src/routes/plataforma/modulos/usuarios/EditarUsuario.tsx`, `RestablecerContrasena.tsx`, y sus pruebas.
+- **Criterio de terminado:**
+  - Una prueba por formulario, como en T2.
+  - Siguen verdes las pruebas de la consola, incluido el flaky conocido de `plataforma.test.tsx` (D24): si falla, se repite y se anota.
+- **Verificación:** `cd web && npm test -- plataforma empresas usuarios`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T1. Puede ir antes o después de T2, nunca a la vez que una tarea que toque los mismos archivos.
+- **Agente y revisión:** designer; reviewer.
+
+## T4 — Campos del alta: «No aplica», subtipo, sugerencias y «Guardar y registrar otro» (req. 4–6a)
+
+- **Resultado:**
+  - Marca, modelo y serial con «No aplica» encendido al abrir. El control está encendido si y solo si el campo está vacío, y se envía `null`.
+  - El subtipo sigue al nombre mientras no se toque, con la ayuda nueva.
+  - «Guardar y registrar otro» conserva solo categoría y ubicación, con `id` nuevo. Se quitan `SeConserva`, `CONSERVA_REGISTRAR_OTRO` y el `conserva` de `Etiqueta`, y la nota cambia.
+  - «Varias unidades iguales» y «Registrar otro» siguen como dice el req. 6.
+  - La constante `NO_APLICA` queda en `web/src/lib/`.
+  - P-022-1 = (a), req. 6a: las sugerencias de marca y modelo no ofrecen «No aplica» (sin distinguir mayúsculas, tildes ni espacios), en el alta y en la edición. Filtro en `useSugerencias`, junto a `NO_APLICA` (`esNoAplica`). No toca `backend/` ni datos.
+- **Archivos probables:** `web/src/lib/altaActivo.ts`, `web/src/components/app/FormularioAlta.tsx`, `web/src/lib/activos.ts` (`useSugerencias`), `web/src/lib/format.ts` (o donde vayan `NO_APLICA` y `esNoAplica`, con su prueba), `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/routes/contar/Alta.tsx`, `web/src/routes/AltaActivo.test.tsx`, `web/src/components/app/resumenAlta.test.tsx`, la prueba de `EditarActivo` que cubra sus sugerencias.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes con los criterios «D1, D2, D4» de `spec.md`, incluido el del req. 6a.
+  - `git diff --stat backend/` vacío en esta tarea.
+  - Se reescriben a propósito las aserciones de lo que conservaba «registrar otro», sin borrarlas sin sustituto.
+  - El contador no ve precio después de guardar.
+  - Capturas a 375 y 1440 px: el alta recién abierta (los tres «No aplica»), Marca escrita, subtipo siguiendo al nombre, y el formulario tras «Guardar y registrar otro».
+- **Verificación:** `cd web && npm test -- AltaActivo resumenAlta altaEscritorioKit activosKit EditarActivo format`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T1.
+- **Agente y revisión:** designer; reviewer + domain-guardian (`NULL` y no texto, P13, «registrar otro» sin arrastrar precio, `id` nuevo, el filtro de 6a solo en presentación y sin tocar datos). Sin security-reviewer: no toca SQL, auth ni roles.
+
+## T5 — «Copiar de un parecido»: nombre y categoría, búsqueda y lugar (req. 7–11)
+
+- **Resultado:**
+  - `copiar` rellena solo nombre y categoría, para los dos roles, sin tocar la ubicación.
+  - Se quitan `duplicando`, la rama `copiar_de` de `validar` y el `Aviso` «Se copia de…». Los dos roles escriben el precio.
+  - El buscador:
+    - pide desde 2 caracteres, con `conservarAnterior: false`;
+    - muestra «Buscando…» y nunca resultados viejos;
+    - cada fila trae nombre, código, categoría y ruta, sin precio.
+  - A 375 px va después del código y antes de Nombre en las dos altas. Textos: «Copia nombre y categoría».
+  - El backend no se toca.
+- **Archivos probables:** `web/src/lib/altaActivo.ts`, `web/src/components/app/CopiarDeParecido.tsx` (y una prueba nueva, `CopiarDeParecido.test.tsx`), `web/src/components/app/FormularioAlta.tsx` (`TarjetaCopiar`, `MasDatos` sin `soloSerial`), `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/routes/contar/Alta.tsx`, `web/src/routes/AltaActivo.test.tsx`.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes con los criterios «D3» de `spec.md`.
+  - Las aserciones de `copiar_de` (`AltaActivo.test.tsx:124` y `:633`) pasan a comprobar que no está.
+  - Backend: `test_activos_api.py` sigue verde sin tocarlo.
+  - Capturas a 375 px del buscador con «Escribe al menos 2 letras…», con «Buscando…» y con resultados, en las dos altas, admin y contador; a 1440 px, la ubicación que eligió el designer.
+- **Verificación:** `cd web && npm test -- AltaActivo CopiarDeParecido altaEscritorioKit activosKit resumenAlta`, `npm run lint`, `npm run typecheck`; `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_api.py`.
+- **Dependencia:** T4. P-022-2 = (a): se acepta que las altas nuevas no lleven `copiado_de` ni muestren «Duplicado de un activo parecido»; `web/src/lib/eventos.ts` no cambia y las altas viejas lo siguen mostrando.
+- **Agente y revisión:** designer; reviewer + domain-guardian (el contador escribe el precio y no lo vuelve a ver; nada de precio en el buscador; el servidor valida un alta normal; `copiar_de` intacto en el backend).
+
+## T6 — Avisos con `toast` (req. 12–15)
+
+- **Resultado:**
+  - `toast` al crear, al fallar (con «Reintentar» y el mismo `id`) y con la foto (éxito y fallo, con «Reintentar» y el mismo `id` de foto), en la pantalla «Activo creado» y en segundo plano.
+  - Visibles a 375 px sin chocar con la barra de acciones.
+  - Sin doble anuncio. El designer decide si quedan el `Aviso` en línea y `AvisoRegistrado`.
+- **Archivos probables:** `web/src/lib/altaActivo.ts`, `web/src/components/app/FormularioAlta.tsx` (`AvisoRegistrado`), `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/routes/contar/Alta.tsx`, `web/src/components/app/AppShell.tsx` (solo la posición o el margen de `Notificaciones` en el teléfono), `web/src/components/kit/Notificaciones.tsx` (si hace falta una prop), `web/src/routes/AltaActivo.test.tsx`, `web/src/routes/FotosActivo.test.tsx`.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes con los criterios «D6» de `spec.md`.
+  - Sigue verde la prueba del fallo de foto en segundo plano con «Reintentar».
+  - El texto de los avisos del contador no lleva precio.
+  - Capturas a 375 px de los avisos de éxito, de error y de foto, en las dos altas, con la barra a la vista; y a 1440 px del aviso de éxito.
+- **Verificación:** `cd web && npm test -- AltaActivo FotosActivo Notificaciones altaEscritorioKit`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T5.
+- **Agente y revisión:** designer; reviewer.
+
+## T7 — «No aplica» al mostrar: ficha, edición y Excel de la lista (req. 16–18)
+
+- **Resultado:**
+  - En la ficha, «No aplica» en Serial, Marca y Modelo vacíos, para los dos roles; Subtipo sigue con «—».
+  - En `EditarActivo`, `placeholder` «No aplica» en los tres, sin espejo del subtipo.
+  - En `backend/app/activos/exportar.py`, «No aplica» en las celdas de Serial, Marca y Modelo con `NULL` o solo espacios; Subtipo y Fecha siguen vacías.
+  - El informe de sesión (`backend/app/conteo/exportar.py`) no se toca.
+- **Archivos probables:** `backend/app/activos/exportar.py`, `backend/tests/test_activos_exportar.py`, `web/src/routes/admin/FichaActivo.tsx`, `web/src/routes/admin/FichaActivo.test.tsx`, `web/src/components/app/EditarActivo.tsx`, `web/src/routes/admin/activosContador.test.tsx`.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes con los criterios «D1 al mostrar» de `spec.md`.
+  - El contador en exportar sigue en `403`. Cabeceras, tope de 5.000 y texto del `413` sin cambios.
+  - Siguen verdes, sin tocarlas, las pruebas de exportación del informe; los fallos preexistentes de huella siguen como estaban.
+  - ruff limpio.
+- **Verificación:** `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_exportar.py` y la suite de exportación del informe (`pytest -q -k "exportar or xlsx"`), `uv run ruff check .`; `cd web && npm test -- FichaActivo activosContador activosKit EditarActivo`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T4 (la constante `NO_APLICA`).
+- **Agente y revisión:** implementer (toca backend y el Excel); reviewer + domain-guardian («No aplica» solo en presentación, `NULL` en la base, informe congelado intacto) + security-reviewer (exportación: rol, tenant y que la celda nueva no abra una fórmula ni filtre datos).
+
+## T8 — Comodidad en el teléfono, medición y revisión del conteo (req. 19–23)
+
+- **Resultado:**
+  - En la versión de teléfono de las dos altas, Enter pasa al siguiente campo del recorrido y no guarda; en el último, cierra el teclado. Cada campo de texto lleva `enterkeyhint`.
+  - En escritorio, el teclado de la spec 015 no cambia.
+  - El precio conserva `inputMode="decimal"`.
+  - «Guardar activo» queda fijo abajo en `/app/activos/nuevo` a 375 px, como en `/contar/nuevo`, con el comportamiento con teclado que elija el designer.
+  - El designer mide un alta propia a 375 px en navegador y la anota.
+  - El designer recorre `/contar/**` a 375 px y anota abajo los hallazgos (pantalla, problema, propuesta de `/sdd-change`, captura), sin cambiar código del conteo fuera del alta.
+- **Archivos probables:** `web/src/lib/altaActivo.ts` (`teclasDelAlta`), `web/src/components/app/FormularioAlta.tsx`, `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/routes/contar/Alta.tsx`, `web/src/components/kit/Panel.tsx` (solo si el pie fijo se resuelve en el kit), `web/src/routes/AltaActivo.test.tsx`, `web/src/routes/contar/altaEscritorioKit.test.tsx`. Capturas del conteo en `specs/022-alta-rapida-telefono/capturas/conteo/`.
+- **Criterio de terminado:**
+  - Pruebas rojas y luego verdes con los criterios «D7» de `spec.md`.
+  - Siguen verdes las pruebas de teclado de escritorio (`altaEscritorioKit.test.tsx`, `activosKit.test.tsx`).
+  - Capturas a 375 × 667 px con «Guardar activo» a la vista arriba, en medio y al final del formulario, en las dos altas.
+  - La lista de hallazgos del conteo queda en esta tarea.
+- **Verificación:** `cd web && npm test -- AltaActivo altaEscritorioKit activosKit Panel`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T6.
+- **Agente y revisión:** designer; reviewer.
+- **Pendiente del humano (cierre de la spec):**
+  - medir 5 altas seguidas con «Guardar y registrar otro» en un teléfono real (req. 22) y anotar aquí la mediana; de paso, comprobar que el precio abre el teclado numérico (req. 19);
+  - probar la barra fija con el teclado abierto en iPhone y en Android;
+  - decidir qué hallazgos del conteo pasan a `/sdd-change`.
+
+## T9 — Docs (después de T1–T8)
+
+- **Resultado:**
+  - **`docs/03-modelo-datos.md:105`:** `subtipo` pasa a ser el detalle del nombre: texto libre con autocompletado que, en el alta, empieza igual al nombre (spec 022, D2). Los activos anteriores conservan su valor. En `:104`, una nota: marca, modelo y serial vacíos se muestran «No aplica» en la ficha y en el Excel de la lista; en la base son `NULL`.
+  - **`docs/05-preguntas-abiertas.md`, P8:** se llena la columna *Decisión*: lista cerrada de categorías (sin cambio) y `subtipo` como detalle del nombre (2026-11-29, spec 022). P-022-1 = (a) y P-022-2 = (a), decididas por el humano el 2026-11-29, en la sección que corresponda.
+  - **`docs/07-casos-de-uso-y-modulos.md`:**
+    - CU-CAT-02: los opcionales y «No aplica», y el subtipo que sigue al nombre.
+    - CU-CAT-03: «Copiar de un parecido» copia nombre y categoría para los dos roles; la ubicación no cambia; los dos escriben el precio; no se copian marca, modelo, subtipo, serial ni precio. Se quita de docs/07 la marca de pregunta abierta sobre el precio del contador al duplicar, que queda sin objeto. Se anota que `POST /activos` con `copiar_de` existe en la API sin pantalla que lo use, y que no hay «Duplicar» en la ficha.
+    - CU-CAT-04: las sugerencias de subtipo, las de marca y modelo sin «No aplica» (req. 6a) y la búsqueda de «Copiar» desde 2 caracteres.
+    - CU-CAT-05: en la edición no hay espejo y vacío se muestra «No aplica».
+    - CU-CAT-01 no cambia.
+  - **`docs/08-diseno-visual.md`:**
+    - §7.3: el esquema (copiar después del código, «No aplica», barra fija) y los puntos de las líneas 362-365; se sustituye la línea 363.
+    - Las filas de `/contar/nuevo` (§6.1, línea 258) y de `/app/activos/nuevo` (§6.2, línea 273).
+    - La decisión 14 de §10 (línea 551): resuelta, el contador escribe el precio.
+    - §8: avisos con `toast` y la pieza de ir al primer error. Lo que el designer haya cambiado del diseño aprobado.
+- **No hace:** no edita `docs/adr/`. No toca `docs/01-alcance-mvp.md`: «duplicar activo para equipos parecidos» (línea 17) sigue siendo cierto. No escribe `MEMORY.md` como si la spec estuviera cerrada: eso lo hace el coordinator al cierre.
+- **Archivos probables:** `docs/03-modelo-datos.md`, `docs/05-preguntas-abiertas.md`, `docs/07-casos-de-uso-y-modulos.md`, `docs/08-diseno-visual.md`.
+- **Criterio de terminado:** el reviewer comprueba:
+  - que cada cambio dice lo que ya está en el código y en `spec.md`;
+  - que CU-CAT-05 conserva sus reglas (campos por rol, `If-Match`, 412, P13);
+  - que no quedan textos que digan que «Copiar» trae precio, marca, modelo o subtipo, ni que «registrar otro» conserva marca, modelo y subtipo;
+  - que el diff no toca `docs/adr/`.
+- **Verificación:** lectura del diff de los cuatro documentos contra `spec.md`. Además, una búsqueda que no encuentre restos: `rg -n "Copia nombre, categoría, marca|rellena categoría, nombre, marca|Ej. Video, Computador" docs`. No hay comando de pruebas: no hay código.
+- **Dependencia:** T1–T8.
+- **Agente y revisión:** implementer; reviewer.
+
+## Deuda conocida al escribir la spec
+
+- `POST /activos` con `copiar_de` (`datos_de_duplicado`) queda sin quien lo llame en la web. Hay que decidir en otra spec si se usa (por ejemplo, un «Duplicar» en la ficha, como describe CU-CAT-03) o se retira con su contrato.
+- `web/src/test/catalogo.ts` sigue atendiendo `copiar_de` en el mock.
+- Las sugerencias de subtipo mezclan valores viejos y nuevos hasta que el catálogo se renueve.

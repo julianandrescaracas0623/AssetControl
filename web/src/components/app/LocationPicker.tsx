@@ -25,6 +25,8 @@ export function LocationPicker({
   etiqueta: vacio = 'Elige una ubicación',
   nombre,
   apariencia = 'campo',
+  'aria-invalid': invalido,
+  'aria-describedby': describedBy,
 }: {
   id?: string
   ubicaciones: Ubicacion[]
@@ -39,6 +41,9 @@ export function LocationPicker({
   nombre?: string
   /** `encabezado`: título de columna con icono de filtro. `campo`: el selector de siempre. */
   apariencia?: 'campo' | 'encabezado'
+  /** Spec 022, T1: con error, el disparador lo anuncia y queda unido a su mensaje. */
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
 }) {
   const [abierto, setAbierto] = useState(false)
   const idCargando = useId()
@@ -69,7 +74,8 @@ export function LocationPicker({
       role="combobox"
       aria-expanded={abierto}
       aria-label={apariencia === 'encabezado' ? (valor && !cargando && etiqueta ? `Ubicación, ${etiqueta}` : 'Ubicación') : nombre}
-      aria-describedby={apariencia === 'encabezado' && cargando ? idCargando : undefined}
+      aria-describedby={apariencia === 'encabezado' && cargando ? idCargando : describedBy}
+      aria-invalid={invalido || undefined}
       disabled={cargando}
       className={cn(
         apariencia === 'encabezado'
