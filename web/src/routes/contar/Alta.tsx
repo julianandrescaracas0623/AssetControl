@@ -10,7 +10,6 @@ import {
   CampoCategoria,
   CampoCodigo,
   Confirmacion,
-  Etiqueta,
   MasDatos,
   NotaRegistrarOtro,
   Resumen,
@@ -20,7 +19,7 @@ import {
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
+import { Aviso, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useDensidad } from '@/hooks/use-densidad'
 import { useEsEscritorio } from '@/hooks/use-escritorio'
 import type { Activo } from '@/lib/activos'
@@ -280,7 +279,7 @@ export default function Alta() {
           <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} />
         </>
       )}
-      <MarcoCampo id="ubicacion" etiqueta={<Etiqueta conserva>Ubicación <MarcaObligatorio /></Etiqueta>} error={errores.ubicacion} ayuda={ayudaUbicacion}>
+      <MarcoCampo id="ubicacion" etiqueta="Ubicación" obligatorio error={errores.ubicacion} ayuda={ayudaUbicacion}>
         <LocationPicker
           id="ubicacion"
           ubicaciones={ubicaciones.data ?? []}

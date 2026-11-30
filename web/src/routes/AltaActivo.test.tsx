@@ -187,10 +187,14 @@ describe('escanear en administración (T8)', () => {
 
 // Spec 015, T10 (R11; Q9 = A; maquetas t10-registrar-A, t10-registrar-otro, t10-contar-nuevo):
 // dos columnas en escritorio, foco inicial, Enter del lector en el código pasa a Nombre,
-// Enter guarda en los demás campos y Ctrl+Enter es «Guardar y registrar otro», que conserva
-// categoría, ubicación, marca, modelo y subtipo y borra código, nombre, precio, serial y foto.
+// Enter guarda en los demás campos y Ctrl+Enter es «Guardar y registrar otro». Spec 022, T4
+// (D4): «registrar otro» conserva solo categoría y ubicación; marca, modelo y serial vuelven a
+// «No aplica» y el subtipo vuelve a seguir al nombre (antes conservaba marca, modelo y subtipo).
 
 const valor = (nombre: RegExp, rol: 'textbox' | 'combobox' = 'textbox') => (screen.getByRole(rol, { name: nombre }) as HTMLInputElement).value
+
+/** El control «No aplica» de marca, modelo o serial (spec 022, T4). */
+const noAplica = (campo: string) => screen.getByRole('button', { name: `${campo}: no aplica` })
 
 async function llenarAdmin(codigo: string) {
   const campoCodigo = await screen.findByRole('textbox', { name: /Código del sticker/ })
@@ -227,7 +231,9 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     expect(screen.getByRole('textbox', { name: /Serial/ })).toBeTruthy()
     expect(screen.getByRole('combobox', { name: /Subtipo/ })).toBeTruthy()
     const resumen = screen.getByRole('region', { name: 'Resumen' })
-    expect(resumen.textContent).toContain('Conserva categoría, ubicación, marca, modelo y subtipo. Borra código, nombre, serial, precio y foto.')
+    // 022-T4 (D4): antes decía «Conserva categoría, ubicación, marca, modelo y subtipo…».
+    expect(resumen.textContent).toContain('Conserva categoría y ubicación. Lo demás vuelve a empezar.')
+    expect(resumen.textContent).not.toMatch(/marca|modelo|subtipo/i)
     expect(within(resumen).getByRole('switch', { name: /Varias unidades iguales/ }).getAttribute('aria-checked')).toBe('false')
   })
 
@@ -250,7 +256,7 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     expect(posts(f)).toHaveLength(1)
   })
 
-  it('Ctrl+Enter guarda y deja el formulario listo para otro (Q9 A), con el foco en el código', async () => {
+  it('Ctrl+Enter guarda y deja el formulario listo para otro (D4), con el foco en el código', async () => {
     const { f } = abrir('/admin/activos/nuevo')
     await llenarAdmin('NUEVO-13')
     expect(await screen.findByText('Código libre')).toBeTruthy()
@@ -268,9 +274,12 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     expect(valor(/Nombre/, 'combobox')).toBe('')
     expect(valor(/Precio de compra/)).toBe('')
     expect(valor(/Serial/)).toBe('')
-    expect(valor(/Marca/, 'combobox')).toBe('Ergodent')
-    expect(valor(/Modelo/, 'combobox')).toBe('SA-40')
-    expect(valor(/Subtipo/, 'combobox')).toBe('Silla')
+    // 022-T4 (D4): marca, modelo y serial ya no se conservan; vuelven a «No aplica». El
+    // subtipo (tocado en el activo anterior) vuelve a seguir al nombre, vacío.
+    expect(valor(/Marca/, 'combobox')).toBe('')
+    expect(valor(/Modelo/, 'combobox')).toBe('')
+    expect(valor(/Subtipo/, 'combobox')).toBe('')
+    for (const campo of ['Marca', 'Modelo', 'Serial']) expect(noAplica(campo).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('combobox', { name: /Categoría/ }).textContent).toContain('Mobiliario')
     expect(screen.getByRole('combobox', { name: /Ubicación/ }).textContent).toContain('Box 2')
     expect(screen.getByRole('checkbox', { name: /Revisé que coincide/ }).getAttribute('aria-checked')).toBe('false')
@@ -288,9 +297,9 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     expect(segundo).toMatchObject({
       codigo: 'NUEVO-14',
       precio_compra: '900000.00',
-      marca: 'Ergodent',
-      modelo: 'SA-40',
-      subtipo: 'Silla',
+      marca: null,
+      modelo: null,
+      subtipo: 'Silla auxiliar',
       serial: null,
       categoria_id: primero.categoria_id,
       ubicacion_id: primero.ubicacion_id,
@@ -326,25 +335,33 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     return { f, retener: () => (retener = true), soltar: () => act(async () => soltar()) }
   }
 
-  it('«Guardar y registrar otro» conserva lo editado mientras se guardaba', async () => {
+  // 022-T4 (D4): antes se probaba con marca y modelo (lo que se conservaba); ahora con la
+  // ubicación, que sigue conservándose, y la marca editada en vuelo ya no se arrastra.
+  it('«Guardar y registrar otro» conserva la ubicación elegida mientras se guardaba, no la marca', async () => {
     const { f, retener, soltar } = abrirConEspera()
     await llenarAdmin('NUEVO-30')
     retener()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
     await waitFor(() => expect(posts(f)).toHaveLength(1))
+    await elegir(/Ubicación/, 'Administración')
     fireEvent.change(screen.getByRole('combobox', { name: /Marca/ }), { target: { value: 'Otra marca' } })
-    fireEvent.change(screen.getByRole('combobox', { name: /Modelo/ }), { target: { value: '' } })
+    await focoDevuelto()
     await soltar()
     await screen.findByText(/Ahora escanea el siguiente sticker/)
-    expect(valor(/Marca/, 'combobox')).toBe('Otra marca')
+    const ubicacion = screen.getByRole('combobox', { name: /Ubicación/ })
+    expect(ubicacion.textContent).toContain('Administración')
+    expect(screen.getByRole('combobox', { name: /Categoría/ }).textContent).toContain('Mobiliario')
+    expect(valor(/Marca/, 'combobox')).toBe('')
     expect(valor(/Modelo/, 'combobox')).toBe('')
-    expect(valor(/Subtipo/, 'combobox')).toBe('Silla')
+    expect(valor(/Subtipo/, 'combobox')).toBe('')
     expect(valor(/Código del sticker/)).toBe('')
     expect(valor(/Nombre/, 'combobox')).toBe('')
     expect(valor(/Precio de compra/)).toBe('')
-    // Lo vaciado no se marca como conservado; lo editado sí se conserva y resalta.
-    expect(screen.getByRole('combobox', { name: /Modelo/ }).className).not.toContain('bg-brand-soft')
-    expect(screen.getByRole('combobox', { name: /Marca/ }).className).toContain('bg-brand-soft')
+    // Lo conservado se resalta hasta que se cambia; lo que vuelve a empezar, no.
+    expect(ubicacion.className).toContain('bg-brand-soft')
+    expect(screen.getByRole('combobox', { name: /Categoría/ }).className).toContain('bg-brand-soft')
+    expect(screen.getByRole('combobox', { name: /Marca/ }).className).not.toContain('bg-brand-soft')
+    expect(document.body.textContent).not.toMatch(/se conserva/i)
   })
 
   it('«Varias unidades iguales» conserva lo editado mientras se guardaba', async () => {
@@ -428,7 +445,7 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     await screen.findByRole('textbox', { name: /Código del sticker/ })
     const resumen = screen.getByRole('region', { name: 'Resumen' })
     fireEvent.click(within(resumen).getByRole('switch', { name: /Varias unidades iguales/ }))
-    expect(resumen.textContent).not.toContain('Borra código, nombre, serial, precio y foto.')
+    expect(resumen.textContent).not.toContain('Conserva categoría y ubicación. Lo demás vuelve a empezar.')
     expect(resumen.textContent).toContain('también nombre y precio')
   })
 
@@ -606,8 +623,10 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     await waitFor(() => expect(document.activeElement).toBe(codigo))
     expect(valor(/Precio de compra/)).toBe('')
     expect(valor(/Nombre/, 'combobox')).toBe('')
-    expect(valor(/Marca/, 'combobox')).toBe('LG')
-    expect(posts(f)[0].precio_compra).toBe('500000.00')
+    // 022-T4 (D4): antes la marca «LG» se conservaba; ahora vuelve a «No aplica».
+    expect(valor(/Marca/, 'combobox')).toBe('')
+    expect(noAplica('Marca').getAttribute('aria-pressed')).toBe('true')
+    expect(posts(f)[0]).toMatchObject({ precio_compra: '500000.00', marca: 'LG', subtipo: 'Monitor' })
     sinPrecio('500.000', '500000')
   })
 
@@ -890,5 +909,244 @@ describe('ir al primer error (022-T1)', () => {
       await enfocado(codigo)
       expect(codigo.getAttribute('aria-describedby')).toBe('codigo-error')
     })
+  })
+})
+
+// Spec 022, T4 (req. 4–6a; D1, D2, D4): «No aplica» en marca, modelo y serial (encendido si y
+// solo si el campo está vacío; se envía null, nunca el texto), el subtipo que sigue al nombre
+// y «Guardar y registrar otro» que conserva solo categoría y ubicación.
+describe('campos del alta (022-T4)', () => {
+  afterEach(() => guardarSala(null))
+
+  /** Sugerencias del servidor (mock) para un campo; lo demás lo atiende el catálogo. */
+  function conSugerencias(catalogo: ReturnType<typeof catalogoDemo>, valores: Partial<Record<string, string[]>>) {
+    return {
+      ...catalogo,
+      manejador: (url: string, init: RequestInit) => {
+        const [ruta, consulta = ''] = url.split('?')
+        const campo = new URLSearchParams(consulta).get('campo') ?? ''
+        const propios = valores[campo]
+        if (ruta === '/api/activos/sugerencias' && propios) return Response.json({ valores: propios })
+        return catalogo.manejador(url, init)
+      },
+    }
+  }
+
+  async function llenarMinimo(codigo: string, nombre = 'Silla') {
+    fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: codigo } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: nombre } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '120.000' } })
+    await elegirSelect(/Categoría/, 'Mobiliario')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+  }
+
+  const opcionesDe = (campo: HTMLElement) => [...document.getElementById(campo.getAttribute('list')!)!.querySelectorAll('option')].map((o) => o.value)
+
+  it('al abrir, marca, modelo y serial muestran «No aplica» encendido y se envían como null', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    for (const campo of ['Marca', 'Modelo', 'Serial']) {
+      const control = noAplica(campo)
+      expect(control.getAttribute('aria-pressed')).toBe('true')
+      expect(control.textContent).toBe('No aplica')
+      expect(control.getAttribute('type')).toBe('button')
+    }
+    await llenarMinimo('NUEVO-40')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    const [cuerpo] = posts(f)
+    expect(cuerpo).toMatchObject({ marca: null, modelo: null, serial: null })
+    expect(JSON.stringify(cuerpo)).not.toMatch(/no aplica/i)
+  })
+
+  it('escribir apaga «No aplica», vaciar lo enciende, tocarlo apagado vacía y tocarlo encendido enfoca', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    const marca = await screen.findByRole('combobox', { name: /Marca/ })
+    fireEvent.change(marca, { target: { value: 'Samsung' } })
+    expect(noAplica('Marca').getAttribute('aria-pressed')).toBe('false')
+    // Los demás no cambian.
+    expect(noAplica('Modelo').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(marca, { target: { value: '' } })
+    expect(noAplica('Marca').getAttribute('aria-pressed')).toBe('true')
+    // Solo espacios cuenta como vacío (se enviaría null).
+    fireEvent.change(marca, { target: { value: '   ' } })
+    expect(noAplica('Marca').getAttribute('aria-pressed')).toBe('true')
+    const serial = screen.getByRole('textbox', { name: /Serial/ }) as HTMLInputElement
+    fireEvent.change(serial, { target: { value: 'SN-1' } })
+    fireEvent.click(noAplica('Serial'))
+    expect(serial.value).toBe('')
+    expect(noAplica('Serial').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(noAplica('Modelo'))
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /Modelo/ }))
+    fireEvent.change(marca, { target: { value: 'Samsung' } })
+    await llenarMinimo('NUEVO-41')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(posts(f)[0]).toMatchObject({ marca: 'Samsung', modelo: null, serial: null })
+  })
+
+  it('el lector sabe a qué campo pertenece cada «No aplica»', async () => {
+    abrir('/admin/activos/nuevo')
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    for (const [campo, id] of [
+      ['Marca', 'marca'],
+      ['Modelo', 'modelo'],
+      ['Serial', 'serial'],
+    ] as const) {
+      expect(noAplica(campo).getAttribute('aria-controls')).toBe(id)
+    }
+  })
+
+  it('el subtipo sigue al nombre mientras no se toque; tocado, se queda y se envía', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    const nombre = await screen.findByRole('combobox', { name: /Nombre/ })
+    const subtipo = screen.getByRole('combobox', { name: /Subtipo/ }) as HTMLInputElement
+    expect(screen.getByText('Empieza igual al nombre; añade el detalle.')).toBeTruthy()
+    fireEvent.change(nombre, { target: { value: 'Silla' } })
+    expect(subtipo.value).toBe('Silla')
+    fireEvent.change(subtipo, { target: { value: 'Silla ergonómica' } })
+    fireEvent.change(nombre, { target: { value: 'Sillón' } })
+    expect(subtipo.value).toBe('Silla ergonómica')
+    await llenarMinimo('NUEVO-42', 'Sillón')
+    expect(subtipo.value).toBe('Silla ergonómica')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(posts(f)[0]).toMatchObject({ nombre: 'Sillón', subtipo: 'Silla ergonómica' })
+  })
+
+  it('sin tocar el subtipo se envía igual al nombre, recortado; vaciado tras tocarlo se envía null', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    await llenarMinimo('NUEVO-43', '  Lámpara de pie  ')
+    expect(valor(/Subtipo/, 'combobox')).toBe('  Lámpara de pie  ')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(posts(f)[0]).toMatchObject({ nombre: 'Lámpara de pie', subtipo: 'Lámpara de pie' })
+    fireEvent.change(screen.getByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'NUEVO-44' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Mesa' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '50.000' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /Subtipo/ }), { target: { value: '' } })
+    // Ya tocado: no vuelve a seguir al nombre.
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Mesa auxiliar' } })
+    expect(valor(/Subtipo/, 'combobox')).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(posts(f)[1]).toMatchObject({ nombre: 'Mesa auxiliar', subtipo: null })
+  })
+
+  it('«Guardar y registrar otro» conserva solo categoría y ubicación, con id nuevo, y el subtipo vuelve a seguir al nombre', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-45')
+    fireEvent.change(screen.getByRole('textbox', { name: /Fecha de compra/ }), { target: { value: '2024-03-01' } })
+    const archivo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], 'IMG_0003.jpg', { type: 'image/jpeg' })
+    fireEvent.drop(screen.getByText(/Arrastra una foto aquí/).closest('[data-zona-foto]') as HTMLElement, { dataTransfer: { files: [archivo], types: ['Files'] } })
+    expect(await screen.findByRole('img', { name: 'Vista previa de la foto' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(screen.getByRole('combobox', { name: /Categoría/ }).textContent).toContain('Mobiliario')
+    expect(screen.getByRole('combobox', { name: /Ubicación/ }).textContent).toContain('Box 2')
+    for (const campo of [/Código del sticker/, /Precio de compra/, /Serial/, /Fecha de compra/]) expect(valor(campo)).toBe('')
+    for (const campo of [/Nombre/, /Marca/, /Modelo/, /Subtipo/]) expect(valor(campo, 'combobox')).toBe('')
+    for (const campo of ['Marca', 'Modelo', 'Serial']) expect(noAplica(campo).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('img', { name: 'Vista previa de la foto' })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/se conserva/i)
+    // El subtipo vuelve a seguir al nombre en el activo siguiente.
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Taburete' } })
+    expect(valor(/Subtipo/, 'combobox')).toBe('Taburete')
+    fireEvent.change(screen.getByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'NUEVO-46' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '80.000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(primero).toMatchObject({ marca: 'Ergodent', modelo: 'SA-40', subtipo: 'Silla', serial: 'EG-1', fecha_compra: '2024-03-01' })
+    expect(segundo.id).not.toBe(primero.id)
+    expect(segundo).toMatchObject({
+      codigo: 'NUEVO-46',
+      nombre: 'Taburete',
+      subtipo: 'Taburete',
+      precio_compra: '80000.00',
+      marca: null,
+      modelo: null,
+      serial: null,
+      fecha_compra: null,
+      categoria_id: primero.categoria_id,
+      ubicacion_id: primero.ubicacion_id,
+    })
+  })
+
+  it('«Varias unidades iguales» conserva todo menos código y serial, que vuelve a «No aplica»', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-47')
+    fireEvent.change(screen.getByRole('textbox', { name: /Fecha de compra/ }), { target: { value: '2024-03-01' } })
+    fireEvent.click(screen.getByRole('switch', { name: /Varias unidades iguales/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(valor(/Código del sticker/)).toBe('')
+    expect(valor(/Serial/)).toBe('')
+    expect(noAplica('Serial').getAttribute('aria-pressed')).toBe('true')
+    expect(valor(/Nombre/, 'combobox')).toBe('Silla auxiliar')
+    expect(valor(/Precio de compra/)).toBe('1.250.000')
+    expect(valor(/Marca/, 'combobox')).toBe('Ergodent')
+    expect(valor(/Modelo/, 'combobox')).toBe('SA-40')
+    expect(valor(/Subtipo/, 'combobox')).toBe('Silla')
+    expect(valor(/Fecha de compra/)).toBe('1 de mar de 2024')
+    expect(noAplica('Marca').getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('combobox', { name: /Categoría/ }).textContent).toContain('Mobiliario')
+    expect(screen.getByRole('combobox', { name: /Ubicación/ }).textContent).toContain('Box 2')
+  })
+
+  it('«Registrar otro» desde «Activo creado» conserva la ubicación y vuelve a «No aplica» y al espejo', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-48')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar otro' }))
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    expect(screen.getByRole('combobox', { name: /Ubicación/ }).textContent).toContain('Box 2')
+    for (const campo of ['Marca', 'Modelo', 'Serial']) expect(noAplica(campo).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Banco' } })
+    expect(valor(/Subtipo/, 'combobox')).toBe('Banco')
+  })
+
+  it('en /contar/nuevo (teléfono) «Más datos» trae los tres «No aplica» y el contador no ve el precio tras guardar', async () => {
+    const { f } = abrir('/contar/nuevo?codigo=NUEVO-49', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+    fireEvent.click(screen.getByRole('button', { name: /Más datos/ }))
+    for (const campo of ['Marca', 'Modelo', 'Serial']) expect(noAplica(campo).getAttribute('aria-pressed')).toBe('true')
+    expect(valor(/Subtipo/, 'combobox')).toBe('Monitor')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(posts(f)[0]).toMatchObject({ nombre: 'Monitor', subtipo: 'Monitor', marca: null, modelo: null, serial: null, precio_compra: '700000.00' })
+    expect(document.body.textContent).not.toContain('700.000')
+    expect(document.body.textContent).not.toContain('700000')
+    expect(screen.getByRole('combobox', { name: /Ubicación/ }).textContent).toContain('Administración')
+    expect(screen.getByRole('combobox', { name: /Categoría/ }).textContent).toContain('Electrónica')
+  })
+
+  // Req. 6a (P-022-1 = a): filtro de presentación en `useSugerencias`.
+  it('las sugerencias de marca y modelo no ofrecen «No aplica»; las de nombre y subtipo sí', async () => {
+    const lista = ['No aplica', 'NO APLICA', ' no  aplicá ', 'Samsung', 'No aplica a garantía']
+    const catalogo = conSugerencias(catalogoDemo('admin'), { marca: lista, modelo: lista, nombre: ['No aplica', 'Silla'], subtipo: ['No aplica', 'Silla'] })
+    const { f } = abrir('/admin/activos/nuevo', 'admin', catalogo)
+    const pedidas = () => f.mock.calls.filter(([url]) => String(url).startsWith('/api/activos/sugerencias')).length
+    for (const nombre of [/Marca/, /Modelo/]) {
+      const campo = await screen.findByRole('combobox', { name: nombre })
+      fireEvent.focus(campo)
+      await waitFor(() => expect(opcionesDe(campo)).toEqual(['Samsung', 'No aplica a garantía']))
+    }
+    for (const nombre of [/Nombre/, /Subtipo/]) {
+      const campo = screen.getByRole('combobox', { name: nombre })
+      fireEvent.focus(campo)
+      await waitFor(() => expect(opcionesDe(campo)).toEqual(['No aplica', 'Silla']))
+    }
+    // Una petición por campo: el filtro no pide nada más al servidor.
+    expect(pedidas()).toBe(4)
   })
 })

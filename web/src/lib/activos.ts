@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { ActivoTarjeta } from '@/components/app/AssetCard'
 import { api, ErrorApi, type Esquemas, type FiltrosExportacion } from '@/lib/api/cliente'
+import { esNoAplica } from '@/lib/format'
 import { useApiAutenticada } from '@/lib/sesion'
 
 // Activos desde la API (spec 004, T6): resolver por código, buscar, sugerir y dar de
@@ -134,6 +135,9 @@ export function useExportarActivos() {
 
 export type CampoSugerido = 'nombre' | 'marca' | 'modelo' | 'subtipo'
 
+/** Spec 022, req. 6a: marca y modelo no sugieren «No aplica» (es NULL marcado en el alta). */
+const sinNoAplica = (valores: string[]) => valores.filter((v) => !esNoAplica(v))
+
 export function useSugerencias(campo: CampoSugerido, q: string, activa = true) {
   const conToken = useApiAutenticada()
   return useQuery({
@@ -142,6 +146,8 @@ export function useSugerencias(campo: CampoSugerido, q: string, activa = true) {
     retry: false,
     staleTime: 30_000,
     queryFn: async () => (await conToken((t) => api.sugerenciasActivos(t, campo, q))).valores,
+    // Filtro de presentación (P-022-1 = a): la caché guarda lo que dijo el servidor.
+    select: campo === 'marca' || campo === 'modelo' ? sinNoAplica : undefined,
   })
 }
 

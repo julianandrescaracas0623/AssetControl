@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1, T2 y T3 HECHAS y aprobadas por el reviewer el 2026-11-29; sigue T4.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T4 HECHAS (T1–T3 aprobadas por el reviewer; T4 por el reviewer y el domain-guardian) el 2026-11-29; sigue T5.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -135,7 +135,7 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - Lector de pantalla real tras un 422.
 - Un 422 real después de `Confirmar`, en el navegador.
 
-## T4 — Campos del alta: «No aplica», subtipo, sugerencias y «Guardar y registrar otro» (req. 4–6a)
+## T4 — Campos del alta: «No aplica», subtipo, sugerencias y «Guardar y registrar otro» (req. 4–6a) — HECHA (aprobada por el reviewer y el domain-guardian, 2026-11-29)
 
 - **Resultado:**
   - Marca, modelo y serial con «No aplica» encendido al abrir. El control está encendido si y solo si el campo está vacío, y se envía `null`.
@@ -154,6 +154,39 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - **Verificación:** `cd web && npm test -- AltaActivo resumenAlta altaEscritorioKit activosKit EditarActivo format`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** T1.
 - **Agente y revisión:** designer; reviewer + domain-guardian (`NULL` y no texto, P13, «registrar otro» sin arrastrar precio, `id` nuevo, el filtro de 6a solo en presentación y sin tocar datos). Sin security-reviewer: no toca SQL, auth ni roles.
+
+### Inventario final de T4
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer y el domain-guardian, sin bloqueantes. Web: 104 archivos / 1671 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios.
+
+**Archivos:**
+- `web/src/lib/format.ts` y `format.test.ts` (`NO_APLICA`, `esNoAplica`)
+- `web/src/lib/activos.ts` (`select: sinNoAplica` en `useSugerencias`)
+- `web/src/lib/altaActivo.ts` (`subtipoTocado`, `esVacio`, sin `CONSERVA_REGISTRAR_OTRO`)
+- `web/src/components/app/FormularioAlta.tsx` (`NoAplica`/`ConNoAplica`, sin `SeConserva`/`Etiqueta`)
+- `web/src/routes/admin/RegistrarActivo.tsx`
+- `web/src/routes/contar/Alta.tsx`
+- `web/src/routes/AltaActivo.test.tsx` (5 aserciones reescritas y bloque «campos del alta (022-T4)»)
+- `web/src/components/app/EditarActivo.test.tsx` (nuevo)
+
+**Para docs/08 (humano):**
+- botón «No aplica» con `aria-pressed` junto a Marca, Modelo y Serial
+- «Más datos» del alta en escritorio a 2 columnas
+- desaparece la marca «se conserva»; solo categoría y ubicación quedan resaltadas
+- ayuda nueva del subtipo «Empieza igual al nombre; añade el detalle.»
+
+**Deuda de T4:**
+- (a) `copiar()` aún copia marca, modelo, subtipo y, para el admin, precio. El texto de `TarjetaCopiar` (`FormularioAlta.tsx:327`) ya no es exacto. Con el subtipo tocado, `copiar` lo pisa. Lo resuelve T5.
+- (b) `slice(0,120)` corta en unidades UTF-16 (`altaActivo.ts:182`). No se alcanza por `maxLength`.
+- (c) Falta prueba del tope de 120 del subtipo derivado.
+- (d) Falta prueba de «Varias unidades» con el subtipo sin tocar.
+- (e) Ninguna prueba lee la caché de TanStack para confirmar que guarda las sugerencias sin filtrar.
+- (f) Un «No aplica» escrito a mano en marca, modelo o serial se guarda como texto, no como NULL. La spec no lo pide. Es una pregunta abierta para el humano y, si quiere, va por `/sdd-change`.
+- (g) axe no está instalado.
+
+**Pendiente del humano:**
+- lector de pantalla real («Marca: no aplica, presionado»)
+- teléfono real a 375 px con el teclado abierto
 
 ## T5 — «Copiar de un parecido»: nombre y categoría, búsqueda y lugar (req. 7–11)
 

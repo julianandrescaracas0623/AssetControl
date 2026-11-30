@@ -7,7 +7,6 @@ import {
   AvisoRegistrado,
   CampoCategoria,
   CampoCodigo,
-  Etiqueta,
   MasDatos,
   NotaRegistrarOtro,
   Resumen,
@@ -18,7 +17,7 @@ import {
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
+import { Aviso, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { type Activo, normalizarCodigo } from '@/lib/activos'
 import { claseControlAlta, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
@@ -35,7 +34,7 @@ import { useRol } from '@/lib/sesion'
 // Spec 015, T10 (R11; Q9 = A; maqueta t10-registrar-A): dos columnas en escritorio (datos a
 // la izquierda; copiar, foto y resumen a la derecha), «Más datos» a la vista, foco inicial
 // en el código, Enter del lector pasa a Nombre, Enter guarda y Ctrl+Enter es «Guardar y
-// registrar otro» (conserva categoría, ubicación, marca, modelo y subtipo).
+// registrar otro» (spec 022, T4: conserva solo categoría y ubicación).
 // Spec 016, T8 (R2, R5, R10): presentación con el kit, como el alta de escritorio del
 // conteo (T6): el formulario en un Panel con su pie de acciones (pegado abajo en el
 // teléfono; sin el fondo de la barra lateral, Deuda T1 e), avisos y campos del kit, y la
@@ -269,7 +268,8 @@ export default function RegistrarActivo() {
                   )}
                   <MarcoCampo
                     id="ubicacion"
-                    etiqueta={<Etiqueta conserva>Ubicación <MarcaObligatorio /></Etiqueta>}
+                    etiqueta="Ubicación"
+                    obligatorio
                     error={errores.ubicacion}
                     ayuda={sala && campos.ubicacion === sala ? 'Viene de la sala donde estás contando.' : 'Una sala o un box activos.'}
                   >

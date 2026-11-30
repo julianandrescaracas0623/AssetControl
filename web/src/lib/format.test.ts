@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatCOP, formatEntero, formatUnidades } from './format'
+import { esNoAplica, formatCOP, formatEntero, formatUnidades, NO_APLICA } from './format'
 
 // Spec 001b, T7: dinero es-CO sin pasar por float (docs/08 §2.3; AGENTS: nunca float).
 
@@ -38,4 +38,21 @@ describe('formatUnidades', () => {
     [2, '2 unidades'],
     [1250, '1.250 unidades'],
   ])('%s → %s', (n, esperado) => expect(formatUnidades(n)).toBe(esperado))
+})
+
+// Spec 022, T4 (D1, req. 6a; P-022-1 = a): «No aplica» es NULL marcado; la web reconoce el
+// texto entero escrito a mano antes de la spec para no sugerirlo (sin tocar los datos).
+describe('esNoAplica', () => {
+  it('el texto de la interfaz es «No aplica»', () => {
+    expect(NO_APLICA).toBe('No aplica')
+    expect(esNoAplica(NO_APLICA)).toBe(true)
+  })
+
+  it.each(['No aplica', 'no aplica', 'NO APLICA', 'No Aplicá', ' no  aplica ', 'nó aplica', '\tNo aplica\n'])('«%s» es «No aplica»', (texto) => {
+    expect(esNoAplica(texto)).toBe(true)
+  })
+
+  it.each(['No aplica a garantía', 'Aplica', 'No', 'noaplica', 'N/A', '', 'Samsung'])('«%s» no es «No aplica»', (texto) => {
+    expect(esNoAplica(texto)).toBe(false)
+  })
 })

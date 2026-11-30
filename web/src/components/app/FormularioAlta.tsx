@@ -7,16 +7,16 @@ import { CampoFoto } from '@/components/app/CampoFoto'
 import { CopiarDeParecido } from '@/components/app/CopiarDeParecido'
 import { Escaner } from '@/components/app/Escaner'
 import { InputSugerido } from '@/components/app/InputSugerido'
-import { Aviso, Boton, Dialogo, Fecha, Insignia, ListaDatos, MarcaObligatorio, MarcoCampo, Panel, Tecla } from '@/components/kit'
+import { Aviso, Boton, Dialogo, Fecha, Insignia, ListaDatos, MarcoCampo, Panel, Tecla } from '@/components/kit'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { type Activo, aPrecioCanonico, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import type { Categoria, Rol, Ubicacion } from '@/lib/api/cliente'
-import { type AltaActivo, claseControlAlta } from '@/lib/altaActivo'
+import { type AltaActivo, type CampoNoAplica, claseControlAlta, esVacio } from '@/lib/altaActivo'
 import { rutaDe } from '@/lib/catalogo'
-import { formatCOP } from '@/lib/format'
+import { formatCOP, NO_APLICA } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 // Piezas comunes de «Registrar activo» (spec 015, T10; R11; Q9 = A; maquetas t10-*): las
@@ -29,31 +29,15 @@ import { cn } from '@/lib/utils'
 // conteo y en admin < md, 36 px en admin ≥ md), paneles del kit en la columna derecha,
 // avisos del kit y teclas del kit (la del botón principal sin relleno: Deuda T1 b).
 
-export const NOTA_REGISTRAR_OTRO = 'Conserva categoría, ubicación, marca, modelo y subtipo. Borra código, nombre, serial, precio y foto.'
+// Spec 022, T4 (D1, D2, D4): marca, modelo y serial llevan «No aplica» (encendido si y solo
+// si el campo está vacío; se envía null); el subtipo empieza igual al nombre; «Guardar y
+// registrar otro» conserva solo categoría y ubicación (sin la marca «se conserva»).
+
+export const NOTA_REGISTRAR_OTRO = 'Conserva categoría y ubicación. Lo demás vuelve a empezar.'
 
 /** Pasa al primer dato después del código (Nombre o, si se duplica, Ubicación). */
 function siguienteDespuesDelCodigo() {
   ;(document.getElementById('nombre') ?? document.getElementById('ubicacion'))?.focus()
-}
-
-/** Marca «se conserva» junto a la etiqueta de un campo que conserva «registrar otro». */
-export function SeConserva() {
-  return (
-    <span className="ml-auto inline-flex items-center gap-1 text-xs font-normal text-muted-foreground" title="Se conserva al registrar otro">
-      <Pin className="size-3" aria-hidden="true" />
-      se conserva
-    </span>
-  )
-}
-
-/** Etiqueta con la marca «se conserva» (dentro de la etiqueta para que se anuncie). */
-export function Etiqueta({ children, conserva = false }: { children: ReactNode; conserva?: boolean }) {
-  return (
-    <span className="flex w-full items-center gap-1.5">
-      <span className="flex items-center gap-2">{children}</span>
-      {conserva && <SeConserva />}
-    </span>
-  )
 }
 
 /** Atajo de teclado en un botón (solo visible en escritorio; no cambia el nombre accesible). */
@@ -210,7 +194,7 @@ export function CampoCategoria({
   const describedBy = errores.categoria ? 'categoria-error' : ayuda ? 'categoria-ayuda' : undefined
   const sinCategorias = !cargando && categorias.length === 0
   return (
-    <MarcoCampo id="categoria" etiqueta={<Etiqueta conserva>Categoría <MarcaObligatorio /></Etiqueta>} error={errores.categoria} ayuda={ayuda}>
+    <MarcoCampo id="categoria" etiqueta="Categoría" obligatorio error={errores.categoria} ayuda={ayuda}>
       <Select value={sinCategorias ? '' : campos.categoria} onValueChange={(v) => alta.cambiar('categoria', v)} disabled={cargando || sinCategorias}>
         <SelectTrigger
           id="categoria"
@@ -232,6 +216,43 @@ export function CampoCategoria({
   )
 }
 
+/**
+ * Spec 022, T4 (D1, req. 4): «No aplica» junto al campo. Encendido si y solo si el campo está
+ * vacío: tocarlo apagado vacía el campo; tocarlo encendido pone el foco en el campo para
+ * escribir. Un botón con `aria-pressed`, nombrado con el campo («Marca: no aplica») y unido
+ * a él con `aria-controls`. Mide lo mismo que el control (h-control: 48 px en el teléfono).
+ */
+function NoAplica({ alta, campo, etiqueta }: { alta: AltaActivo; campo: CampoNoAplica; etiqueta: string }) {
+  const encendido = esVacio(alta.campos[campo])
+  return (
+    <button
+      type="button"
+      aria-pressed={encendido}
+      aria-controls={campo}
+      aria-label={`${etiqueta}: ${NO_APLICA.toLowerCase()}`}
+      onClick={() => (encendido ? document.getElementById(campo)?.focus() : alta.cambiar(campo, ''))}
+      className={cn(
+        'inline-flex h-control shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm font-medium whitespace-nowrap shadow-xs transition-colors motion-reduce:transition-none',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        encendido ? 'border-brand-border bg-brand-soft text-brand-strong' : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+      )}
+    >
+      {encendido && <Check className="size-4" aria-hidden="true" />}
+      {NO_APLICA}
+    </button>
+  )
+}
+
+/** Un campo con su «No aplica» a la derecha. */
+function ConNoAplica({ alta, campo, etiqueta, children }: { alta: AltaActivo; campo: CampoNoAplica; etiqueta: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1">
+      {children}
+      <NoAplica alta={alta} campo={campo} etiqueta={etiqueta} />
+    </div>
+  )
+}
+
 /** Serial, marca, modelo, subtipo y fecha. Abiertos (escritorio) o plegados (teléfono). */
 export function MasDatos({
   alta,
@@ -248,19 +269,25 @@ export function MasDatos({
     <>
       {!soloSerial && (
         <>
-          <MarcoCampo id="marca" etiqueta={<Etiqueta conserva>Marca</Etiqueta>}>
-            <InputSugerido campo="marca" id="marca" value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
+          <MarcoCampo id="marca" etiqueta="Marca">
+            <ConNoAplica alta={alta} campo="marca" etiqueta="Marca">
+              <InputSugerido campo="marca" id="marca" value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
+            </ConNoAplica>
           </MarcoCampo>
-          <MarcoCampo id="modelo" etiqueta={<Etiqueta conserva>Modelo</Etiqueta>}>
-            <InputSugerido campo="modelo" id="modelo" value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
+          <MarcoCampo id="modelo" etiqueta="Modelo">
+            <ConNoAplica alta={alta} campo="modelo" etiqueta="Modelo">
+              <InputSugerido campo="modelo" id="modelo" value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
+            </ConNoAplica>
           </MarcoCampo>
-          <MarcoCampo id="subtipo" etiqueta={<Etiqueta conserva>Subtipo</Etiqueta>} ayuda="Por ejemplo: computador, fuente, video.">
+          <MarcoCampo id="subtipo" etiqueta="Subtipo" ayuda="Empieza igual al nombre; añade el detalle.">
             <InputSugerido campo="subtipo" id="subtipo" value={campos.subtipo} onChange={(e) => alta.cambiar('subtipo', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="subtipo-ayuda" className={claseControlAlta(alta, 'subtipo')} />
           </MarcoCampo>
         </>
       )}
       <MarcoCampo id="serial" etiqueta="Serial" ayuda="No tiene que ser único.">
-        <Input id="serial" value={campos.serial} onChange={(e) => alta.cambiar('serial', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="serial-ayuda" className={claseControlAlta(alta, 'serial', 'font-mono')} />
+        <ConNoAplica alta={alta} campo="serial" etiqueta="Serial">
+          <Input id="serial" value={campos.serial} onChange={(e) => alta.cambiar('serial', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="serial-ayuda" className={claseControlAlta(alta, 'serial', 'font-mono')} />
+        </ConNoAplica>
       </MarcoCampo>
       {!soloSerial && (
         <MarcoCampo id="fecha" etiqueta="Fecha de compra" error={errores.fecha}>
@@ -283,7 +310,8 @@ export function MasDatos({
       <p className="flex items-center justify-between text-etiqueta text-foreground">
         Más datos <span className="font-normal text-muted-foreground">opcional</span>
       </p>
-      <div className="grid gap-4 md:grid-cols-3">{campos_}</div>
+      {/* Dos columnas (antes tres): el campo y su «No aplica» caben sin apretarse. */}
+      <div className="grid gap-4 md:grid-cols-2">{campos_}</div>
     </div>
   )
 }

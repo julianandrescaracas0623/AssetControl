@@ -19,10 +19,15 @@ import { cn } from '@/lib/utils'
 //   pantalla de «Activo creado», su estado se ve ahí con «Reintentar»; si el formulario
 //   sigue con otro activo («Guardar y registrar otro», varias unidades), sube en segundo
 //   plano y avisa con un mensaje (también con «Reintentar», mismo `id`).
-// - Spec 015, T10 (Q9 = A): «Guardar y registrar otro» (`registrarOtro`) conserva los datos
-//   «de sala» (categoría, ubicación, marca, modelo y subtipo) y borra código, nombre,
-//   precio, serial, fecha y foto: el precio nunca se arrastra. `ubicacionPorDefecto` (la
-//   sala de trabajo del conteo) llena la ubicación mientras no se elija otra.
+// - Spec 015, T10; spec 022, T4 (D4): «Guardar y registrar otro» (`registrarOtro`) conserva
+//   solo categoría y ubicación y empieza lo demás de cero (el precio nunca se arrastra).
+//   `ubicacionPorDefecto` (la sala de trabajo del conteo) llena la ubicación mientras no se
+//   elija otra.
+// - Spec 022, T4 (D1): «No aplica» de marca, modelo y serial no es un estado aparte: está
+//   encendido si y solo si el campo está vacío, y el cuerpo manda `null` (nunca el texto).
+// - Spec 022, T4 (D2): mientras no se toca, el subtipo se deriva del nombre al pintar (no se
+//   guarda una copia). Tocarlo lo suelta hasta que el formulario empieza otro activo
+//   («registrar otro», «Registrar otro»); «Varias unidades iguales» lo deja como está.
 // - Spec 022, T1 (D5): `intento` sube con cada intento de guardar que deja errores por campo
 //   (de la web o del servidor). Las pantallas lo pasan a `useIrAlPrimerError` del kit; como
 //   no depende de `errores`, escribir no mueve el foco.
@@ -41,8 +46,11 @@ export type CampoAlta =
 export type ErroresAlta = Partial<Record<CampoAlta | 'confirmado', string>>
 export type ActivoResumen = { id: string; codigo: string; nombre: string }
 
-/** Lo que conserva «Guardar y registrar otro» (Q9 = A). */
-export const CONSERVA_REGISTRAR_OTRO = ['categoria', 'ubicacion', 'marca', 'modelo', 'subtipo'] as const satisfies readonly CampoAlta[]
+/** Campos con el control «No aplica» (spec 022, D1). */
+export type CampoNoAplica = 'marca' | 'modelo' | 'serial'
+
+/** Spec 022, D1: «No aplica» encendido si y solo si el campo está vacío (se envía null). */
+export const esVacio = (texto: string) => texto.trim() === ''
 
 const VACIO: Record<CampoAlta, string> = {
   codigo: '',
@@ -85,7 +93,12 @@ export function useAltaActivo({
   const cliente = useQueryClient()
   const id = useRef(crypto.randomUUID())
   const [crudos, setCampos] = useState({ ...VACIO, codigo: codigoInicial, ubicacion: ubicacionInicial })
-  const campos = crudos.ubicacion || !ubicacionPorDefecto ? crudos : { ...crudos, ubicacion: ubicacionPorDefecto }
+  const [subtipoTocado, setSubtipoTocado] = useState(false)
+  const campos = {
+    ...crudos,
+    ubicacion: crudos.ubicacion || ubicacionPorDefecto || '',
+    subtipo: subtipoTocado ? crudos.subtipo : crudos.nombre,
+  }
   // Campos que conservó «registrar otro» (se resaltan hasta que se cambian) y una ronda que
   // sube cada vez que el formulario queda listo para el siguiente sticker (para el foco).
   // Se guardan los candidatos; se resaltan solo los que tienen valor en el estado actual
@@ -108,6 +121,7 @@ export function useAltaActivo({
 
   function cambiar(campo: CampoAlta, valor: string) {
     setCampos((actual) => ({ ...actual, [campo]: valor }))
+    if (campo === 'subtipo') setSubtipoTocado(true)
     if (campo === 'codigo') setExistente(null)
     if (candidatos.has(campo)) setConservados((actual) => new Set([...actual].filter((c) => c !== campo)))
   }
@@ -165,7 +179,7 @@ export function useAltaActivo({
         serial: opcional(campos.serial),
         marca: opcional(campos.marca),
         modelo: opcional(campos.modelo),
-        subtipo: opcional(campos.subtipo),
+        subtipo: opcional(campos.subtipo)?.slice(0, 120) ?? null,
         fecha_compra: campos.fecha || null,
       },
     }
@@ -246,6 +260,7 @@ export function useAltaActivo({
     id.current = crypto.randomUUID()
     foto.limpiar()
     setCampos((actual) => ({ ...VACIO, ubicacion: conservarUbicacion ? actual.ubicacion || ubicacionPorDefecto || '' : '' }))
+    setSubtipoTocado(false)
     setConservados(new Set())
     setRonda((r) => r + 1)
     setConfirmado(false)
@@ -258,20 +273,17 @@ export function useAltaActivo({
   }
 
   /**
-   * «Guardar y registrar otro» (Q9 = A): nuevo `id`; conserva categoría, ubicación, marca,
-   * modelo y subtipo; borra código, nombre, precio, serial, fecha, foto y la copia. Lo
-   * conservado sale del estado actual (se llama tras la respuesta del servidor).
+   * «Guardar y registrar otro» (spec 022, D4): nuevo `id`; conserva solo categoría y
+   * ubicación. Código, nombre, precio, fecha, foto y la copia quedan vacíos; marca, modelo y
+   * serial vuelven a «No aplica» y el subtipo vuelve a seguir al nombre. Lo conservado sale
+   * del estado actual (se llama tras la respuesta del servidor).
    */
   function registrarOtro() {
     id.current = crypto.randomUUID()
     foto.limpiar()
-    setCampos((actual) => {
-      const siguientes = { ...VACIO }
-      for (const c of CONSERVA_REGISTRAR_OTRO) siguientes[c] = actual[c]
-      siguientes.ubicacion ||= ubicacionPorDefecto ?? ''
-      return siguientes
-    })
-    setConservados(new Set(CONSERVA_REGISTRAR_OTRO))
+    setCampos((actual) => ({ ...VACIO, categoria: actual.categoria, ubicacion: actual.ubicacion || ubicacionPorDefecto || '' }))
+    setSubtipoTocado(false)
+    setConservados(new Set(['categoria', 'ubicacion']))
     setConfirmado(false)
     setCopiado(null)
     setErrores({})
@@ -282,7 +294,10 @@ export function useAltaActivo({
     crear.reset()
   }
 
-  /** Otra unidad igual: conserva los datos y limpia código y serial (nuevo `id`). */
+  /**
+   * Otra unidad igual: conserva los datos y limpia código y serial, que vuelve a «No aplica»
+   * (nuevo `id`). El subtipo sigue como estaba: copiado del nombre o tocado.
+   */
   function siguienteUnidad() {
     id.current = crypto.randomUUID()
     foto.limpiar()
@@ -323,13 +338,13 @@ export function useAltaActivo({
 
 export type AltaActivo = ReturnType<typeof useAltaActivo>
 
-/** Resalta un campo que conservó «Guardar y registrar otro» hasta que se cambia. */
+/** Resalta la categoría o la ubicación que conservó «Guardar y registrar otro» hasta que se cambia. */
 export const claseConservado = (alta: Pick<AltaActivo, 'conservados'>, campo: CampoAlta) => (alta.conservados.has(campo) ? 'border-brand-border bg-brand-soft' : undefined)
 
 /**
  * Spec 016, T6: clases de un control de una línea del alta. La altura de la densidad
- * (h-control), 16 px en el teléfono y, sobre blanco, salvo que esté resaltado como «se
- * conserva» (fondo cobalto suave): nunca los dos fondos a la vez.
+ * (h-control), 16 px en el teléfono y, sobre blanco, salvo que esté resaltado como
+ * conservado (fondo cobalto suave): nunca los dos fondos a la vez.
  */
 export function claseControlAlta(alta: Pick<AltaActivo, 'conservados'>, campo?: CampoAlta, extra?: string) {
   return cn('h-control px-3 text-base shadow-xs md:text-sm', (campo && claseConservado(alta, campo)) || 'bg-card', extra)
