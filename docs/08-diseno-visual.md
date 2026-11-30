@@ -26,14 +26,16 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 
 | Rol | Variable shadcn | Hex | Uso |
 |---|---|---|---|
+| Fondo de página | `--page` (propio; spec 016) | `#F6F6F7` | Fondo de la página, detrás de tarjetas y tablas (`bg-page`) |
 | Fondo | `--background` | `#FFFFFF` | Área de contenido |
-| Fondo lateral | `--sidebar` (y `--sidebar-*`) | `#FAFAFA` | Barra lateral de admin |
+| Fondo lateral | `--sidebar` (y `--sidebar-*`) | `#FFFFFF` (spec 016; antes `#FAFAFA`) | Barra lateral, blanca; ítem activo con `--brand-soft` y barra de acento cobalto (4.1) |
 | Superficie | `--card` / `--popover` | `#FFFFFF` | Tarjetas, sheets, diálogos, menús |
 | Texto | `--foreground` | `#09090B` | Texto principal y cifras |
 | Texto secundario | `--muted-foreground` | `#52525B` | Ayudas, metadatos, encabezados de tabla |
 | Superficie suave | `--muted` / `--accent` | `#F4F4F5` | Hover de fila, ítem activo del menú, chips neutros |
 | Botón principal | `--primary` | `#18181B` | Acción principal (una por pantalla) |
 | Texto sobre principal | `--primary-foreground` | `#FAFAFA` | Etiqueta del botón principal |
+| Tinta | `--ink` (propio; spec 016) / `--ink-foreground` | `#18181B` / `#FFFFFF` | Botón «fuerte» (`Boton variante="fuerte"`) y barras de las gráficas (`bg-ink`) |
 | Acento de marca (cobalto) | `--brand` (propio) | `#2B50E0` (6,3 : 1); suave `#EEF1FD`, borde `#C9D3FA`, fuerte `#2443C4` | Foco, enlaces, selección, barra de avance |
 | Éxito | `--success` (propio) | `#15803D` | Encontrado, guardado |
 | Error | `--destructive` | `#B91C1C` | Fallo, no encontrado, baja |
@@ -42,8 +44,9 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 | Borde de control | `--input` | `#8A8A93` (3,4 : 1) | Contorno de campos y casillas |
 | Anillo de foco | `--ring` | `#2B50E0` | Foco visible (2 px + 2 px de separación) |
 
-- **Botón principal** (decidido 2026-11-13: **opción A**): opción A neutro oscuro `#18181B`, como en el tema por defecto de shadcn, y el acento solo en foco, enlaces, selección y avance; opción B, el botón principal en el acento. A es más sobria y resiste mejor el sol directo.
+- **Botón principal** (decidido 2026-11-13: **opción A**): opción A neutro oscuro `#18181B`, como en el tema por defecto de shadcn, y el acento solo en foco, enlaces, selección y avance; opción B, el botón principal en el acento. A es más sobria y resiste mejor el sol directo. Nota (2026-11-30): en el código `--primary` es hoy cobalto `#2B50E0` (`web/src/index.css:117`) y `--primary-foreground` `#FFFFFF`; queda pendiente que el humano decida si se cambia esta decisión. Mientras tanto, la variante `fuerte` (`--ink`) es la que va en neutro oscuro.
 - **Estados discretos**: en badges y avisos se usa fondo muy suave (≈ 5–10 % del color) con texto e ícono del color sólido; el color sólido de fondo se reserva para la banda "Verificado" y la acción destructiva confirmada. Nunca van solos: siempre ícono + texto.
+- **Tono información** (spec 016, D7): cobalto suave, con la misma receta que los estados (fondo suave + borde + ícono + texto) en `Insignia`, `Aviso` y `Estado`. Lo usan, entre otros, los avisos del informe sobre los datos de la empresa («Sesión cerrada antes de guardar los datos de la empresa») y la insignia «Tiempo real» del valor actual.
 - El borde de control pasó de `#A1A1AA` (2,6 : 1, no cumplía) a `#8A8A93` (3,4 : 1). El borde decorativo `--border` no tiene que cumplir 3:1 porque no delimita controles.
 - **Modo oscuro** `[PENDIENTE]`: el estilo SaaS suele incluirlo y las variables ya permiten añadir `.dark` sin tocar pantallas; no entra al MVP salvo decisión humana.
 - **Meta de contraste**: WCAG AA, 4.5:1 en texto normal y 3:1 en texto grande y bordes de controles. Se mide con herramienta (inspector de contraste de Chrome DevTools o Lighthouse) cada par de la tabla y el resultado se anota en el PR. Hoy es una meta, no un hecho.
@@ -52,12 +55,15 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 
 | Token | Valor | Nota |
 |---|---|---|
-| Radio base `--radius` | `0.5rem` (8 px) | Botones y campos `rounded-md`; tarjetas, sheets y diálogos `rounded-xl` |
-| Bordes y sombras | Tarjetas y tablas con borde de 1 px, sin sombra o `shadow-xs`; `shadow-lg` solo en sheet, diálogo y menú | Sin sombras de color |
+| Radio base `--radius` | `0.625rem` (10 px; spec 016, antes `0.5rem`) | Botones y campos `rounded-lg`; tarjetas, sheets y diálogos `rounded-xl` |
+| Bordes y sombras | Tarjetas y tablas con borde de 1 px y `shadow-xs`; `shadow-lg` solo en sheet, diálogo y menú | Sin sombras de color |
 | Espaciado base | 4 px (escala Tailwind); bloques `gap-4` (16 px) por debajo de `md`, `gap-6` (24 px) desde `md`; márgenes de página 24–32 px desde `md` | Mucho blanco, nunca aire vacío sin propósito |
 | Ancho de contenido admin | Fluido con máximo **1320 px** (D2 de la spec 001b, 2026-11-13) | Tablas a ancho completo del área |
-| Objetivo táctil | `min-h-11` (44 px) en `/contar/**` y en `/admin/**` por debajo de `md`; botón principal `h-12`–`h-14` en conteo | Admin desde `md`: `h-8`/`h-9` |
-| Separación entre objetivos | ≥ 8 px | Evita toques erróneos |
+| Objetivo táctil (densidad) | Control `--control-h` **48 px** y fila `--fila-h` 56 px en `/contar/**` y en `/app/**` por debajo de `md` (el mínimo de 44 px se cumple con margen); botón principal de conteo `--accion-h` 56 px y secundario 48 px | `/app/**` desde `md`: control 36 px y fila 44 px (`data-densidad="admin"`); el conteo conserva la densidad de pulgar también en computador (`data-densidad="conteo"`) (spec 016) |
+| Separación entre objetivos | ≥ 8 px (`--separacion-objetivo`) | Evita toques erróneos |
+
+- **Foco de los botones** (spec 016, T10): contorno de 2 px en `--ring` con 2 px de separación transparente (`outline`, no el anillo de sombra de shadcn, que pintaba la separación de blanco sobre `--page`).
+- **Foco suave del panel «Verificación»** del conteo de escritorio (spec 016, T10): recibe el foco tras cada lectura, así que su foco es un borde `--ring` con un anillo tenue de 3 px (25 %) en lugar del anillo grueso.
 
 ### 2.3 Tipografía
 
@@ -72,6 +78,17 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 | Nombre de activo (ficha) | 22 px semibold | 18 px semibold |
 | Código (sticker) | 18 px `font-mono` | 13–14 px `font-mono` |
 | Cifra de indicador o informe | 28 px semibold, `tabular-nums` | 30 px semibold, `tabular-nums` |
+
+**Escala nombrada en tokens** (spec 016; `--fs-*`/`--lh-*` en `index.css`, expuestos a Tailwind como `text-*`; la fuente no cambia, Geist / Geist Mono):
+
+| Token | Móvil | Escritorio (desde `md`) | Peso |
+|---|---|---|---|
+| `text-titulo-pagina` | 20 px | 24 px, `tracking-tight` | 600 |
+| `text-titulo-seccion` | 16 px | 16 px | 600 |
+| `text-cuerpo` | 16 px | 14 px | 400 |
+| `text-etiqueta` | 14 px | 13 px | 500 |
+| `text-cifra` | 28 px | 30 px | 600 |
+| `text-codigo` | 18 px | 13 px | 500 |
 
 Dinero: `$ 1.234.567,00` en `es-CO` (`Intl.NumberFormat`), siempre con la etiqueta "COP" en informes y exportaciones. El formateo es solo de presentación; las cifras vienen del servidor.
 
@@ -114,17 +131,43 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 |---|---|
 | `AppShell` (antes `AdminShell`, spec 020) | Marco compartido por los dos roles: barra lateral con menú filtrado por rol + encabezado (migas, buscador, usuario) + área de contenido (ver 4.1) |
 | `CountShell` | Encabezado compacto (sesión, sala, estado de red) + contenido + barra de acción fija abajo (ver 5) |
-| `StatCard` | Indicador: rótulo, cifra del servidor, contexto ("de 200", "hace 5 min"), enlace al detalle |
-| `DataTable` | Tabla de datos con búsqueda, filtros, orden, paginación y acciones por fila (ver 4.3) |
+| `Cifra` (kit; antes `StatCard`, borrado en la spec 016) | Indicador: rótulo, cifra del servidor, contexto ("de 200", "hace 5 min"), enlace al detalle |
+| `TablaDatos` (kit; antes `DataTable`) | Tabla de datos con búsqueda, filtros, orden, paginación y acciones por fila (ver 4.3) |
 | `ScannerView` | Visor de cámara (ZXing sobre `getUserMedia`), marco de lectura, estados: pidiendo permiso, activo, poca luz, denegado, sin cámara. **Siempre** incluye "Escribir código" |
 | `AssetCard` | Nombre, código, categoría, ubicación esperada, estado. Precio **solo si el rol es admin** y el dato viene del servidor |
 | `NetworkStatus` | Chip de envío: enviando, guardado, "No se pudo confirmar" + `Reintentar`; "Sin conexión" si el navegador lo reporta. Conserva el UUID pendiente |
-| `ThreeFiguresCard` | Tres cifras (encontrado, no encontrado, total registrado) con fecha de corte y sesión; rótulo "Informe congelado" |
-| `LiveValueCard` | Valor en tiempo real, rotulado "Valor actual (no es el informe)"; nunca comparte tarjeta con `ThreeFiguresCard` (R7) |
+| `ThreeFiguresCard` | Tres cifras (encontrado, no encontrado, total registrado) con fecha de corte y sesión; rótulo "Informe congelado". Desde la spec 016 es un envoltorio de `CifrasCongeladas` del kit |
+| `LiveValueCard` | Valor en tiempo real, rotulado "Valor actual (no es el informe)"; nunca comparte tarjeta con `ThreeFiguresCard` (R7). Desde la spec 016 es un envoltorio de `Cifra` con `fuente="en_vivo"`: insignia «Tiempo real» (tono información) y «No es el informe» en el contexto |
 | `LocationPicker` | Combobox jerárquico sede > sala > box con "última usada" arriba |
 | `PendingList` | Activos sin verificar de la sesión, por ubicación |
 | `BreakdownChart` | Gráfica de barras de valor por categoría o por ubicación (sobre `chart`); rótulo obligatorio de su fuente: "Valor actual (no es el informe)" o "Último informe cerrado · corte dd/mm/aaaa". Nunca mezcla las dos fuentes. Solo admin |
 | `EvolutionChart` | Evolución entre conteos (sobre `chart`): valor registrado y % encontrado por sesión cerrada, con filtro por categoría; lee el desglose congelado del servidor. Solo admin |
+
+**Kit propio** (spec 016; `web/src/components/kit/`, construido sobre `components/ui/` de shadcn sin reescribirlo; las pantallas importan del kit). `StatCard`, `EmptyState`, `ConEstado` y `CampoFormulario` quedaron borrados.
+
+| Componente | Responsabilidad |
+|---|---|
+| `Boton` | Variantes `principal`, `secundario` (contorno), `fuerte` (`--ink`), `fantasma` y `peligro`; `cargando` (deshabilita, `aria-busy`, «…ando»), ícono, tamaño `accion` (56 px) y ancho completo |
+| `Campo` | Etiqueta, ayuda, error y control (texto, selección, área); con `ayudaFija` la ayuda (p. ej. la política de contraseña) sigue a la vista junto al error (T10) |
+| `Panel` | Superficie blanca con borde y `shadow-xs`; título con ícono, `plegable` (con `montarCerrado`, spec 022) y `pieFijo` |
+| `EncabezadoPagina` | Título, descripción, migas y acciones de la página |
+| `ListaDatos` | Filas rótulo/valor |
+| `Insignia`, `Aviso`, `Estado` | Estados semánticos con la misma receta (2.1); `Estado` trae cargando (con `Esqueleto`), vacío y error |
+| `Cifra`, `CifrasCongeladas` | Indicador y valor en vivo; tres cifras del informe congelado (R7) |
+| `TablaDatos` | Ver 4.3 |
+| `Dialogo`, `Confirmar` | Diálogo (centrado, lateral o inferior según el ancho) y confirmación; ver 3.3 |
+| `BarraAccion` | Barra de acción fija abajo, con área segura (5) |
+| `Pestanas` | Pestañas subrayadas (Pendientes, cola del conteo de escritorio, Activos, Discrepancias, Informe, Valor); si no caben, un degradado en el borde avisa que hay más (T10) |
+| `Filtro` | Filtro de opciones con conteo (4.3) |
+| `Progreso` | Barra de avance con su valor accesible (`aria-valuenow`) |
+| `Tecla` | Atajo de teclado; tono `sobrePrincipal` dentro del botón principal |
+| `MarcoImagen` | Caja fija de imagen, variantes `foto`, `logo` y `logoCabecera` (6.4) |
+| `Menu` | Menú `⋯` de acciones por fila |
+| `Casilla`, `Interruptor` | Selección de filas; mostrar u ocultar (p. ej. ubicaciones inactivas) |
+| `SaltarContenido` | Enlace «Saltar al contenido» (4.1) |
+| `Fecha`, `Notificaciones` | Selector de fecha; región de avisos de sonner (8) |
+
+`Navegacion` no se creó: la receta del menú lateral vive en `AppShell` (y la repite `PlataformaShell`, 4.5).
 
 ### 3.3 Sheet, panel o diálogo
 
@@ -137,6 +180,14 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 | Admin por debajo de `md`, crear o editar | **Sheet inferior o pantalla completa, como en conteo** (D4 de la spec 001b, 2026-11-13) |
 | Confirmación destructiva o irreversible (cerrar sesión, dar de baja) | `alert-dialog` en ambos modos, con el efecto explícito |
 | Error que bloquea el flujo (sesión cerrada) | `alert` en pantalla, no toast |
+
+Botones y confirmaciones (spec 016):
+
+- **Cancelar** de los diálogos y de `Confirmar` es **secundario** (antes `ghost`); en `Confirmar` el foco empieza en «Cancelar» y vuelve a quien lo tenía.
+- **Dar de baja** es un `Dialogo` con el motivo y la acción con la variante de **peligro**.
+- **Cerrar una sesión de conteo** es un `Dialogo` que explicita el efecto, con el botón de **peligro**; el desfase de discrepancias («Aplicar de todos modos») usa `Confirmar`.
+- **Conflicto `412` al editar** (T10): una sola acción principal, la del pie del formulario; «Guardar mis cambios» y «Descartar los míos» del aviso son secundarios.
+- **Centrado también en el teléfono** (spec 017, T15b): `Dialogo` admite `centradoEnTelefono` (con `forma` `centrado` o `auto`) para que no pase a hoja inferior por debajo de `md`; a 375 px el cuadro deja 16 px de margen por lado, mide como máximo el alto de la pantalla menos 32 px, desplaza el cuerpo por dentro y deja el pie fijo abajo. Sin la opción, la tabla de arriba no cambia. Anchos del centrado: `normal` 448 px y `ancho` 576 px.
 
 ### 3.4 Ajustes de componentes del kit (spec 020, T7, 2026-11-26)
 
@@ -157,6 +208,9 @@ Desde la spec 020 (P38, decisión del humano del 2026-11-25) el marco de esta se
 - **Buscador global**: abre un `command` (también con `Ctrl/⌘ K`) que busca activos por código o nombre y salta a su ficha; alcance más allá de activos `[PENDIENTE]` (recomendación MVP: solo activos y navegación a pantallas). La búsqueda la resuelve el servidor, filtrada por tenant.
 - **Área de contenido**: título de página + descripción corta a la izquierda, acciones de página a la derecha (una principal); debajo, tarjetas y tablas.
 - **Por debajo de `md`**: la barra lateral se convierte en un menú tipo `sheet` que se abre desde el encabezado (componente `sheet` ya previsto en 3.1; sin dependencias nuevas). Reglas completas del modo celular en 4.4.
+- **Barra lateral blanca** (spec 016, D8): el ítem activo lleva fondo `--brand-soft`, texto cobalto fuerte, peso semibold y una barra de acento cobalto de 3 px a la izquierda, además de `aria-current` (nunca solo el color). El contenido va sobre `--page`.
+- **«Saltar al contenido»** (spec 016, T10): primer enlace de los dos marcos (`AppShell` y `CountShell`, y también de la consola, 4.5); lleva al área de contenido.
+- **Logo en la cabecera** (spec 016, D13 b): la variante `logoCabecera` de `MarcoImagen` mide 32 px de alto y como máximo 120 px de ancho; hoy ninguna cabecera de la web la usa.
 - El contador ve el marco con su menú en `/app/**` (spec 020, P38). Las pantallas exclusivas del admin (Usuarios, Empresa, Ubicaciones, Categorías, Valor e Informe) no aparecen en su menú; si las abre, la web lo lleva a `/app` o a "Sin permiso" y el servidor responde 403 (ocultar el menú no es seguridad).
 - **En el computador**, `/contar` del contador redirige a `/app`, salvo el espacio de conteo (`/contar/escanear`, `/contar/escribir`, `/contar/activo/:codigo`), que se muestra sin redirigir; `/contar/nuevo` lleva a `/app/activos/nuevo` con su query y `/contar/pendientes` al detalle de la sesión filtrado por la sala (`?ubicacion=`), y el historial del conteo lleva a la ficha del activo. En el teléfono `/contar/**` no cambia.
 
@@ -169,6 +223,7 @@ Desde la spec 020 (P38, decisión del humano del 2026-11-25) el marco de esta se
 - **Gráficas** (`BreakdownChart`): valor por categoría y valor por ubicación, cada una con su fuente rotulada ("Valor actual" o "Último informe cerrado"; fuente por defecto `[PENDIENTE]` P23).
 - **Evolución entre conteos** (`EvolutionChart`): valor registrado y % encontrado por sesión cerrada, con selector de categoría; solo sesiones cerradas de tipo conteo, leídas del desglose congelado. Cuántas sesiones por defecto: `[PENDIENTE]` P22.
 - **Actividad reciente**: tabla compacta de los últimos eventos (fecha, usuario, evento, activo) con enlace a "Ver todo" `[PENDIENTE: pantalla de actividad global o solo historial por activo]`.
+- **Con el kit** (spec 016, T7): «Activos hoy» y las demás cifras son `Cifra`; el avance del conteo usa `Progreso`; las gráficas de barras tienen la superficie de `Panel` y la barra en `bg-ink`; en la actividad reciente la fila entera es el objetivo táctil del enlace.
 
 ### 4.2.1 Inicio del contador (sin precios)
 
@@ -203,6 +258,9 @@ Patrón para Activos, Ubicaciones (vista lista), Sesiones, Discrepancias, Usuari
 - **Paginación** al pie: "1–25 de 200", tamaño de página y anterior/siguiente. En **Activos** (spec 021, 2026-11-29) la paginación, el orden y el filtro los resuelve el servidor: 25 filas, anterior/siguiente, orden por Código, Nombre y Precio de compra (esta columna solo admin) y filtros de búsqueda, estado, categoría y ubicación. En las demás pantallas de esta sección, si van en cliente o en servidor sigue `[PENDIENTE]`; el contrato de la API se fija en la spec de cada módulo.
 - **Filtros en el encabezado (Activos, spec 021, C1):** desde `md`, Categoría, Ubicación y Estado se filtran desde el encabezado de su columna (icono de filtro del mismo tamaño que la flecha de orden; tenue sin filtro, título oscuro con filtro) y la barra queda solo con la búsqueda y «Limpiar filtros». En el teléfono, sin encabezados, la barra lleva «Orden», Categoría y Ubicación, y el estado va en las pestañas. El resto de tablas de esta sección sigue con los filtros en la barra.
 - **Estados**: esqueleto de filas, vacío con acción y error con reintento (sección 8). Por defecto, `TablaDatos` sustituye la tabla entera (encabezados incluidos) por el estado. Con la opción **`encabezadoFijo`** (falsa por defecto; spec 021, C3, solo la usa Activos), desde `md` los encabezados, con su orden y sus filtros, siguen visibles y montados mientras carga, sin filas y con error: el esqueleto (filas fantasma ocultas al lector y «Cargando activos» en `role="status"`), el vacío o el error van dentro del cuerpo de la tabla. Las demás tablas siguen sustituyendo la tabla por el estado; por debajo de `md` las tarjetas no cambian.
+- **`TablaDatos`** (kit, spec 016): búsqueda y filtros en su barra, orden accesible (`aria-sort`), paginación «‹ Anterior» / «Siguiente ›» (en vez de chevrons), fila clicable y doble clic o Enter para abrirla (`onAbrirFila`, con la pista `ayudaAbrirFila`; spec 017, T15b), `nombrarFilas`, columnas con `encabezadoOculto`, foco devuelto a quien abrió y, por debajo de `md`, vista de tarjetas. Por debajo de `md` las celdas llevan 8 px de relleno lateral (12 px desde `md`); la fila de total (`pie`) hereda la clase de cada columna (T10).
+- **Tablas de informe y de valor**: fila de total en el pie, opaca (`bg-muted`), y en el teléfono desplazamiento horizontal con la primera columna fija.
+- **Activos** lleva las pestañas subrayadas (`Pestanas`) encima de la `TablaDatos`.
 - **Piezas del kit para tablas (spec 021):**
   - Utilidad **`sombra-desplazamiento`** (`index.css`): sombra arriba y abajo en una lista que se desplaza, para que se note que hay más.
   - **`Filtro`**: prop `sinLimpiar` (quita el pie «Limpiar»; la usa el menú «Orden», que ya tiene «Más recientes»); «Limpiar» con el icono `FilterX`, como «Limpiar filtros» de la barra; lista de hasta 23 rem, limitada al alto disponible del panel; `collisionPadding` de 8 px. Con `apariencia="encabezado"` (el título de la columna es el disparador), elegir una opción o «Limpiar» cierra el panel y devuelve el foco al disparador.
@@ -231,15 +289,58 @@ Decisión del humano (2026-11-11): toda la aplicación, también `/admin/**`, se
 
 - **Formularios**: una sola columna; campos de 16 px mínimo (evita el zoom automático de iOS); objetivos táctiles de 44 px (`min-h-11`) y ≥ 8 px entre ellos.
 - **Inicio**: tarjetas de indicadores en una o dos columnas; **gráficas del dashboard apiladas** (una debajo de otra, a ancho completo), cada una con su rótulo de fuente y su "Ver como tabla".
+- **Pantallas con el kit** (spec 016):
+  - **Barra de acción** `BarraAccion`, pegada abajo (`sticky`), con el área segura del teléfono.
+  - **Informe**: «Exportar PDF» es la principal y «Exportar Excel» la secundaria; «Ir a Empresa» (aviso de datos de la empresa incompletos) es secundario.
+  - **Registrar activo**: pasos numerados en círculos `--brand-soft`.
+  - **Sesiones**: la sesión abierta va en una tarjeta «En curso» con `Progreso`; las cerradas, en `TablaDatos`.
+  - **Discrepancias**: las acciones del lote van en la barra de la tabla («Aplicar» principal, «Descartar» secundario); en la fila, Aplicar y Descartar son secundarios; «Seleccionar todas» se ve también en el teléfono.
+  - **Ubicaciones**: tarjetas por sede (árbol sede > sala > box) con el menú `⋯` del kit por fila. **Empresa**: dos `Panel`.
+  - **Estados vacíos**: si el encabezado de la página ya tiene la acción principal, la acción del vacío es secundaria.
 - **Verificación visual**: cada pantalla, de admin y de conteo, se revisa en navegador real a **375 px** y a **1440 px** (skill `browser-qa`) antes de mostrarse (sección 11).
+
+### 4.5 Consola de plataforma (`/plataforma/**`, spec 017)
+
+Consola de los desarrolladores de AssetControl, separada de la app de una clínica (rutas en 6.3, estados en 8). Mismo lenguaje visual y la densidad del admin (36 px desde `md`, 48 px por debajo).
+
+- **Acceso** (`/plataforma/entrar`): el mismo `MarcoAcceso` que el login de la clínica, con un rótulo junto a la marca; título «Iniciar sesión»; «Correo» y «Contraseña» (oculta, `current-password`); botón principal «Entrar» («Entrando…»). Sin «¿Olvidaste tu contraseña?» (la restablece el operador por CLI) ni invitación. Errores en un aviso arriba con el foco: «Correo o contraseña incorrectos.», «Demasiados intentos, espera … e intenta de nuevo.». El login lee los valores del formulario al enviar (no guarda la contraseña en estado) y, tras un error, borra la contraseña y conserva el correo.
+- **Marco a 1440 px** (`PlataformaShell`): barra lateral blanca de 256 px (no el `sidebar` de shadcn; no se colapsa) con la marca arriba, el rótulo «Módulos» y un ítem por módulo con el mismo estado activo que `AppShell` (4.1); abajo, tarjeta con iniciales, nombre y correo del desarrollador y «Cerrar sesión». Sin encabezado superior ni buscador. Contenido sobre `--page`, con máximo de 1320 px, como en `/app/**`.
+- **Marco a 375 px**: encabezado de 56 px con el logo y la marca y «Menú» (fantasma con ícono) a la derecha; «Menú» abre una hoja inferior (`Dialogo`) con los módulos y la cuenta; elegir un módulo la cierra.
+- **Sesión en el cliente**: el token de acceso vive solo en memoria (sin `localStorage` ni `sessionStorage`) y la consola tiene su propio cliente de consultas, separado del de la clínica. «Cerrar sesión» vacía la caché; si falla en el servidor, la sesión queda abierta y lo avisa.
+- **Empresas** (`/plataforma/empresas`): `EncabezadoPagina` «Empresas» («Las clínicas que usan AssetControl. Aquí ves su estado y cuántos usuarios tienen; nunca sus datos de negocio.») con la principal «Nueva empresa» (a 375 px, a ancho completo). `TablaDatos` con el buscador «Buscar por nombre» (filtra al escribir, en la web) y el `Filtro` único «Estado» (Activas, Desactivadas, Todas, con conteos). Columnas: Empresa, Estado (`Insignia` éxito «Activa» o neutra con ícono de apagado «Desactivada»), Creada (fecha media es-CO), Usuarios activos y Admins activos (cifras a la derecha), Logo («Sí» o «Sin logo» atenuado) y `⋯`. Sin admins activos, junto al nombre, `Insignia` de aviso «Sin admin activo». A 375 px, tarjetas.
+  - **Menú `⋯`**: «Editar» (lápiz), «Ver usuarios» (a `/plataforma/usuarios?empresa=<id>`, solo si el módulo Usuarios está habilitado) y, tras un separador, «Desactivar» (peligro) o «Reactivar». El doble clic o Enter sobre la fila también abre «Editar» (pista `title` «Doble clic para editar», solo en escritorio), incluso con la empresa desactivada; el doble clic sobre el menú o sus opciones no abre la fila.
+  - **Confirmar**: «¿Desactivar <empresa>?» («Los usuarios de **<empresa>** no podrán entrar. No se borra nada. Puedes reactivarla cuando quieras.», «Sí, desactivar» en peligro) o «¿Reactivar <empresa>?» («Los usuarios activos de **<empresa>** podrán volver a entrar con su correo y contraseña.», «Sí, reactivar» principal). Resultado en un toast.
+- **Nueva empresa** (`/plataforma/empresas/nueva`; formulario único, decisión del humano 2026-11-21): columna centrada de 768 px como máximo, migas «Empresas › Nueva empresa» y «La clínica, su logo si lo tienes y su primer admin, en un solo paso.». Tres `Panel`, en este orden: «Datos de la empresa» (ícono de edificio; Nombre o razón social\* y Dirección\* a lo ancho, NIT, Teléfono y Correo de la empresa en dos columnas desde `sm`), «Logo (opcional)» (ícono de imagen; «Sale arriba a la izquierda en los informes. Si no lo tienes ahora, se sube después desde Editar empresa o lo sube su admin.») y «Primer admin» (ícono de persona; Nombre\*, Correo\*, Contraseña\* y Confirmar contraseña\*, con mostrar/ocultar y la política a la vista; las contraseñas se leen al enviar y se vacían al responder el servidor). Bajo las contraseñas, un `Aviso` informativo con ícono de llave: «El admin deberá cambiar esta contraseña al entrar.» / «No se vuelve a mostrar. Si se pierde, define otra desde Usuarios.». Acciones «Cancelar» y «Crear empresa» (principal, ícono +, «Creando empresa…» durante las dos llamadas); a 375 px apiladas a lo ancho, la principal arriba.
+  - **Bloque de logo** (compartido con Editar empresa): `MarcoImagen` `logo` con la vista previa o «Sin logo»; a la derecha desde `sm` (debajo en el teléfono), «Horizontal, de 160 × 64 px. PNG, JPG o WebP de hasta 2 MB. Si es más grande o de otra proporción, se encoge a esa medida sin deformarse.», el nombre del archivo, «Elegir imagen» / «Elegir otra imagen» (secundario) y «Quitar imagen» (fantasma) cuando hay archivo. Un archivo que no es PNG/JPG/WebP: «Ese archivo no es una imagen PNG, JPG o WebP. Elige otro.». Si tras reducirlo pasa de 2 MB, se dice en el bloque, con el foco en «Elegir otra imagen», y no se crea nada.
+  - **Éxito**: `Panel` centrado «Empresa lista» (check en círculo verde suave), «<empresa> ya está activa y con su logo / sin logo por ahora. Entrega al admin su correo (<correo>)…» y el aviso de cambio en negrita; «Volver a empresas» (principal) y «Crear otra empresa» (secundario).
+  - **Fallo parcial del logo**: el formulario se sustituye (no se reenvía) por un `Aviso` de advertencia con el foco, «Empresa creada; el logo no se pudo subir», el motivo y que la empresa y su admin ya existen; acciones «Editar empresa» (abre el diálogo con el mismo archivo elegido) y «Volver a empresas» (principal). Debajo, `Panel` «Datos para el admin». Si el logo se sube desde el diálogo, al cerrarlo la pantalla pasa a «Empresa lista».
+  - **`409 empresa_existente`**: se trata como creada por un envío anterior, se sube el logo si se eligió y el resultado lleva el `Aviso` «Esta empresa ya se había creado» («(el correo es el del primer envío)»).
+- **Editar empresa** (diálogo centrado también en el teléfono, 576 px como máximo; 3.3): título «Editar empresa» y el nombre como descripción. Cargando: esqueleto de cinco filas; error: «No se pudieron cargar los datos de la empresa» con «Reintentar»; `409 empresa_sin_datos`: aviso informativo «Esta empresa aún no tiene sus datos. Los completa su admin desde su pantalla Empresa; después podrás editarlos aquí.», sin formulario ni pie.
+  - Los cinco campos del alta, precargados, con la nota «Salen en los próximos informes de la clínica. Los informes ya cerrados conservan los datos que tenían.». Pie: «Cancelar» y «Guardar cambios» (principal, «Guardando…»), deshabilitado sin cambios. Errores en su campo (también el `422`); los generales (`503`, `429`, sin conexión, `404`) en un `Aviso` arriba, sin cerrar el diálogo. Al guardar: toast «Cambios guardados en <nombre>» y se cierra (si hay un logo elegido sin subir, se queda abierto).
+  - **Bloque «Logo»** bajo la ficha: `Insignia` «Tiene logo» (éxito) o «Sin logo» (neutra); la consola no lee el archivo vigente. El bloque de logo del alta más el botón **fuerte** «Reemplazar logo» o «Subir logo» («Subiendo logo…»), deshabilitado hasta elegir archivo; es fuerte, no secundario, para no competir con «Guardar cambios» ni confundirse con «Elegir imagen». Éxito: toast «Logo de <empresa> reemplazado/subido». Fallos en un `Aviso` dentro del bloque: `413` y `415`/`422` con «Elegir otra imagen»; `503 logos_no_disponibles`, `503`, `429` y sin conexión con «Reintentar» (mismo `logo_id`).
+- **Usuarios** (`/plataforma/usuarios`): `EncabezadoPagina` «Usuarios» («Quién tiene acceso a cada empresa. Puedes corregir el nombre o el rol de alguien, definirle una contraseña temporal o desactivarlo sin borrar nada; los nuevos usuarios los invita el admin de la clínica.»). Selector «Empresa» (máximo 448 px; las desactivadas con «(desactivada)»); la empresa elegida queda en la URL (`?empresa=<id>`). Línea de resumen «<empresa> · N usuarios · M activos». `TablaDatos` con Nombre, Correo, Rol (Admin/Contador) y Estado (`Insignia` «Activo» o «Desactivado» y, si aplica, la de aviso con llave «Cambio de contraseña pendiente»). No muestra fecha de alta (no existe en el modelo).
+  - **Acciones por fila**: tres botones secundarios visibles, sin menú `⋯`: «Editar» (lápiz), «Restablecer contraseña» (llave) y «Desactivar»/«Reactivar»; nombres accesibles «Editar a <nombre>», «Restablecer la contraseña de <nombre>». A 1440 px, en línea a la derecha; a 375 px, «Editar» y «Desactivar» en dos columnas y «Restablecer contraseña» debajo a lo ancho, todos de 48 px. El doble clic o Enter sobre la fila abre Editar solo si «Editar» está habilitado.
+  - **Empresa desactivada o aún desconocida**: `Aviso` «Esta empresa está desactivada» / «Sus usuarios no pueden entrar. Para editar, restablecer la contraseña, desactivar o reactivar a alguien, primero reactiva la empresa en Empresas.» con «Ir a Empresas»; los botones quedan deshabilitados y descritos por ese aviso, y la fila no se abre.
+  - **Confirmar** desactivar («¿Desactivar a <nombre>?», «Sí, desactivar» en peligro) o reactivar («¿Reactivar a <nombre>?», «Sí, reactivar» principal); éxito en un toast. Rechazos en un `Aviso` de error sobre la tabla (último admin activo, empresa desactivada, usuario que ya no aparece, `429` con la espera, `503`/sin conexión con «Reintentar»).
+- **Editar usuario** (diálogo centrado también en el teléfono, 448 px como máximo): título «Editar usuario», descripción «<nombre> · <empresa>». «Correo» deshabilitado («El correo no se cambia desde la consola: es con el que la persona entra.»), «Nombre\*» (cambia también en otras empresas) y «Rol\*» (Admin o Contador, con la ayuda de que cambiar el rol cierra su sesión abierta). Membresía desactivada: aviso informativo «Acceso desactivado». Pie «Cancelar» y «Guardar cambios», deshabilitado sin cambios. Cambiar el rol pide `Confirmar`, no de peligro («¿Hacer admin a <nombre>?» / «¿Cambiar a <nombre> a contador?», «Sí, cambiar el rol»); cambiar solo el nombre, no. Rechazos dentro del diálogo, arriba, con el foco (`409 ultimo_admin`, `409 empresa_inactiva`, `404`, `429`, `503`/sin conexión con «Reintentar»; `422` en su campo). Éxito: toast «Cambios guardados para <nombre>» o «<nombre> ahora es <rol> en <empresa>».
+- **Restablecer contraseña** (mismo diálogo centrado de 448 px): título «Restablecer contraseña», descripción «<nombre> · <empresa>». Antes de los campos, `Aviso` informativo con llave «Entrégala por tu propio medio» / «<nombre> deberá cambiarla al entrar y perderá su sesión abierta. No se vuelve a mostrar.». «Contraseña temporal\*» y «Confirmar contraseña\*» (`CampoContrasena`, ocultas por defecto, `new-password`, máximo 128) con la política «Entre 10 y 128 caracteres. Evita contraseñas comunes.». Sin «Copiar» ni generador. Pie «Cancelar» y «Definir contraseña» (principal, llave, «Definiendo…»). `Confirmar`, no de peligro: «¿Definir una contraseña temporal para <nombre>?», que avisa que se cierran todas sus sesiones, también en otras empresas; «Sí, definir la contraseña».
+  - **Seguridad visible**: los campos se vacían tras cualquier respuesta, al cancelar o cerrar, y «Mostrar» vuelve a oculto; tras un error, «Por seguridad, los dos campos se vaciaron. Escribe la contraseña de nuevo en los dos.». La contraseña no va en toast, avisos ni regiones vivas. Sin reintento automático (no es idempotente): con `429`/`503` el botón muestra la cuenta atrás («Espera 30 s»); sin conexión: «No sabemos si la contraseña cambió…».
+  - **Éxito**: se cierra, toast «Contraseña temporal definida» («Entrégasela a <nombre> por tu propio medio. Deberá cambiarla al entrar.») y la fila muestra «Cambio de contraseña pendiente».
+- **Actividad** (`/plataforma/actividad`): `EncabezadoPagina` «Actividad» («Lo que se hizo en la consola y con los comandos del operador, de lo más reciente a lo más antiguo. Solo lectura; fechas y horas de Colombia.»). `TablaDatos` con `Filtro` único «Empresa», `Filtro` único «Acción» y «Desde» / «Hasta» con `Fecha` (sin días futuros; uno limita al otro); «Limpiar filtros». Columnas: Acción, Fecha (hora de Colombia), Resultado (`Insignia` «Hecho» o «Rechazado»; hoy solo «Hecho»), Quién (nombre u «Operador» con ícono de terminal) y Empresa («—» si no aplica). A 375 px, tarjeta compacta. Debajo, «N registros cargados» y «Cargar más» (secundario), o «N registros · no hay más».
+  - **Acciones**: Inicio de sesión, Empresa creada, Empresa editada, Empresa desactivada, Empresa reactivada, Logo subido, Logo reemplazado, Usuario desactivado, Usuario reactivado, Usuario editado, Contraseña temporal definida, Desarrollador creado, Contraseña de desarrollador restablecida, Desarrollador desactivado, Desarrollador reactivado.
 
 ## 5. Layout de conteo (`/contar/**`, móvil, 375 px)
 
 Mismo lenguaje visual que admin (tipografía, color, radios, íconos, badges), con densidad de una mano:
 
-- **Encabezado compacto** (~48 px, borde inferior): retroceso a la izquierda; al centro sesión y sala ("Conteo nov 2026 · Sala 2"); a la derecha `NetworkStatus` (chip "En línea", "Enviando…", "No confirmado"). Sin menús en la esquina superior.
+- **Encabezado compacto** (blanco, borde inferior; spec 016, T10): retroceso a la izquierda (y atajo al inicio del conteo si «Volver» lleva a otra pantalla), con objetivos de 48 px; a su lado, en dos líneas alineadas a la izquierda, el título y debajo la sala junto a `NetworkStatus` (chip "En línea", "Enviando…", "No confirmado", una `Insignia` del kit). Sin menús en la esquina superior.
 - **Contenido**: tarjeta con borde, sin sombra; datos en filas rótulo/valor; badges de estado iguales a los de admin.
 - **Barra de acción fija abajo**: fondo `--background`, borde superior, respeta el área segura del teléfono; contiene la acción principal a ancho completo y, si hace falta, una secundaria `outline` encima. En el alta (`/contar/nuevo` y `/app/activos/nuevo` por debajo de `md`; spec 022, T8), la barra se vuelve invisible mientras el teclado está en pantalla, sin perder su lugar (7.3).
+- La barra es la `BarraAccion` del kit dentro de un `<footer>`: principal de 56 px y secundaria de 48 px (spec 016).
+- **Campo del código** («Escribir código»): 56 px de alto y 24 px de letra. La hoja «¿Dónde lo encontraste?» ofrece opciones de 48 px.
+- **Mensajes de pantalla completa** del conteo (p. ej. la sesión cerrada): panel tonal (fondo suave y borde de aviso o de error).
+- **Conteo de escritorio**: densidad de 48 px, cabecera de 72 px y la cola con pestañas subrayadas.
+- **Alta en el teléfono**: paneles por bloque y «Más datos» plegable (7.3).
 - Sheets inferiores para elegir y confirmar; nada de diálogos centrados en móvil salvo `alert-dialog`.
 - **En computador** (desde `md`): columna centrada con ancho máximo de **480 px** (D5 de la spec 001b); mismo layout de una mano, verificado también a 1440 px.
 
@@ -252,6 +353,7 @@ Rutas **propuestas** (`[PENDIENTE]` de fijar en las specs 002–010). "Precios" 
 | Ruta | Pantalla | CU | Precios |
 |---|---|---|---|
 | `/login`, `/invitacion/:token` | Iniciar sesión; aceptar invitación | ACC-01, 03 | — |
+| `/cambiar-contrasena` | «Cambia tu contraseña» (spec 017, T4): obligatoria mientras la cuenta tenga `debe_cambiar_password` (cualquier ruta con sesión lleva aquí y, al guardar, sigue a donde iba) o voluntaria. Ver abajo | — | — |
 | `/contar` | Inicio del contador en el teléfono (4.2.1): sesión abierta, avance, pendientes por ubicación, actividad reciente, botón "Escanear". En el computador redirige a `/app` (P38) | SES-02, DSH-01, 02 | **Sin ningún precio para el contador** |
 | `/contar/escanear` | Escáner + "Escribir código" + cámara denegada | CAT-01, VER-05 | — |
 | `/contar/activo/:codigo` | Ficha / verificar con un toque; ubicación distinta; daño | VER-01..03 | **Admin ve precio de referencia; contador no** |
@@ -260,7 +362,14 @@ Rutas **propuestas** (`[PENDIENTE]` de fijar en las specs 002–010). "Precios" 
 | `/contar/activo/:codigo/historial` | Línea de tiempo del activo | HIS-01 | **Contador no ve eventos ni valores de precio** |
 | (estado en todas) | "No se pudo confirmar / Reintentar"; "La sesión se cerró" | VER-06, SES-04 | — |
 
-**Pantallas de acceso y de sistema** (`MarcoAcceso`: iniciar sesión, invitación, recuperar, nueva y cambiar contraseña, la entrada de Plataforma y los mensajes de sistema): título, descripción e ícono **centrados**, sin excepción (decisión del humano, 2026-11-25). Los campos y botones del formulario conservan su alineación.
+**Pantallas de acceso y de sistema** (`MarcoAcceso`: iniciar sesión, invitación, recuperar, nueva y cambiar contraseña, la entrada de Plataforma y los mensajes de sistema): título, descripción e ícono **centrados**, sin excepción (decisión del humano, 2026-11-25). Los campos y botones del formulario conservan su alineación. Un solo marco para el acceso y los mensajes de sistema (spec 016): marca arriba y una superficie de 400 px como máximo (a 375 px ocupa el ancho con 16 px de margen); mientras se comprueba la sesión, «Comprobando la sesión»; al entrar, «Entrando…».
+
+**«Cambia tu contraseña»** (`/cambiar-contrasena`, spec 017, T4), en `MarcoAcceso`, fuera de los marcos de la app:
+
+- Con la marca `debe_cambiar_password`: ícono de llave (tono neutro) y «Antes de seguir, cambia la contraseña que te entregaron por una que solo tú conozcas.». Sin la marca (cambio voluntario): sin ícono y «Escribe la actual y la nueva. Al guardarla se cierran tus otras sesiones abiertas.».
+- Campos: «Contraseña actual» (`autocomplete="current-password"`, foco inicial), «Contraseña nueva» (mostrar/ocultar y la política a la vista) y «Confirma la contraseña nueva» (mostrar/ocultar). Un campo `username` con el correo para que el gestor de contraseñas asocie la nueva: oculto a la vista pero no con `hidden` (`sr-only`, `tabIndex=-1`, `aria-hidden`, `readOnly`).
+- Botón principal «Guardar contraseña» a ancho completo («Guardando…»); debajo, separado por una línea, «Cerrar sesión» como enlace discreto.
+- Errores en el campo que falla, con el foco en él: actual errónea («La contraseña actual no es correcta.»), política o nueva igual a la actual (campo nueva), confirmación distinta (campo confirmación); demasiados intentos y servicio caído, en un aviso arriba.
 
 ### 6.2 Marco compartido (`/app/**`, antes `/admin/**`; responsive: celular y computador; menú por rol)
 
@@ -281,6 +390,26 @@ Desde la spec 020 (P38) estas rutas viven en `/app/**`; `/admin/**` es alias que
 | `/app/activos/:id/historial` | Línea de tiempo completa con antes/después | HIS-01 | Ambos | Admin ve todo; contador sin eventos ni valores de precio |
 
 El admin también puede usar `/contar/**` (con precio de referencia donde corresponda).
+
+### 6.3 Consola de plataforma (`/plataforma/**`; solo desarrolladores, spec 017)
+
+Marco propio (4.5), fuera de los de la clínica. Todas sus páginas llevan `<meta name="robots" content="noindex, nofollow">`.
+
+| Ruta | Pantalla | CU |
+|---|---|---|
+| `/plataforma/entrar` | Iniciar sesión de la consola (`MarcoAcceso`) | CU-01 |
+| `/plataforma/empresas` | Lista de empresas; Editar empresa (diálogo); desactivar y reactivar | CU-05, 06, 12 |
+| `/plataforma/empresas/nueva` | Alta en formulario único: empresa, logo y primer admin | CU-03, 04 |
+| `/plataforma/usuarios?empresa=<id>` | Usuarios de una empresa; Editar usuario y Restablecer contraseña (diálogos); desactivar y reactivar | CU-07, 13, 14 |
+| `/plataforma/actividad` | Auditoría de la consola, solo lectura | CU-08 |
+
+### 6.4 Fotos y logo (spec 016, D13)
+
+Solo presentación: no cambia el límite de subida ni el procesamiento del servidor. Las medidas viven en un solo lugar (`MarcoImagen` y `medidasImagen.ts` del kit).
+
+- **Logo de empresa** (Ajustes → Empresa y consola): caja fija de 160 × 64 px, `object-contain`, fondo neutro (`bg-muted`).
+- **Logo en cabecera**: 32 px de alto y como máximo 120 px de ancho (4.1); hoy sin uso.
+- **Foto de la ficha de activo y del conteo**: en el teléfono, ancho completo y 200 px de alto; `object-cover`; al tocarla se amplía en un `Dialogo`.
 
 ## 7. Wireframes (texto)
 
@@ -515,8 +644,13 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 | Valor en tiempo real | Esqueleto | "Sin activos registrados" | "No se pudo cargar" [Reintentar] | "Valor actual al [hora]. No es el informe de una sesión." |
 | Usuarios / invitaciones | Esqueleto | "Aún no has invitado a nadie." [Invitar] | "No se pudo crear la invitación" [Reintentar] | "Enlace creado. Cópialo ahora: no se vuelve a mostrar." |
 | Buscador global | "Buscando…" | "Sin resultados para «…»" | "No se pudo buscar" [Reintentar] | Salta a la ficha |
-| Login / invitación | "Entrando…" | — | "Correo o contraseña incorrectos" (genérico) · "Enlace vencido o ya usado. Pide uno nuevo." | Redirección según rol |
+| Login / invitación | "Comprobando la sesión" (pantalla de carga) · "Entrando…" | — | "Correo o contraseña incorrectos" (genérico) · "Enlace vencido o ya usado. Pide uno nuevo." | Redirección según rol |
 | Sin permiso | — | — | "No tienes permiso para ver esto." [Volver] | — |
+| Cambiar contraseña (spec 017, T4) | "Guardando…" | — | En el campo: "La contraseña actual no es correcta." · política o nueva igual a la actual · confirmación distinta; en un aviso arriba: demasiados intentos, servicio caído | Sigue a donde iba la persona |
+| Consola: acceso y marco (spec 017, T8) | "Comprobando la sesión" · "Entrando…" | Sin módulos: "Sin módulos disponibles" · Módulo no habilitado: título "No disponible" y "Este módulo no está habilitado" [Volver al inicio de la consola] | Sin conexión (`SinConexion`) · Consola apagada: pantalla completa "No disponible" (ícono de prohibido) "La consola de plataforma no está habilitada en este servidor. Si debería estarlo, pide al operador que la active y vuelve a intentar." [Reintentar] · "No se pudieron cargar los módulos" [Reintentar] · "No se pudo abrir el módulo" [Recargar] · "Correo o contraseña incorrectos." · "Demasiados intentos, espera … e intenta de nuevo." | Entra al marco de la consola |
+| Consola: Empresas (spec 017, T9, T14) | Esqueleto de la tabla · "Creando empresa…" | "Aún no hay empresas. Crea la primera." [Nueva empresa] · Sin resultados: "No hay empresas con ese nombre" [Limpiar filtros] · Filtro de estado sin filas: "No hay empresas activas/desactivadas" [Ver todas] | "No se pudieron cargar las empresas" [Reintentar] · Alta: "Empresa creada; el logo no se pudo subir" [Editar empresa] [Volver a empresas] · "Esta empresa ya se había creado" | "Empresa lista" · toast "<empresa> desactivada/reactivada" · "Cambios guardados en <nombre>" · "Logo de <empresa> reemplazado/subido" |
+| Consola: Usuarios (spec 017, T10, T15, T16) | "Cargando usuarios" · "Guardando…" · "Definiendo…" | Sin empresa elegida: "Elige una empresa" · Sin empresas: "Aún no hay empresas" [Ir a Empresas] · "Esta empresa aún no tiene usuarios" · "No encontramos esa empresa" | "No se pudieron cargar los usuarios" [Reintentar] · último admin, empresa desactivada, usuario que ya no aparece, `429` con la espera, `503`/sin conexión [Reintentar] (en Restablecer contraseña, sin reintento automático) | toast con el cambio · "Contraseña temporal definida" |
+| Consola: Actividad (spec 017, T10) | "Cargando la actividad" | "Aún no hay actividad" · Con filtros: "No hay actividad con estos filtros" [Limpiar filtros] | "No se pudo cargar la actividad" [Reintentar] · Al cargar más: "No se pudieron cargar más registros" [Reintentar], sin perder lo cargado | "N registros · no hay más" |
 
 **Avisos del alta con `toast`** (spec 022, D6, T6):
 

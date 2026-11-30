@@ -225,4 +225,4 @@ Diez tareas, cada una ≤ 1 día, cada una un slice con tests primero. Comandos 
 
 - Deuda: el calendario del kit (`Fecha`) queda en la deuda final para revisar.
 - Resuelto: el bug de `Campo` que descartaba `type` está corregido (`Campo.tsx` pasa `type`; prueba en `Campo.test.tsx`; entró en 2d2a643, spec 020 T3).
-- Pendiente del humano: aplicar `cambios-docs08.md` a docs/08; pruebas manuales con rol contador real sin precios e informe/cierre real (ver (j) de T9 y de T7).
+- Pendiente del humano: aplicar `cambios-docs08.md` a docs/08 (hecho por un agente el 2026-11-30, ver cambios-docs08.md); pruebas manuales con rol contador real sin precios e informe/cierre real (ver (j) de T9 y de T7).
