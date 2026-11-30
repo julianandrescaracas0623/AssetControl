@@ -482,7 +482,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 
 ## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
 
-> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T11 HECHAS; sigue T12. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
+> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T12 HECHAS; sigue T13. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
 >
 > **Orden sugerido:** T10, T11 y T12 no dependen entre sí ni de T13. T14 espera a T13. T15 al final.
 
@@ -535,7 +535,9 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Deuda:** valorar `aria-describedby` del campo hacia el aviso con `?estado=error`; `autoFocus` vuelve a actuar si `useEsEscritorio` cambia en caliente (se remonta el campo).
 - **Para docs/08 §7.1 (lo recoge T15):** «al abrir, el foco está en el código; teclado en mayúsculas y sin autocorrector».
 
-### T12 — H3: «Confirmar» sin sala lleva al selector (req. 30)
+### T12 — H3: «Confirmar» sin sala lleva al selector (req. 30) — HECHA (aprobada por el reviewer, 2026-11-30)
+
+> **Estado (2026-11-30):** HECHA por el designer y aprobada por el reviewer sin bloqueantes; sus tres ajustes de pruebas quedaron hechos (la prueba «con sala elegida» comprueba que no hay selector ni error; el dado de baja se marca antes de `render`; prueba nueva del envío en curso). Web: 106 archivos / 1779 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios. El inventario final está al pie de esta tarea.
 
 - **Resultado:** «Confirmar» activo sin sala; al tocarlo, sin `POST`, la pantalla lleva al selector «¿Dónde estás contando?» con su error (`useIrAlPrimerError`); elegir la sala quita el error.
 - **Archivos probables:** `web/src/routes/contar/Verificar.tsx` (`Verificando`), `web/src/components/app/LocationPicker.tsx` (solo si falta pasar `aria-describedby`), `web/src/routes/contar/Verificar.test.tsx`, `web/src/routes/contar/conteoKit.test.tsx`.
@@ -544,6 +546,16 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Verificación:** `cd web && npm test -- Verificar conteoKit primerError`, `npm test`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** ninguna.
 - **Agente y revisión:** designer; reviewer.
+
+**Inventario final de T12:**
+- **Archivos:** `web/src/routes/contar/Verificar.tsx`, `web/src/routes/contar/Verificar.test.tsx`. `LocationPicker` y `conteoKit.test.tsx` sin cambios.
+- **Pruebas:** se eliminó «sin sala elegida la pide antes de confirmar» (esperaba el botón deshabilitado); la cubren las nuevas del bloque «Confirmar sin sala lleva al selector (022-T12)»: sin sala no envía, marca y enfoca el selector (con desplazamiento suave y con movimiento reducido); elegir la sala quita el error y «Confirmar» envía con ella; sin error el selector solo lleva su ayuda; con sala elegida no hay selector ni error; mientras envía, «Confirmar» queda deshabilitado con «Confirmando…» y un doble toque hace un solo `POST`; un dado de baja sin sala no cambia.
+- **Deuda (a):** el conteo de escritorio (`Escritorio.tsx:1160`) sigue con `disabled={!encontrada}`; teléfono y escritorio se comportan distinto. Si el humano los quiere iguales, hace falta un `/sdd-change`.
+- **Deuda (b):** con las ubicaciones cargando, el foco no llega al selector; sin prueba.
+- **Deuda (c):** sin `:focus-visible` tras un toque; el borde rojo sí marca el campo.
+- **Deuda (d):** al elegir la sala, el foco cae en el `body`. Ya pasaba antes.
+- **Pendiente del humano:** en iOS Safari y Android Chrome reales, que el desplazamiento no deje el selector bajo la barra fija; que VoiceOver o TalkBack lean el error.
+- **Para docs/08 §7.2 (lo recoge T15):** «sin sala, «Confirmar» está activo y lleva al selector con el error «Elige dónde estás contando para confirmar»; la ayuda queda unida al selector con aria-describedby».
 
 ### T13 — H1 backend: `GET /activos/codigos-parecidos` (req. 31, 33)
 

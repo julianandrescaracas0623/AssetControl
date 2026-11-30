@@ -10,7 +10,7 @@ import { LocationPicker } from '@/components/app/LocationPicker'
 import { CodigoNoEncontrado, Mensaje } from '@/components/app/MensajeConteo'
 import type { EstadoRed } from '@/components/app/NetworkStatus'
 import { OtraUbicacion } from '@/components/app/OtraUbicacion'
-import { Aviso, Boton, Campo, Estado, ListaDatos, MarcoCampo, Panel, Progreso, Tecla } from '@/components/kit'
+import { Aviso, Boton, Campo, Estado, ListaDatos, MarcoCampo, Panel, Progreso, Tecla, useIrAlPrimerError } from '@/components/kit'
 import { type Activo, aTarjeta, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import { api, mensajeDeError } from '@/lib/api/cliente'
 import { rutaDe } from '@/lib/catalogo'
@@ -31,6 +31,10 @@ import { cn } from '@/lib/utils'
 // «No se pudo confirmar» (ámbar, Reintentar) y «La sesión se cerró» (rojo, sin Reintentar)
 // siguen siendo tres pantallas distintas. Mensaje y OtraUbicacion viven en components/app
 // y se reexportan aquí para el conteo de escritorio (spec 015, T8).
+// Spec 022, Cambio C1, T12 (req. 30, H3): sin sala, «Confirmar» sigue activo; tocarlo no
+// envía y lleva al selector «¿Dónde estás contando?» con su error (`useIrAlPrimerError`).
+// Un botón deshabilitado no explicaba nada ni recibía el foco, y la explicación quedaba
+// arriba, lejos de la barra. Elegir la sala quita el error; no envía ni mueve el foco.
 
 // Tecla de un atajo (spec 015, T8): desde la T6 de la 016 vive en el kit.
 export { Mensaje, OtraUbicacion, Tecla }
@@ -184,12 +188,20 @@ function Verificando({ activo, sesion }: { activo: Activo; sesion: SesionConteo 
   const [nota, setNota] = useState('')
   const [otra, setOtra] = useState<string>()
   const [eligiendo, setEligiendo] = useState(false)
+  const [faltaSala, setFaltaSala] = useState(false)
+  const [intento, setIntento] = useState(0)
+  const bloqueSala = useRef<HTMLDivElement>(null)
+  useIrAlPrimerError(bloqueSala, intento)
   const lista = ubicaciones.data ?? []
   const encontrada = otra ?? sala
   const deBaja = activo.estado === 'dado_de_baja' || resultado.tipo === 'dado_de_baja'
 
   function enviar(ubicacion = encontrada) {
-    if (!ubicacion) return
+    if (!ubicacion) {
+      setFaltaSala(true)
+      setIntento((n) => n + 1)
+      return
+    }
     confirmar({ activo_id: activo.id, ubicacion_encontrada_id: ubicacion, estado_fisico: estado, nota: nota.trim() || null })
   }
 
@@ -291,7 +303,7 @@ function Verificando({ activo, sesion }: { activo: Activo; sesion: SesionConteo 
             </Link>
           </Boton>
         ) : (
-          <Boton tamano="accion" disabled={!encontrada} cargando={enviando} textoCargando="Confirmando…" onClick={() => enviar()}>
+          <Boton tamano="accion" cargando={enviando} textoCargando="Confirmando…" onClick={() => enviar()}>
             Confirmar
           </Boton>
         )
@@ -335,16 +347,28 @@ function Verificando({ activo, sesion }: { activo: Activo; sesion: SesionConteo 
               )}
             </div>
           ) : (
-            <MarcoCampo id="sala-verificar" etiqueta="¿Dónde estás contando?" ayuda="Elígela una vez: queda para los siguientes activos.">
-              <LocationPicker
+            <div ref={bloqueSala}>
+              <MarcoCampo
                 id="sala-verificar"
-                ubicaciones={lista}
-                cargando={ubicaciones.isPending}
-                valor={sala}
-                onChange={elegir}
-                className="h-control bg-card text-base md:h-control"
-              />
-            </MarcoCampo>
+                etiqueta="¿Dónde estás contando?"
+                ayuda="Elígela una vez: queda para los siguientes activos."
+                error={faltaSala ? 'Elige dónde estás contando para confirmar' : undefined}
+              >
+                <LocationPicker
+                  id="sala-verificar"
+                  ubicaciones={lista}
+                  cargando={ubicaciones.isPending}
+                  valor={sala}
+                  onChange={(id) => {
+                    setFaltaSala(false)
+                    elegir(id)
+                  }}
+                  aria-invalid={faltaSala}
+                  aria-describedby={faltaSala ? 'sala-verificar-error' : 'sala-verificar-ayuda'}
+                  className="h-control bg-card text-base md:h-control"
+                />
+              </MarcoCampo>
+            </div>
           )}
           <EstadoFisico valor={estado} onValor={setEstado} />
           <Campo

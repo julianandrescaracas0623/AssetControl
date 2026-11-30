@@ -155,7 +155,7 @@ Los de `spec.md`. Dos más de implementación:
 
 ## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
 
-**Estado:** G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T11 HECHAS; sigue T12.
+**Estado:** G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T12 HECHAS; sigue T13.
 
 Requisitos 24–33 en `spec.md`, sección «Cambio C1». Tareas T10–T15.
 
