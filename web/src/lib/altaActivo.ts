@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type KeyboardEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { type Activo, aPrecioCanonico, CLAVE_ACTIVOS, type CuerpoAlta, normalizarCodigo, useCrearActivo } from '@/lib/activos'
 import { api, ErrorApi, mensajeDeError } from '@/lib/api/cliente'
-import { useFotoPendiente } from '@/lib/fotos'
+import { type EstadoSubida, useFotoPendiente } from '@/lib/fotos'
 import { useApiAutenticada } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
@@ -32,6 +32,14 @@ import { cn } from '@/lib/utils'
 // - Spec 022, T1 (D5): `intento` sube con cada intento de guardar que deja errores por campo
 //   (de la web o del servidor). Las pantallas lo pasan a `useIrAlPrimerError` del kit; como
 //   no depende de `errores`, escribir no mueve el foco.
+// - Spec 022, T6 (D6, req. 12–15): los resultados se avisan con `toast` (la región de avisos
+//   la montan AppShell y Maqueta). Alta creada: «Activo creado: <nombre> · <código>» (sin
+//   precio, para ningún rol). Alta que falla: «No se guardó: <mensaje>»; si es de red o 5xx,
+//   con «Reintentar», que vuelve a guardar con el mismo `id` (y las mismas opciones). Lo que
+//   la web detecta antes de enviar no avisa: basta con ir al campo (T1). Foto (en «Activo
+//   creado» y en segundo plano): «Foto guardada: …» o «La foto de … no se subió. <motivo>»,
+//   persistente y con «Reintentar» (mismo `id` de foto). Cada subida guarda su archivo y su
+//   `id`, así que el aviso puede reintentar aunque el formulario ya siga con otro activo.
 
 export type CampoAlta =
   | 'codigo'
@@ -67,6 +75,26 @@ const VACIO: Record<CampoAlta, string> = {
 }
 
 const opcional = (texto: string) => texto.trim() || null
+
+/** Lo que dura a la vista un aviso de error del alta sin «Reintentar» (ms). */
+const DURA_ERROR = 8000
+
+type OpcionesEnvio = { confirmarCodigo?: boolean; alCrear?: (activo: Activo) => void }
+type EstadoFotoCreado = { estado: EstadoSubida; error: string | null }
+const SIN_FOTO: EstadoFotoCreado = { estado: 'sin_foto', error: null }
+type IdAviso = string | number
+
+/**
+ * Aviso de fallo vigente de cada foto (por `id` de foto). Cada intento cierra el anterior y
+ * abre uno nuevo con su propio id: sonner no revive un aviso que se está cerrando (el que
+ * se cierra al tocar «Reintentar»), así que reusar el id escondería el resultado.
+ */
+const avisosDeFoto = new Map<string, IdAviso>()
+
+function cerrarAvisoError(aviso: { current: IdAviso | null }) {
+  if (aviso.current !== null) toast.dismiss(aviso.current)
+  aviso.current = null
+}
 
 /** Errores del servidor que señalan un campo del formulario (req. 2). */
 const CAMPO_DEL_ERROR: Partial<Record<string, CampoAlta>> = {
@@ -111,7 +139,17 @@ export function useAltaActivo({
   const [intento, setIntento] = useState(0)
   const [creado, setCreado] = useState<Activo | null>(null)
   const [existente, setExistente] = useState<ActivoResumen | null>(null)
-  const [errorGeneral, setErrorGeneral] = useState<{ mensaje: string; reintentable: boolean } | null>(null)
+  // Foto del activo de «Activo creado»: su estado en la pantalla y lo necesario para
+  // reintentarla (mismo archivo y mismo `id`).
+  const [fotoCreado, setFotoCreado] = useState<EstadoFotoCreado>(SIN_FOTO)
+  const fotoDelCreado = useRef<{ activo: Activo; archivo: Blob; fotoId: string } | null>(null)
+  const idCreado = useRef<string | null>(null)
+  // Aviso de error del alta: uno por formulario (cada intento cierra el anterior; id nuevo,
+  // ver `avisosDeFoto`) y su «Reintentar», que llama al `enviar` del último render con las
+  // opciones del intento.
+  const avisoError = useRef<IdAviso | null>(null)
+  const ultimoEnvio = useRef<OpcionesEnvio>({})
+  const reintentar = useRef(() => {})
   // Guarda síncrona: `isPending` llega en el siguiente render; esto evita un segundo envío
   // en el mismo instante (Enter sostenido, envío implícito del formulario).
   const enVuelo = useRef(false)
@@ -167,18 +205,35 @@ export function useAltaActivo({
     }
   }
 
-  function enviar({
-    confirmarCodigo = true,
-    alCrear,
-  }: { confirmarCodigo?: boolean; alCrear?: (activo: Activo) => void } = {}) {
+  // «Reintentar» del aviso usa siempre el `enviar` vigente (lee los campos de ahora, con el
+  // mismo `id`). Al salir de la pantalla, el aviso de error se cierra: ya no hay formulario.
+  useEffect(() => {
+    reintentar.current = () => enviar(ultimoEnvio.current)
+  })
+  useEffect(() => () => cerrarAvisoError(avisoError), [])
+
+  function avisarError(mensaje: string, reintentable: boolean) {
+    cerrarAvisoError(avisoError)
+    avisoError.current = toast.error(`No se guardó: ${mensaje}`, {
+      // Con «Reintentar» queda hasta que se use o se cierre; sin él, un rato para leerlo.
+      duration: reintentable ? Infinity : DURA_ERROR,
+      closeButton: reintentable,
+      action: reintentable ? { label: 'Reintentar', onClick: () => reintentar.current() } : undefined,
+    })
+  }
+
+  function enviar(opciones: OpcionesEnvio = {}) {
     if (enVuelo.current) return
+    const { confirmarCodigo = true, alCrear } = opciones
     const { errores: e, cuerpo } = validar(confirmarCodigo)
     setErrores(e)
-    setErrorGeneral(null)
     if (!cuerpo) {
+      // Error que la web detecta antes de enviar (req. 13): sin aviso; T1 lleva al campo.
       setIntento((n) => n + 1)
       return
     }
+    ultimoEnvio.current = opciones
+    cerrarAvisoError(avisoError)
     const archivo = foto.archivo
     enVuelo.current = true
     crear.mutate(cuerpo, {
@@ -186,17 +241,25 @@ export function useAltaActivo({
         enVuelo.current = false
       },
       onSuccess: ({ activo }) => {
+        const titulo = `Activo creado: ${activo.nombre} · ${activo.codigo}`
         if (alCrear) {
+          toast.success(titulo, { description: 'El formulario está listo para el siguiente sticker.' })
           alCrear(activo)
-          if (archivo) void fotoEnSegundoPlano(activo, archivo, crypto.randomUUID())
+          if (archivo) void subirFoto(activo, archivo, crypto.randomUUID())
           return
         }
+        toast.success(titulo)
+        idCreado.current = activo.id
         setCreado(activo)
-        if (archivo) void foto.enviar((t, f) => api.subirFotoActivo(t, activo.id, f))
+        if (archivo) {
+          const pendiente = { activo, archivo, fotoId: crypto.randomUUID() }
+          fotoDelCreado.current = pendiente
+          void subirFoto(pendiente.activo, pendiente.archivo, pendiente.fotoId)
+        }
       },
       onError: (error) => {
         if (!(error instanceof ErrorApi)) {
-          setErrorGeneral({ mensaje: 'Ocurrió un error inesperado. Intenta de nuevo.', reintentable: true })
+          avisarError('Ocurrió un error inesperado. Intenta de nuevo.', true)
           return
         }
         const campo = CAMPO_DEL_ERROR[error.code]
@@ -207,40 +270,61 @@ export function useAltaActivo({
           }
           setErrores({ [campo]: error.message })
           setIntento((n) => n + 1)
+          avisarError(error.message, false)
         } else if (error.status === 404) {
-          setErrorGeneral({
-            mensaje: 'La categoría o la ubicación ya no existe. Vuelve a elegirlas.',
-            reintentable: false,
-          })
+          avisarError('La categoría o la ubicación ya no existe. Vuelve a elegirlas.', false)
         } else if (error.code === 'solicitud_invalida') {
-          setErrorGeneral({ mensaje: `${error.message} Revisa los datos opcionales.`, reintentable: false })
+          avisarError(`${error.message} Revisa los datos opcionales.`, false)
         } else {
-          setErrorGeneral({ mensaje: error.message, reintentable: error.status === 0 || error.status >= 500 })
+          avisarError(error.message, error.status === 0 || error.status >= 500)
         }
       },
     })
   }
 
-  async function fotoEnSegundoPlano(activo: Activo, archivo: Blob, fotoId: string) {
+  /**
+   * Sube la foto de un activo recién creado y avisa el resultado. Si es el de «Activo
+   * creado», también pinta su estado en la pantalla. El aviso de fallo no se cierra solo y
+   * su «Reintentar» usa el mismo archivo y el mismo `id` de foto (no duplica), aunque el
+   * formulario ya siga con otro activo.
+   */
+  async function subirFoto(activo: Activo, archivo: Blob, fotoId: string) {
+    const enPantalla = () => idCreado.current === activo.id
+    const cual = `${activo.nombre} · ${activo.codigo}`
+    const previo = avisosDeFoto.get(fotoId)
+    if (previo !== undefined) toast.dismiss(previo)
+    avisosDeFoto.delete(fotoId)
+    if (enPantalla()) setFotoCreado({ estado: 'subiendo', error: null })
     try {
       await conToken((t) => api.subirFotoActivo(t, activo.id, { id: fotoId, archivo }))
       void cliente.invalidateQueries({ queryKey: CLAVE_ACTIVOS })
+      if (enPantalla()) setFotoCreado({ estado: 'subida', error: null })
+      toast.success(`Foto guardada: ${cual}`)
     } catch (error) {
-      toast.error(`La foto de ${activo.nombre} · ${activo.codigo} no se subió. ${mensajeDeError(error)}`, {
+      const motivo = mensajeDeError(error)
+      if (enPantalla()) setFotoCreado({ estado: 'error', error: motivo })
+      const aviso = toast.error(`La foto de ${cual} no se subió. ${motivo}`, {
         duration: Infinity,
-        action: { label: 'Reintentar', onClick: () => void fotoEnSegundoPlano(activo, archivo, fotoId) },
+        closeButton: true,
+        action: { label: 'Reintentar', onClick: () => void subirFoto(activo, archivo, fotoId) },
       })
+      avisosDeFoto.set(fotoId, aviso)
     }
   }
 
   /** Reintenta la foto del activo recién creado (mismo `id`: no duplica). */
   function reintentarFoto() {
-    if (creado) void foto.enviar((t, f) => api.subirFotoActivo(t, creado.id, f))
+    const pendiente = fotoDelCreado.current
+    if (pendiente) void subirFoto(pendiente.activo, pendiente.archivo, pendiente.fotoId)
   }
 
   function otro({ conservarUbicacion = true }: { conservarUbicacion?: boolean } = {}) {
     id.current = crypto.randomUUID()
     foto.limpiar()
+    // Si la foto de «Activo creado» falló, sigue en su aviso (con su «Reintentar»).
+    idCreado.current = null
+    fotoDelCreado.current = null
+    setFotoCreado(SIN_FOTO)
     setCampos((actual) => ({ ...VACIO, ubicacion: conservarUbicacion ? actual.ubicacion || ubicacionPorDefecto || '' : '' }))
     setSubtipoTocado(false)
     setConservados(new Set())
@@ -250,7 +334,6 @@ export function useAltaActivo({
     setErrores({})
     setCreado(null)
     setExistente(null)
-    setErrorGeneral(null)
     crear.reset()
   }
 
@@ -271,7 +354,6 @@ export function useAltaActivo({
     setErrores({})
     setCreado(null)
     setExistente(null)
-    setErrorGeneral(null)
     setRonda((r) => r + 1)
     crear.reset()
   }
@@ -288,12 +370,12 @@ export function useAltaActivo({
     setConfirmado(false)
     setErrores({})
     setExistente(null)
-    setErrorGeneral(null)
     crear.reset()
   }
 
   return {
     foto,
+    fotoCreado,
     reintentarFoto,
     siguienteUnidad,
     registrarOtro,
@@ -311,7 +393,6 @@ export function useAltaActivo({
     guardando: crear.isPending,
     creado,
     existente,
-    errorGeneral,
     otro,
   }
 }

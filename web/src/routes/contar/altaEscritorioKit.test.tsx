@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
@@ -17,6 +18,7 @@ import { errorApi, llamadas, simularSesion } from '@/test/sesion'
 // 2) Diseño: barra de acción, avisos, campos, paneles, progreso y teclas del kit.
 
 afterEach(() => {
+  toast.dismiss()
   cleanup()
   vi.useRealTimers()
 })
@@ -135,8 +137,9 @@ describe('caracterización del alta en el teléfono (T6): lo que no cambia', () 
     catalogo.fallar('POST /api/activos', () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Response)
     await llenarMovil()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
-    expect(await screen.findByText('No se guardó')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    // 022-T6 (D6): el aviso es flotante (sonner), con «Reintentar» dentro.
+    const aviso = (await screen.findByText(/^No se guardó: /)).closest('[data-sonner-toast]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('Activo creado')).toBeTruthy()
     const [a, b] = posts(f)
     expect(b.id).toBe(a.id)
@@ -308,15 +311,18 @@ describe('diseño del alta con el kit (T6)', () => {
     expect(within(existente.closest('[data-kit=aviso]') as HTMLElement).getByRole('link', { name: 'Abrir activo' }).getAttribute('data-kit')).toBe('boton')
   })
 
-  it('teléfono: «No se guardó» es un aviso de error del kit con «Reintentar» del kit', async () => {
+  // 022-T6 (D6): «No se guardó» deja de ser un aviso en línea: es un aviso flotante en la
+  // región de notificaciones del kit (arriba en el teléfono), con «Reintentar».
+  it('teléfono: «No se guardó» es un aviso flotante del kit con «Reintentar»', async () => {
     const { catalogo } = abrirMovil('/contar/nuevo?codigo=nuevo-53')
     catalogo.fallar('POST /api/activos', () => new Response('<html></html>', { status: 502 }))
     await llenarMovil()
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
-    const titulo = await screen.findByText('No se guardó')
-    expect(titulo.closest('[data-kit=aviso]')?.getAttribute('data-tono')).toBe('error')
-    expect(screen.getByRole('button', { name: 'Reintentar' }).getAttribute('data-kit')).toBe('boton')
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    const aviso = (await screen.findByText(/^No se guardó: /)).closest('[data-sonner-toast]') as HTMLElement
+    expect(aviso.closest('[data-kit=notificaciones]')).toBeTruthy()
+    expect(aviso.closest('[data-sonner-toaster]')?.getAttribute('data-y-position')).toBe('top')
+    expect(screen.queryByText('No se guardó')).toBeNull()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
     const creado = await screen.findByText('Activo creado')
     expect(creado.closest('[data-kit=aviso]')?.getAttribute('data-tono')).toBe('exito')
     expect(screen.getByRole('link', { name: 'Escanear otro' }).getAttribute('data-variante')).toBe('principal')

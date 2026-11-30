@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T5 HECHAS (T1–T3 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian) el 2026-11-29; sigue T6.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T6 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian) el 2026-11-29; sigue T7.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -245,7 +245,7 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - teléfono real a 375 px con el teclado abierto (que la lista del buscador no quede tapada) y el orden del Tab en un navegador real
 - lector de pantalla real
 
-## T6 — Avisos con `toast` (req. 12–15)
+## T6 — Avisos con `toast` (req. 12–15) — HECHA (aprobada por el reviewer, 2026-11-29)
 
 - **Resultado:**
   - `toast` al crear, al fallar (con «Reintentar» y el mismo `id`) y con la foto (éxito y fallo, con «Reintentar» y el mismo `id` de foto), en la pantalla «Activo creado» y en segundo plano.
@@ -260,6 +260,57 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - **Verificación:** `cd web && npm test -- AltaActivo FotosActivo Notificaciones altaEscritorioKit`, `npm test`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** T5.
 - **Agente y revisión:** designer; reviewer.
+
+### Inventario final de T6
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer, sin bloqueantes. Web: 105 archivos / 1707 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios.
+
+**Archivos** (todos en `web/src`):
+- `lib/altaActivo.ts`: avisos de éxito y error, «Reintentar», `subirFoto` en lugar de `fotoEnSegundoPlano`/`foto.enviar`, `fotoCreado`, sin `errorGeneral`.
+- `components/kit/Notificaciones.tsx`: `posicionMovil`, región «Avisos», «Cerrar aviso».
+- `components/app/AppShell.tsx`: `posicionMovil="top-center"`.
+- `components/kit/Aviso.tsx` y `components/app/CampoFoto.tsx`: `anunciar`.
+- `components/app/FormularioAlta.tsx`: `AvisoRegistrado` sin role vivo; `#codigo-estado` en `off` tras un 409.
+- `routes/admin/RegistrarActivo.tsx` y `routes/contar/Alta.tsx`: sin `Aviso` en línea «No se guardó».
+- Pruebas: `AltaActivo`, `FotosActivo`, `Notificaciones` y `altaEscritorioKit`.
+
+**Decisiones del designer:**
+- Se quita el `Aviso` en línea «No se guardó».
+- `AvisoRegistrado`, «Activo creado», el estado de la foto y «Ese código ya está registrado» se quedan sin anunciarse.
+- «Subiendo la foto…» sí se anuncia.
+- Solo la región de sonner anuncia.
+- En el teléfono los avisos de /app van arriba al centro, como en /contar.
+- Un error con «Reintentar» o una foto fallida no se cierran solos; los demás duran 8 s.
+- Cada intento abre un aviso con id propio, porque sonner no vuelve a mostrar un id ya cerrado.
+
+**Para docs/08 (humano):**
+1. Los avisos de /app en el teléfono van arriba al centro.
+2. Textos de los avisos del alta: «Activo creado: <nombre> · <código>», más «El formulario está listo para el siguiente sticker.» tras «registrar otro» o «Varias unidades»; «No se guardó: <mensaje>» con «Reintentar» y la X si es de red o 5xx; «Foto guardada: …»; «La foto de … no se subió. <motivo>», persistente.
+3. Las altas ya no muestran el `Aviso` en línea «No se guardó».
+4. `Aviso` y `EstadoFoto` aceptan `anunciar={false}`.
+5. La región se llama «Avisos» y el botón «Cerrar aviso».
+
+**Deuda de T6:**
+- (a) **PREGUNTA ABIERTA AL HUMANO.** «Reintentar» del alta (`altaActivo.ts:211` y `235`) revalida y envía el formulario tal como está, no el cuerpo del intento que falló. Siempre usa el mismo id, así que no duplica; era igual con el botón en línea de antes. Efectos:
+  - Si el primer POST sí llegó y el usuario cambió nombre o precio sin tocar el código, el servidor devuelve lo guardado y la edición se pierde sin aviso.
+  - Si cambió el código, todos los reintentos fallan con «Ese identificador ya se usó para otro activo.» hasta salir de la pantalla.
+  - Falta decidir si reenvía el cuerpo original.
+- (b) `RegistrarActivo.tsx:117-121`: `ultimoEnvio` conserva el `alCrear` del primer intento. Si se cambia «Varias unidades» entre el fallo y «Reintentar», se aplica el comportamiento anterior.
+- (c) `AppShell.tsx:393`: en el teléfono, un aviso persistente tapa el menú y el avatar de la cabecera de /app hasta que se cierra. La X de sonner mide unos 20 px.
+- (d) `altaActivo.ts:92`: el `Map` `avisosDeFoto` guarda una entrada por cada foto fallida que nunca se reintentó.
+- (e) `altaActivo.ts:316`: `reintentarFoto`/`subirFoto` no tienen guarda `enVuelo`; alcanza con la idempotencia del servidor.
+- (f) `useFotoPendiente.enviar` y su estado ya no se usan en el alta.
+- (g) Faltan pruebas de:
+  - «Reintentar» después de editar;
+  - aviso de foto persistente con temporizadores simulados;
+  - 404 y `solicitud_invalida` sin «Reintentar»;
+  - doble toque a «Reintentar».
+- (h) Al salir de la pantalla se cierra el aviso de error del alta; los de foto siguen, a propósito.
+- (i) axe no está instalado.
+
+**Pendiente del humano:**
+- Probar en un teléfono real: iOS con el teclado abierto y el aviso arriba, y otras pantallas de /app con avisos arriba.
+- Probar con un lector de pantalla real: el anuncio de sonner y el cambio de `aria-live` a `off`.
 
 ## T7 — «No aplica» al mostrar: ficha, edición y Excel de la lista (req. 16–18)
 

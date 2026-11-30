@@ -119,7 +119,9 @@ export function CampoCodigo({
           Usar la cámara
         </Boton>
       </p>
-      <div id="codigo-estado" className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
+      {/* Spec 022, T6 (req. 15): si el servidor rechazó el código, ya lo anuncia el aviso
+          «No se guardó»; la región deja de ser viva para no decirlo dos veces. */}
+      <div id="codigo-estado" className="flex flex-wrap items-center justify-between gap-3" aria-live={alta.existente ? 'off' : 'polite'}>
         {codigoEnPausa &&
           !revision.isPending &&
           (existente ? (
@@ -405,12 +407,17 @@ export function VariasUnidades({ activo, onCambio }: { activo: boolean; onCambio
   )
 }
 
-/** Aviso tras «Guardar y registrar otro»: el activo quedó y se sigue con el siguiente. */
+/**
+ * Aviso tras «Guardar y registrar otro»: el activo quedó y se sigue con el siguiente. Spec
+ * 022, T6 (req. 15): queda a la vista como registro del último (con «Ver el activo»), pero no
+ * se anuncia: el resultado ya lo dice el aviso flotante «Activo creado: …».
+ */
 export function AvisoRegistrado({ activo, rutaActivo }: { activo: Activo; rutaActivo: (codigo: string) => string }) {
   return (
     <Aviso
       tono="exito"
       titulo="Activo creado"
+      anunciar={false}
       accion={
         <Boton asChild variante="secundario">
           <Link to={rutaActivo(activo.codigo)}>Ver el activo</Link>

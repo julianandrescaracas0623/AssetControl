@@ -33,11 +33,16 @@ export type AvisoProps = Omit<ComponentProps<'div'>, 'title' | 'role'> & {
   icono?: ReactNode
   /** Fuerza el role (p. ej. `status` para un error que ya se ve sin interrumpir). */
   rol?: 'alert' | 'status'
+  /**
+   * Spec 022, T6 (req. 15): `false` lo deja sin role vivo (no se anuncia). Para un aviso que
+   * queda a la vista cuando el mismo resultado ya lo anuncia un aviso flotante (`toast`).
+   */
+  anunciar?: boolean
   children?: ReactNode
 }
 
-export function Aviso({ tono, titulo, accion, icono, rol, className, children, ...props }: AvisoProps) {
-  const role = rol ?? (tono === 'error' || tono === 'aviso' ? 'alert' : 'status')
+export function Aviso({ tono, titulo, accion, icono, rol, anunciar = true, className, children, ...props }: AvisoProps) {
+  const role = anunciar ? (rol ?? (tono === 'error' || tono === 'aviso' ? 'alert' : 'status')) : undefined
   return (
     <Alert
       data-kit="aviso"

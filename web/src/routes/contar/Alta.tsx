@@ -1,4 +1,4 @@
-import { CircleAlert, RefreshCw } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -50,6 +50,10 @@ import { CabeceraEscritorio } from './Escritorio'
 // Spec 022, T1 (D5): al guardar con errores, la pantalla va al primero en el orden visual
 // (`useIrAlPrimerError`); «Más datos» plegado se abre si el error está dentro. El código fijo
 // no es un control: se marca con `data-invalido` y `tabIndex={-1}` para recibir el foco.
+// Spec 022, T6 (D6): el resultado de guardar se avisa con `toast` desde `useAltaActivo` (en
+// /contar, arriba al centro, lejos de la barra de acción). Sin el aviso en línea «No se
+// guardó»; «Activo creado», el último registrado, «Ese código ya está registrado» y el estado
+// de la foto se ven, pero no se anuncian otra vez (req. 15).
 
 const rutaActivo = (codigo: string) => `/contar/activo/${encodeURIComponent(codigo)}`
 
@@ -102,7 +106,7 @@ export default function Alta() {
         {alta.creado.nombre} · <span className="font-mono">{alta.creado.codigo}</span> quedó registrado en {alta.creado.ubicacion.ruta}.
       </span>
     )
-    const foto = <EstadoFoto estado={alta.foto.estado} error={alta.foto.error} onReintentar={alta.reintentarFoto} />
+    const foto = <EstadoFoto estado={alta.fotoCreado.estado} error={alta.fotoCreado.error} onReintentar={alta.reintentarFoto} anunciar={false} />
     if (escritorio) {
       return (
         <MarcoEscritorio red="guardado">
@@ -111,6 +115,7 @@ export default function Alta() {
             <Aviso
               tono="exito"
               titulo="Activo creado"
+              anunciar={false}
               accion={
                 <>
                   <Boton asChild>
@@ -149,7 +154,7 @@ export default function Alta() {
         }
       >
         <h1 className="sr-only">Registrar activo</h1>
-        <Aviso tono="exito" titulo="Activo creado">
+        <Aviso tono="exito" titulo="Activo creado" anunciar={false}>
           <div className="flex flex-col items-start gap-2">
             {creado}
             {foto}
@@ -164,25 +169,11 @@ export default function Alta() {
   const avisos = (
     <>
       {registrado && <AvisoRegistrado activo={registrado} rutaActivo={rutaActivo} />}
-      {alta.errorGeneral && (
-        <Aviso
-          tono="error"
-          titulo="No se guardó"
-          accion={
-            alta.errorGeneral.reintentable && (
-              <Boton type="submit" form="alta" variante="secundario" icono={<RefreshCw />}>
-                Reintentar
-              </Boton>
-            )
-          }
-        >
-          {alta.errorGeneral.mensaje}
-        </Aviso>
-      )}
       {alta.existente && (
         <Aviso
           tono="aviso"
           titulo="Ese código ya está registrado"
+          anunciar={false}
           accion={
             <Boton asChild variante="secundario">
               <Link to={rutaActivo(alta.existente.codigo)}>Abrir activo</Link>

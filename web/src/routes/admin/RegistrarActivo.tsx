@@ -1,4 +1,3 @@
-import { RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -53,6 +52,10 @@ import { useRol } from '@/lib/sesion'
 // para los dos roles (los dos escriben el precio; el alta no lleva `copiar_de`). Va al
 // principio de «Datos del activo», después del código y antes de Nombre, en todos los
 // anchos: un solo lugar en el DOM, en el orden del teclado y junto a lo que rellena.
+// Spec 022, T6 (D6): el resultado de guardar (creado, «No se guardó» con «Reintentar», foto)
+// se avisa con `toast` desde `useAltaActivo`. Sin el aviso en línea «No se guardó» (el aviso
+// flotante se ve donde esté el pulgar y su «Reintentar» usa el mismo `id`); «Activo creado»,
+// el aviso del último registrado y el estado de la foto se ven, sin anunciarse otra vez.
 
 const FORMULARIO = 'registrar-activo'
 const RUTA_CONTEO = '/contar/escanear'
@@ -132,9 +135,11 @@ export default function RegistrarActivo() {
     return (
       <div className="flex flex-col gap-6">
         {encabezado}
+        {/* Spec 022, T6 (req. 15): lo anuncia el aviso flotante; aquí solo se ve. */}
         <Aviso
           tono="exito"
           titulo="Activo creado"
+          anunciar={false}
           className="max-w-2xl"
           accion={
             <>
@@ -161,7 +166,7 @@ export default function RegistrarActivo() {
             <span>
               {alta.creado.nombre} · <span className="font-mono">{alta.creado.codigo}</span> quedó registrado en {alta.creado.ubicacion.ruta}.
             </span>
-            <EstadoFoto estado={alta.foto.estado} error={alta.foto.error} onReintentar={alta.reintentarFoto} />
+            <EstadoFoto estado={alta.fotoCreado.estado} error={alta.fotoCreado.error} onReintentar={alta.reintentarFoto} anunciar={false} />
           </div>
         </Aviso>
       </div>
@@ -174,21 +179,6 @@ export default function RegistrarActivo() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           {registrado && <AvisoRegistrado activo={registrado} rutaActivo={rutaActivo} />}
-          {alta.errorGeneral && (
-            <Aviso
-              tono="error"
-              titulo="No se guardó"
-              accion={
-                alta.errorGeneral.reintentable && (
-                  <Boton type="submit" form={FORMULARIO} variante="secundario" icono={<RefreshCw />}>
-                    Reintentar
-                  </Boton>
-                )
-              }
-            >
-              {alta.errorGeneral.mensaje}
-            </Aviso>
-          )}
           <form
             id={FORMULARIO}
             ref={formulario}

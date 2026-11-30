@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
@@ -95,7 +96,8 @@ describe('foto al registrar', () => {
     await screen.findByRole('img', { name: 'Vista previa de la foto' })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
     expect(await screen.findByText('Activo creado')).toBeTruthy()
-    expect((await screen.findByRole('alert')).textContent).toContain('La foto no se subió. Las fotos no están disponibles')
+    // 022-T6 (req. 15): el estado en línea ya no es role=alert (lo anuncia el aviso flotante).
+    expect((await screen.findByText(/^La foto no se subió./)).textContent).toContain('La foto no se subió. Las fotos no están disponibles')
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar la foto' }))
     expect(await screen.findByText('Foto guardada.')).toBeTruthy()
     const [primera, segunda] = subidas(f)
@@ -256,5 +258,104 @@ describe('la foto sigue tras guardar un cambio (spec 015, T1)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Silla renombrada' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ver la foto de Silla renombrada' })).toBeTruthy()
     expect(screen.queryByText('Sin foto')).toBeNull()
+  })
+})
+
+// Spec 022, T6 (D6, req. 14): la foto del alta avisa con un aviso flotante si se guardó y si
+// falló (persistente, con «Reintentar» y el mismo `id` de foto), en «Activo creado» y en
+// segundo plano. Lo que queda en la pantalla no se anuncia otra vez (req. 15).
+describe('avisos de la foto del alta (022-T6)', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  const avisoFlotante = async (texto: string | RegExp) => (await screen.findByText(texto)).closest('[data-sonner-toast]') as HTMLElement
+
+  /** Catálogo cuya subida de foto falla `veces` veces con un 503. */
+  function conFotoQueFalla(veces: number) {
+    const catalogo = catalogoDemo('admin')
+    let fallas = veces
+    const manejador: typeof catalogo.manejador = (url, init) => {
+      if (String(url).endsWith('/foto') && init.method === 'PUT' && fallas > 0) {
+        fallas -= 1
+        return errorApi(503, 'fotos_no_disponibles', 'Las fotos no están disponibles en este momento.')
+      }
+      return catalogo.manejador(url, init)
+    }
+    simularAncho({ movil: false })
+    const f = simularSesion('admin', manejador)
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin/activos/nuevo'] })} />)
+    return { f, catalogo }
+  }
+
+  async function conFoto() {
+    fireEvent.change(screen.getByTestId('entrada-foto'), { target: { files: [foto()] } })
+    await screen.findByRole('img', { name: 'Vista previa de la foto' })
+  }
+
+  it('en «Activo creado» avisa «Foto guardada: <nombre> · <código>»', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAltaAdmin('FOTO-20')
+    await conFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await avisoFlotante('Foto guardada: Lámpara · FOTO-20')).toBeTruthy()
+    // El estado en línea se ve, sin otra región viva con lo mismo.
+    const enLinea = screen.getByText('Foto guardada.')
+    expect(enLinea.getAttribute('role')).toBeNull()
+  })
+
+  it('en «Activo creado» un fallo avisa con «Reintentar», que sube con el mismo id de foto', async () => {
+    const { f, catalogo } = conFotoQueFalla(1)
+    await llenarAltaAdmin('FOTO-21')
+    await conFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(/^La foto de Lámpara · FOTO-21 no se subió\. Las fotos no están disponibles/)
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Foto guardada: Lámpara · FOTO-21')).toBeTruthy()
+    expect(await screen.findByText('Foto guardada.')).toBeTruthy()
+    const [primera, segunda] = subidas(f)
+    expect(segunda.cuerpo?.get('foto_id')).toBe(primera.cuerpo?.get('foto_id'))
+    expect(catalogo.activos.filter((a) => a.codigo === 'FOTO-21')).toHaveLength(1)
+  })
+
+  it('en segundo plano («Guardar y registrar otro») un fallo avisa con «Reintentar» (mismo id) y después «Foto guardada»', async () => {
+    const { f } = conFotoQueFalla(1)
+    await llenarAltaAdmin('FOTO-22')
+    await conFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    const aviso = await avisoFlotante(/^La foto de Lámpara · FOTO-22 no se subió\. /)
+    // El formulario ya sigue con el siguiente sticker.
+    expect((screen.getByRole('textbox', { name: /Código del sticker/ }) as HTMLInputElement).value).toBe('')
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Foto guardada: Lámpara · FOTO-22')).toBeTruthy()
+    const [primera, segunda] = subidas(f)
+    expect(segunda.cuerpo?.get('foto_id')).toBe(primera.cuerpo?.get('foto_id'))
+  })
+
+  it('en segundo plano la foto que se guarda avisa «Foto guardada»', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAltaAdmin('FOTO-23')
+    await conFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    expect(await avisoFlotante('Foto guardada: Lámpara · FOTO-23')).toBeTruthy()
+  })
+
+  // En el navegador real, sonner no revive un aviso que se está cerrando: si el segundo
+  // intento reusara el id del primero (que «Reintentar» cierra), el nuevo fallo no se vería.
+  it('si el reintento vuelve a fallar, sale un aviso nuevo con «Reintentar» (mismo id de foto)', async () => {
+    const { f } = conFotoQueFalla(2)
+    await llenarAltaAdmin('FOTO-24')
+    await conFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    const texto = /^La foto de Lámpara · FOTO-24 no se subió\. /
+    fireEvent.click(within(await avisoFlotante(texto)).getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(subidas(f)).toHaveLength(2))
+    await waitFor(() => expect(document.querySelectorAll('[data-sonner-toast]:not([data-removed=true])').length).toBeGreaterThan(0))
+    const nuevo = [...document.querySelectorAll('[data-sonner-toast]:not([data-removed=true])')].find((e) => texto.test(e.textContent ?? '')) as HTMLElement
+    fireEvent.click(within(nuevo).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Foto guardada: Lámpara · FOTO-24')).toBeTruthy()
+    const ids = subidas(f).map((s) => s.cuerpo?.get('foto_id'))
+    expect(new Set(ids).size).toBe(1)
+    expect(ids).toHaveLength(3)
   })
 })

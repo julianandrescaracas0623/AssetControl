@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { act } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
@@ -277,7 +278,7 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     await llenarAdmin('NUEVO-13')
     expect(await screen.findByText('Código libre')).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('textbox', { name: /Serial/ }), { key: 'Enter', ctrlKey: true })
-    const aviso = (await screen.findByText(/Ahora escanea el siguiente sticker/)).closest('[role=status]') as HTMLElement
+    const aviso = (await screen.findByText(/Ahora escanea el siguiente sticker/)).closest('[data-kit=aviso]') as HTMLElement // 022-T6: sin role vivo
     expect(aviso.textContent).toContain('Silla auxiliar · NUEVO-13')
     expect(within(aviso).getByRole('link', { name: 'Ver el activo' }).getAttribute('href')).toBe('/app/activos/NUEVO-13')
     const codigo = screen.getByRole('textbox', { name: /Código del sticker/ })
@@ -405,7 +406,7 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
     await llenarAdmin('NUEVO-32')
     catalogo.fallar('POST /api/activos', falla)
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
-    expect(await screen.findByText('No se guardó')).toBeTruthy()
+    expect(await screen.findByText(/^No se guardó: /)).toBeTruthy()
     expect(valor(/Código del sticker/)).toBe('NUEVO-32')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
     await screen.findByText(/Ahora escanea el siguiente sticker/)
@@ -633,7 +634,7 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /Marca/ }), { target: { value: 'LG' } })
     await focoDevuelto()
     fireEvent.keyDown(screen.getByRole('combobox', { name: /Nombre/ }), { key: 'Enter', ctrlKey: true })
-    const aviso = (await screen.findByText(/Ahora escanea el siguiente sticker/)).closest('[role=status]') as HTMLElement
+    const aviso = (await screen.findByText(/Ahora escanea el siguiente sticker/)).closest('[data-kit=aviso]') as HTMLElement // 022-T6: sin role vivo
     expect(within(aviso).getByRole('link', { name: 'Ver el activo' }).getAttribute('href')).toBe('/app/activos/NUEVO-22')
     const codigo = screen.getByRole('textbox', { name: /Código del sticker/ })
     await waitFor(() => expect(document.activeElement).toBe(codigo))
@@ -1169,5 +1170,123 @@ describe('campos del alta (022-T4)', () => {
     }
     // Una petición por campo: el filtro no pide nada más al servidor.
     expect(pedidas()).toBe(4)
+  })
+})
+
+// Spec 022, T6 (D6, req. 12–15): avisos flotantes (sonner, montado por AppShell y Maqueta).
+// El aviso flotante anuncia el resultado; lo que queda en la pantalla («Activo creado», el
+// aviso del último registrado) se ve, pero no es otra región viva con lo mismo (req. 15).
+describe('avisos al guardar (022-T6)', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  const avisoFlotante = async (texto: string | RegExp) => (await screen.findByText(texto)).closest('[data-sonner-toast]') as HTMLElement
+  const textoDeLosAvisos = () => [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent ?? '').join(' | ')
+  /** Regiones vivas de la página (fuera de la de avisos flotantes) que mencionan `texto`. */
+  const vivasCon = (texto: string) =>
+    [...document.querySelectorAll('[role=status], [role=alert], [aria-live]:not([aria-live=off])')].filter(
+      (e) => !e.closest('[data-sonner-toaster]') && !e.querySelector('[data-sonner-toaster]') && (e.textContent ?? '').includes(texto),
+    )
+
+  async function llenarContador(codigo: string) {
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+    expect(screen.getByText(codigo)).toBeTruthy()
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+  }
+
+  it('«Guardar activo» avisa «Activo creado: <nombre> · <código>» y «Activo creado» no lo anuncia otra vez', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-60')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-60')).toBeTruthy()
+    expect(screen.getByText(/quedó registrado en/).closest('[data-kit=aviso]')?.getAttribute('role')).toBeNull()
+    expect(vivasCon('NUEVO-60')).toEqual([])
+  })
+
+  it('«Guardar y registrar otro» avisa que el formulario ya está listo para el siguiente sticker, sin doble anuncio', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-61')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    const aviso = await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-61')
+    expect(aviso.textContent).toMatch(/listo para el siguiente sticker/)
+    // El aviso del último registrado sigue en la pantalla (con «Ver el activo»), sin role vivo.
+    const enLinea = screen.getByText(/Ahora escanea el siguiente sticker/).closest('[data-kit=aviso]')
+    expect(enLinea?.getAttribute('role')).toBeNull()
+    expect(vivasCon('NUEVO-61')).toEqual([])
+  })
+
+  it('«Varias unidades iguales» también avisa «Activo creado»', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-62')
+    fireEvent.click(screen.getByRole('switch', { name: /Varias unidades iguales/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-62')
+    expect(aviso.textContent).toMatch(/listo para el siguiente sticker/)
+  })
+
+  it.each([
+    ['«Guardar activo»', 'Guardar activo'],
+    ['«Guardar y registrar otro»', 'Guardar y registrar otro'],
+  ])('el contador recibe el aviso de %s sin el precio (P13)', async (_, boton) => {
+    abrir('/contar/nuevo?codigo=NUEVO-63', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
+    await llenarContador('NUEVO-63')
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    expect(await avisoFlotante('Activo creado: Monitor · NUEVO-63')).toBeTruthy()
+    expect(textoDeLosAvisos()).not.toMatch(/700|\$|COP/)
+  })
+
+  it.each([
+    ['un 502', () => new Response('<html></html>', { status: 502 })],
+    ['un error de red', () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Response],
+  ])('tras %s avisa «No se guardó: …» con «Reintentar», que reenvía el mismo id', async (_, falla) => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-64')
+    catalogo.fallar('POST /api/activos', falla)
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(/^No se guardó: /)
+    // Sin un segundo aviso en línea con lo mismo.
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-64')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(posts(f)).toHaveLength(2)
+  })
+
+  it('en /contar/nuevo «Reintentar» del aviso reenvía el mismo id y sigue con «registrar otro»', async () => {
+    const { f, catalogo } = abrir('/contar/nuevo?codigo=NUEVO-65', 'contador')
+    await llenarContador('NUEVO-65')
+    catalogo.fallar('POST /api/activos', () => new Response('<html></html>', { status: 503 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
+    fireEvent.click(within(await avisoFlotante(/^No se guardó: /)).getByRole('button', { name: 'Reintentar' }))
+    expect((await avisoFlotante('Activo creado: Monitor · NUEVO-65')).textContent).toMatch(/listo para el siguiente sticker/)
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(await screen.findByText(/Ahora escanea el siguiente sticker/)).toBeTruthy()
+  })
+
+  it('un 409 del servidor avisa «No se guardó» sin «Reintentar», lleva al código y no lo anuncia otra vez', async () => {
+    abrir('/admin/activos/nuevo')
+    await llenarAdmin('000123')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(/^No se guardó: Ese código ya está registrado/)
+    expect(within(aviso).queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /Código del sticker/ })))
+    expect(vivasCon('Ese código ya existe')).toEqual([])
+  })
+
+  it('un error que detecta la web antes de enviar no lanza aviso', async () => {
+    const { f } = abrir('/admin/activos/nuevo')
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(screen.getByText('Escribe el nombre')).toBeTruthy()
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(textoDeLosAvisos()).toBe('')
+    expect(posts(f)).toHaveLength(0)
   })
 })

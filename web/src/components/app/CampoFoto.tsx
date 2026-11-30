@@ -150,10 +150,16 @@ export function EstadoFoto({
   estado,
   error,
   onReintentar,
+  anunciar = true,
 }: {
   estado: EstadoSubida
   error?: string | null
   onReintentar: () => void
+  /**
+   * Spec 022, T6 (req. 15): `false` cuando el resultado (guardada o no subida) ya lo anuncia
+   * un aviso flotante; «Subiendo la foto…» se sigue anunciando (el aviso no lo dice).
+   */
+  anunciar?: boolean
 }) {
   if (estado === 'sin_foto') return null
   if (estado === 'subiendo') {
@@ -163,9 +169,9 @@ export function EstadoFoto({
       </span>
     )
   }
-  if (estado === 'subida') return <span role="status">Foto guardada.</span>
+  if (estado === 'subida') return <span role={anunciar ? 'status' : undefined}>Foto guardada.</span>
   return (
-    <span role="alert" className="flex flex-col items-start gap-2 text-destructive">
+    <span role={anunciar ? 'alert' : undefined} className="flex flex-col items-start gap-2 text-destructive">
       La foto no se subió. {error}
       <Boton variante="secundario" icono={<RotateCcw />} onClick={onReintentar}>
         Reintentar la foto

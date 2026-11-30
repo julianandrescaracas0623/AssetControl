@@ -389,7 +389,8 @@ export default function AppShell() {
           <Outlet />
         </div>
         <GlobalSearch open={buscando} onOpenChange={setBuscando} />
-        <Notificaciones posicion="bottom-right" />
+        {/* Spec 022, T6: en el teléfono, arriba al centro (como el conteo): abajo están la barra fija y el teclado. */}
+        <Notificaciones posicion="bottom-right" posicionMovil="top-center" />
       </SidebarInset>
     </SidebarProvider>
     </TooltipProvider>
