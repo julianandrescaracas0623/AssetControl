@@ -85,6 +85,14 @@ export default function Escribir() {
           }}
           autoComplete="off"
           enterKeyHint="search"
+          // Spec 022 C1, T11 (req. 29, H2): la pantalla existe para teclear el código, así
+          // que lo enfoca al abrir (en el teléfono abre el teclado), y el teclado sale en
+          // mayúsculas como el código del alta (FormularioAlta); además sin autocorrector.
+          // `autoFocus` actúa una sola vez al montar: no compite con useIrAlPrimerError
+          // (solo con intento > 0) ni roba el foco después.
+          autoFocus
+          autoCapitalize="characters"
+          autoCorrect="off"
         />
       </form>
       <Boton

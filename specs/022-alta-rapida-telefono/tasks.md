@@ -482,7 +482,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 
 ## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
 
-> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10 HECHA; sigue T11. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
+> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T11 HECHAS; sigue T12. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
 >
 > **Orden sugerido:** T10, T11 y T12 no dependen entre sí ni de T13. T14 espera a T13. T15 al final.
 
@@ -516,7 +516,9 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Deuda:** la carrera del `404` solo está simulada; el doble toque se prueba sin aislar `enVuelo`; la advertencia puede avisar de más (unión de diferencias, req. 26; falla hacia lo seguro); el aviso persistente tapa la cabecera de /app en el teléfono (T6 c); T5 (a): `CuerpoAlta` aún admite `DuplicarActivoBody`.
 - **Cierra:** la pregunta T6 (a) y la deuda T6 (b).
 
-### T11 — H2: foco y mayúsculas en «Escribir código» (req. 29)
+### T11 — H2: foco y mayúsculas en «Escribir código» (req. 29) — HECHA (aprobada por el reviewer, 2026-11-30)
+
+> **Estado (2026-11-30):** HECHA por el designer y aprobada por el reviewer sin bloqueantes; su observación menor (el comentario de `Escribir.tsx` afirmaba de más sobre FormularioAlta) quedó corregida. Web: 106 archivos / 1773 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios. El inventario final está al pie de esta tarea.
 
 - **Resultado:** al abrir `/contar/escribir` el foco queda en el código, con `autocapitalize="characters"` y `autocorrect="off"`, también con `?estado=error`.
 - **Archivos probables:** `web/src/routes/contar/Escribir.tsx`; `web/src/components/kit/Campo.tsx` solo si el designer lo pone por defecto en `tipo="codigo"`; `web/src/routes/contar/conteoKit.test.tsx` (o el archivo de pruebas que cubre `Escribir`).
@@ -525,6 +527,13 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Verificación:** `cd web && npm test -- conteoKit Campo`, `npm test`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** ninguna.
 - **Agente y revisión:** designer; reviewer.
+
+**Inventario final de T11:**
+- **Archivos:** `web/src/routes/contar/Escribir.tsx`, `web/src/routes/contar/conteoKit.test.tsx`. `Campo` sin cambios.
+- **Decisión del designer:** no poner `autoCapitalize` ni `autoCorrect` por defecto en `Campo` con `tipo="codigo"`, porque ese tipo lo usan también el Serial, el enlace de invitación y la búsqueda de escritorio; los atributos van solo en `Escribir`.
+- **Pendiente del humano:** en iOS Safari y Android Chrome reales, que el teclado se abra al llegar desde «Escribir código» y desde la cámara denegada, y también tras recargar; que salga en mayúsculas y sin autocorrector; que VoiceOver o TalkBack anuncien el alert «Sin acceso a la cámara» con el foco ya en el campo.
+- **Deuda:** valorar `aria-describedby` del campo hacia el aviso con `?estado=error`; `autoFocus` vuelve a actuar si `useEsEscritorio` cambia en caliente (se remonta el campo).
+- **Para docs/08 §7.1 (lo recoge T15):** «al abrir, el foco está en el código; teclado en mayúsculas y sin autocorrector».
 
 ### T12 — H3: «Confirmar» sin sala lleva al selector (req. 30)
 
