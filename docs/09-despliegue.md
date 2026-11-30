@@ -248,19 +248,19 @@ Como «pruebas» se despliega automáticamente en cada push a `develop` (P10, de
 
 **Con qué rol:** el migrador (`postgres.<ref>` en el pooler). Es dueño de las tablas y tiene `BYPASSRLS`: ve las filas de todos los tenants sin ser superusuario. El rol de la aplicación no sirve: `pg_dump` falla con `permission denied` y la comprobación se niega a seguir (si el RLS le escondiera filas, los conteos saldrían en cero). Ambas cosas están comprobadas.
 
-**Comprobación:** [`scripts/comprobar-respaldo.psql`](../scripts/comprobar-respaldo.psql), de solo lectura (transacción `READ ONLY` que termina en `ROLLBACK`). Muestra la revisión de Alembic, filas y huella md5 por tabla, totales congelados de las sesiones cerradas, secuencias, tablas sin RLS, el riesgo `activo_invalido` (8.3), restricciones y disparadores, y los atributos del rol de la aplicación. Se corre en el origen y en el destino y las dos salidas deben coincidir salvo las líneas de «Conexión».
+**Comprobación:** [`scripts/comprobar-respaldo.psql`](../scripts/comprobar-respaldo.psql), de solo lectura (transacción `READ ONLY` que termina en `ROLLBACK`). Muestra la revisión de Alembic, filas y huella md5 por tabla, totales congelados de las sesiones cerradas, secuencias, tablas sin RLS, el riesgo `activo_invalido` por causa (8.3), huella de las políticas RLS, restricciones y disparadores, atributos del rol de la aplicación y de `auth_owner` y `plataforma_owner`, sus pertenencias a otros roles, sus permisos sobre `verificacion` (incluido `TRUNCATE`) y la huella de sus `GRANT` en `public`. Se invoca siempre con `-v ON_ERROR_STOP=1`: si el rol no tiene `BYPASSRLS`, termina con error (código distinto de `0`). Se corre en el origen y en el destino y las dos salidas deben coincidir salvo las líneas de «Conexión».
 
 ### 8.1 Respaldo
 
 **Antes y después de cada conteo** (y antes de una migración que borre datos), con la app sin uso. En una ventana nueva de PowerShell:
 
 ```powershell
-$repo = "C:\Users\VICTUS16\Proyectos\AssetControl"
+$repo = "<ruta del repo>"
 $dir = "C:\Respaldos\AssetControl"
 New-Item -ItemType Directory -Force $dir | Out-Null
 $nombre = "assetcontrol-$(Get-Date -Format yyyy-MM-dd-HHmm)"
 $origen = "host=<pooler> port=5432 dbname=postgres user=postgres.<ref> sslmode=require"
-$env:PGPASSWORD = "<contraseña de postgres>"
+$env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres' -AsSecureString)).Password
 
 docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
   psql -X -v ON_ERROR_STOP=1 -f /scripts/comprobar-respaldo.psql "$origen" |
@@ -268,6 +268,10 @@ docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
 docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
   pg_dump --format=custom --data-only --schema=public --no-owner --no-privileges `
   --file "/respaldo/$nombre.dump" "$origen"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$dir\$nombre.dump") -or (Get-Item "$dir\$nombre.dump").Length -eq 0) {
+  Remove-Item Env:PGPASSWORD
+  throw "pg_dump falló o el .dump está vacío: no sigas."
+}
 docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
   psql -X -v ON_ERROR_STOP=1 -f /scripts/comprobar-respaldo.psql "$origen" |
   Set-Content -Encoding utf8 "$dir\$nombre-despues.txt"
@@ -276,11 +280,14 @@ Remove-Item Env:PGPASSWORD
 Compare-Object (Get-Content "$dir\$nombre-antes.txt") (Get-Content "$dir\$nombre-despues.txt")
 ```
 
-- `-e PGPASSWORD` sin valor pasa la variable de la ventana al contenedor: la contraseña no queda en la línea de comandos de Docker. Al terminar (incluida la comprobación de fotos de 8.5), cierra la ventana.
+- `Read-Host -AsSecureString` pide la contraseña sin mostrarla ni dejarla en el historial de PowerShell. `-e PGPASSWORD` sin valor pasa la variable de la ventana al contenedor: la contraseña no queda en la línea de comandos de Docker. Al terminar (incluida la comprobación de fotos de 8.5), cierra la ventana.
 - `pg_dump` avisa `there are circular foreign-key constraints on this table: ubicacion`. Es esperado (una ubicación apunta a su padre) y no impide restaurar: la clave foránea se comprueba al final de cada `COPY`, no fila por fila. Se comprobó con ubicaciones padre guardadas después que sus hijas.
+- Si `pg_dump` sale con código distinto de `0` o el `.dump` pesa 0 bytes, el bloque se detiene con «pg_dump falló o el .dump está vacío»: no hay respaldo. Revisa el error y repite.
+- La comprobación corre con `-v ON_ERROR_STOP=1`: si el rol no tiene `BYPASSRLS`, se detiene con `ERROR:  este rol no tiene BYPASSRLS` (por stderr y con código distinto de `0`) y el `.txt` queda incompleto.
 - Si `Compare-Object` no muestra nada, nadie escribió durante el volcado y `-despues.txt` es la referencia del respaldo. Si muestra diferencias (alguien entró y cambiaron `refresh_token` o `limite_tasa`), repite los tres pasos.
-- En `-despues.txt`, revisa que `activo_invalido` sea `0`; si no, restaurar necesita el paso de 8.3.
-- Guarda el `.dump` y los `.txt` juntos, **fuera del repositorio** y en un lugar cifrado: son datos de la clínica (los `.txt` traen conteos, totales e identificadores de sesión).
+- En `-despues.txt`, revisa que `activo_invalido` sea `0`; si no, mira sus causas y 8.3 antes de restaurar.
+- **Archivos sensibles:** el `.dump`, los `.txt` de la comprobación (`-antes`, `-despues`, `-restaurado`: conteos, totales e identificadores de sesión), la `-lista.txt`, los `-claves.txt` de 8.5 (claves de fotos y logos) y la carpeta de fotos. Son datos de la clínica: siempre **fuera del repositorio**. Si un `COPY` falla, el error puede incluir la fila completa: no pegues esa salida en issues ni en chats.
+- **Cifrado:** en Configuración de Windows › Privacidad y seguridad › **Cifrado del dispositivo**, comprueba que está activado (Windows 11 Home no tiene BitLocker; trae solo esta opción, y no en todos los equipos). Si no aparece o no se puede activar, o si la copia sale del equipo (disco externo, nube), comprime el `.dump`, los `.txt` y las fotos en un `.7z` con **7-Zip** (hay que tenerlo instalado), cifrado **AES-256** con contraseña y «Cifrar nombres de archivo»; guarda esa contraseña en un gestor de contraseñas, nunca junto al archivo. Copia externa en `<ubicación de la copia externa>` (**decisión del humano**, pendiente).
 - Por qué solo datos (`--data-only`) y no un volcado completo: `pg_dump` ordena los datos de un volcado solo-datos según las claves foráneas (primero `ubicacion`, después `activo`, `sesion_conteo` antes que sus tablas congeladas). Un volcado completo los ordena por nombre, y al restaurarlo con `--data-only` sobre una base migrada falla (`ubicacion_invalida` al copiar `activo`; comprobado).
 
 ### 8.2 Restaurar
@@ -288,7 +295,7 @@ Compare-Object (Get-Content "$dir\$nombre-antes.txt") (Get-Content "$dir\$nombre
 Siempre en un **proyecto nuevo y vacío**: nunca en «pruebas» (sección 11) ni encima de la base de producción. En una ventana nueva de PowerShell:
 
 ```powershell
-$repo = "C:\Users\VICTUS16\Proyectos\AssetControl"
+$repo = "<ruta del repo>"
 $dir = "C:\Respaldos\AssetControl"
 $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
 ```
@@ -309,7 +316,7 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
    docker run --rm -v "${dir}:/respaldo" postgres:17 pg_restore --list "/respaldo/$nombre.dump" |
      Select-String -NotMatch ' alembic_version ' | ForEach-Object Line |
      Set-Content -Encoding ascii "$dir\$nombre-lista.txt"
-   $env:PGPASSWORD = "<contraseña de postgres del proyecto nuevo>"
+   $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres del proyecto nuevo' -AsSecureString)).Password
    docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
      pg_restore --data-only --no-owner --no-privileges --single-transaction --exit-on-error `
      --use-list="/respaldo/$nombre-lista.txt" --dbname "$destino" "/respaldo/$nombre.dump"
@@ -332,11 +339,16 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
    - [ ] Secuencias con `ok = t` (el siguiente `seq` no choca con el máximo guardado).
    - [ ] Tablas sin RLS activa y forzada: solo `alembic_version`.
    - [ ] `huella_restricciones` igual y `disparadores_apagados = 0`.
-   - [ ] Rol de la aplicación con todo en `f` (sin `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`; sin `UPDATE` ni `DELETE` sobre `verificacion`).
+   - [ ] `activo_invalido` y sus cuatro causas iguales a las del respaldo (lo normal es `0`; si no, ver 8.3).
+   - [ ] `politicas` y `huella_politicas` iguales (las políticas RLS no cambiaron: tabla, nombre, tipo, roles, orden y condiciones).
+   - [ ] `permisos_tabla`, `huella_permisos_tabla`, `permisos_columna` y `huella_permisos_columna` iguales (el rol de la aplicación tiene los mismos `GRANT`, ni más ni menos).
+   - [ ] Rol de la aplicación con `existe = t` y lo demás en `f` (sin `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`; sin `UPDATE`, `DELETE` ni `TRUNCATE` sobre `verificacion`). Si sale `existe = f`, el rol no existe con ese nombre: para (falta `preparar-roles` o se pasó otro `app_user`).
+   - [ ] Atributos: las tres filas (aplicación, `auth_owner`, `plataforma_owner`) con `existe = t` y `super`, `bypassrls`, `createrole` y `createdb` en `f`; `login` en `t` solo en la aplicación.
+   - [ ] «Roles de los que es miembro el rol de la aplicación» vacío (si es miembro de otro rol, heredaría sus permisos).
    - [ ] Un `UPDATE` de una verificación con el rol de la aplicación se rechaza (dentro de una transacción que se deshace):
 
      ```powershell
-     $env:PGPASSWORD = "<APP_DB_PASSWORD del proyecto nuevo>"
+     $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de assetcontrol_app del proyecto nuevo' -AsSecureString)).Password
      "BEGIN; UPDATE public.verificacion SET nota = 'ensayo'; ROLLBACK;" |
        docker run --rm -i -e PGPASSWORD postgres:17 psql -X `
        "host=<pooler> port=5432 dbname=postgres user=assetcontrol_app.<ref-nuevo> sslmode=require"
@@ -347,13 +359,18 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
 
 ### 8.3 Si la restauración falla
 
-- **`ubicacion_invalida` al copiar `activo`:** `activo_invalido` del respaldo es mayor que `0` (activos en una ubicación desactivada o que es una sede). El disparador `activo_ubicacion_valida` rechaza esas filas. El dueño de la tabla (el migrador, sin superusuario) puede apagar **solo ese disparador** dentro de la misma transacción de la restauración; si algo falla, el disparador sigue encendido:
+- **`ubicacion_invalida` al copiar `activo`:** `activo_invalido` del respaldo es mayor que `0`. El disparador `activo_ubicacion_valida` rechaza esas filas. La comprobación separa las causas:
+  - `baja_en_ubicacion_inactiva`: activos dados de baja en una ubicación desactivada. Es legítimo (desactivar una ubicación no mueve los activos dados de baja, spec 004 D2).
+  - `vigente_en_ubicacion_inactiva`: activos `activo` o `en_reparacion` en una ubicación desactivada. Puede pasar al reactivar un activo dado de baja que estaba en ella (`backend/app/activos/cambios.py`, `cambiar_estado`).
+  - `en_sede` y `ubicacion_inexistente`: no deberían existir.
+
+  **El paso alternativo de abajo solo se usa si `en_sede = 0` y `ubicacion_inexistente = 0`** (todo `activo_invalido` viene de `baja_en_ubicacion_inactiva` o `vigente_en_ubicacion_inactiva`). Si hay activos en una sede o con una ubicación inexistente, **para y pregunta**: no restaures apagando el disparador. El dueño de la tabla (el migrador, sin superusuario) puede apagar **solo ese disparador** dentro de la misma transacción de la restauración; si algo falla, el disparador sigue encendido:
 
   ```powershell
   docker run --rm -v "${dir}:/respaldo" postgres:17 `
     pg_restore --data-only --no-owner --no-privileges --use-list="/respaldo/$nombre-lista.txt" `
     --file="/respaldo/$nombre-datos.sql" "/respaldo/$nombre.dump"
-  $env:PGPASSWORD = "<contraseña de postgres del proyecto nuevo>"
+  $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres del proyecto nuevo' -AsSecureString)).Password
   docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
     psql -X -q -v ON_ERROR_STOP=1 --single-transaction `
     -c "ALTER TABLE public.activo DISABLE TRIGGER activo_ubicacion_valida" `
@@ -376,8 +393,12 @@ Lo anterior se ensayó en local. En Supabase cambian la conexión (`<pooler>`, p
 1. **Versión:** `version_postgres` en `-antes.txt`. Si es mayor que 17, cambia la imagen `postgres:17` por esa versión.
 2. **`BYPASSRLS` del migrador:** la comprobación corre hasta el final (si no, se detiene con «este rol no tiene BYPASSRLS»). Hoy Supabase le da `BYPASSRLS` a `postgres`; si algún día no, para y pregunta.
 3. **Solo datos de AssetControl:** `pg_restore --list` del respaldo muestra solo `TABLE DATA public …` (25 tablas) y dos `SEQUENCE SET` (`activo_evento_seq_seq`, `verificacion_seq_seq`), nada de `auth` ni `storage`.
-4. **Dónde restaurar:** el plan Free admite **dos proyectos activos** y ya están «pruebas» y producción. Para el ensayo con datos reales, el humano decide entre pausar «pruebas» mientras dura un tercer proyecto (y borrarlo al terminar: tiene datos de la clínica), o restaurar en un PostgreSQL local desechable (Docker) y borrarlo al terminar. Nunca restaurar en «pruebas».
-5. **Resultado:** la lista del paso 4 de 8.2 completa y `Compare-Object` solo con las líneas de «Conexión». Anota aquí la fecha y la revisión ensayadas (sin datos).
+4. **Dónde restaurar:** el plan Free admite **dos proyectos activos** y ya están «pruebas» y producción. Para el ensayo con datos reales, el humano decide entre pausar «pruebas» mientras dura un tercer proyecto (y borrarlo al terminar: tiene datos de la clínica), o restaurar en un PostgreSQL local desechable (Docker) y borrarlo al terminar. Nunca restaurar en «pruebas». El PostgreSQL desechable se prepara como Supabase igual que el trabajo `c8` de la CI (`.github/workflows/ci-backend.yml`: superusuario del proveedor aparte; migrador `postgres` sin superusuario y con `BYPASSRLS`; después `preparar-roles` y `alembic upgrade`). Borrarlo incluye su volumen: `docker rm -f -v <contenedor>` (o `docker volume rm <volumen>` si se creó con un volumen con nombre); si no, los datos de la clínica quedan en el disco.
+5. **Certificado:** confirma `sslmode=verify-full` con el certificado CA del proyecto (se descarga del panel de Supabase): móntalo en el contenedor con `-v "<carpeta del certificado>:/certs:ro"` y usa en la conexión `sslmode=verify-full sslrootcert=/certs/<ca>.crt`. Si el pooler no lo admite, anótalo aquí y sigue con `require`.
+6. **No desplegar la app contra el proyecto de ensayo:** solo sirve para restaurar y comprobar, y se borra al terminar.
+7. **Resultado:** la lista del paso 4 de 8.2 completa y `Compare-Object` solo con las líneas de «Conexión». Anota aquí la fecha y la revisión ensayadas (sin datos).
+
+> En una recuperación tras un incidente de seguridad, decidir si se revocan todos los refresh tokens, invitaciones pendientes y recuperaciones de contraseña (pendiente de decisión del humano).
 
 ### 8.5 Fotos y logos
 
@@ -387,7 +408,7 @@ El respaldo de la base no incluye las imágenes. Para guardarlas, descarga el bu
 
 ```powershell
 $fotos = "C:\Respaldos\AssetControl\fotos-<fecha>"
-$env:PGPASSWORD = "<contraseña de postgres>"
+$env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres' -AsSecureString)).Password
 "SELECT clave FROM public.foto WHERE retirada_en IS NULL UNION ALL SELECT replace(clave, '.jpg', '_mini.jpg') FROM public.foto WHERE retirada_en IS NULL UNION ALL SELECT clave FROM public.empresa_logo ORDER BY 1;" |
   docker run --rm -i -e PGPASSWORD postgres:17 psql -X -tA -v ON_ERROR_STOP=1 "$origen" |
   Set-Content -Encoding ascii "$dir\$nombre-claves.txt"
