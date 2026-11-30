@@ -1,5 +1,7 @@
 # Cambios a docs/08 por la spec 016 (rediseño UI con kit propio)
 
+Aplicado a docs/08 el 2026-11-30 (salvo lo listado en «No aplicado»).
+
 Lista consolidada para que el humano actualice `docs/08-diseno-visual.md`. Archivo local, no se versiona; el agente no edita `docs/`. Reúne la sección «Cambios respecto de docs/08» de `spec.md`, los apartados «docs/08» de la deuda de T1–T9 en `tasks.md` y lo nuevo de T10. Orden: por sección de docs/08.
 
 ## §2.1 Color (claro)
@@ -91,3 +93,20 @@ Lista consolidada para que el humano actualice `docs/08-diseno-visual.md`. Archi
 ## Sin cambio
 
 48. Flujos, wireframes, estados y mensajes de §7–§9 no listados arriba y rutas de §6 no cambian.
+
+## No aplicado
+
+Comprobado contra el código de `web/src/` el 2026-11-30. Lo que no coincide con el código o contradice el diseño aprobado no se escribió en docs/08:
+
+- **1 (parte)** — `--primary` cobalto `#2B50E0` y retirar la «opción A»: el código ya lo tiene (`web/src/index.css:117`), pero contradice la decisión del humano del 2026-11-13 que docs/08 registra como diseño aprobado («botón principal neutro oscuro (opción A)», encabezado, §2.1 y §10.2). Queda como pregunta para el humano. Sí se aplicaron `--page` y `--ink`. — Resuelto 2026-11-30: el humano confirma cobalto; aplicado en docs/08.
+- **12 (parte)** — «No es el informe» no es una insignia: es texto del contexto de `Cifra` (`components/kit/Cifra.tsx:84`); se escribió así. `ThreeFiguresCard` y `LiveValueCard` no se borraron: siguen como envoltorios de `CifrasCongeladas` y `Cifra` (`components/app/FigureCards.tsx`).
+- **21** — Ya estaba en docs/08 §8 («Avisos del alta con `toast`», spec 022): no se duplicó.
+- **24 (parte)** — «tarjetas de Activos en dos columnas en teléfono»: no confirmado (Activos usa su `TarjetaActivo` propia; el `grid-cols-2` es de la tarjeta por defecto de `TablaDatos`).
+- **30** — Ficha de activo: cambió después (2d2a643): es un expediente con `Seccion` (no `Panel`) y la foto mide 256 × 256 px en escritorio (`components/kit/medidasImagen.ts:9`, `routes/admin/FichaActivo.tsx:25`).
+- **34 (parte)** — Usuarios ya no son dos `Panel`: es una tabla con el `Dialogo` de invitar (2d2a643, `routes/admin/Usuarios.tsx`). Ubicaciones y Empresa sí se aplicaron.
+- **40 (parte)** — «sala en línea» del conteo de escritorio: no confirmado; se aplicaron 48 px, cabecera de 72 px y cola con pestañas.
+- **41 (parte)** — «alta de escritorio con `EncabezadoPagina` y pie del panel en `bg-muted/40`»: desde la spec 020 `/contar/nuevo` en escritorio redirige a `/app/activos/nuevo`; la rama de escritorio de `routes/contar/Alta.tsx` es deuda por borrar.
+- **43 (parte)** — Foto de ficha «máx. 320 × 240 px en escritorio»: el código usa 256 × 256 px (`md:h-64 md:w-64`, `components/kit/medidasImagen.ts:9`); la galería `/dev/componentes` aún dice 320 × 240 (`routes/dev/GaleriaKit.tsx:464`). Se aplicó lo del teléfono (200 px), `object-cover` y la ampliación en `Dialogo`.
+- **46** — El texto de la invitación cambió: hoy dice «El enlace se muestra una sola vez. Envíalo solo a esa persona por un canal privado…» (`routes/admin/Usuarios.tsx:108`). Además, la fila «Usuarios / invitaciones» de docs/08 §8 aún dice «Enlace creado. Cópialo ahora: no se vuelve a mostrar.», que no aparece en el código: el humano decide si se corrige.
+- **47** — Sin cambio: docs/08 §10 (decisiones 3 y 5) ya lo dice.
+- **48** — Nada que escribir.

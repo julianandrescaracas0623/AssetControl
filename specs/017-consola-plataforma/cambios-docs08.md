@@ -1,5 +1,7 @@
 # Cambios propuestos a `docs/08-diseno-visual.md` (spec 017)
 
+Aplicado a docs/08 el 2026-11-30 (salvo lo listado en «No aplicado»).
+
 El humano los aplica a `docs/08`; los agentes no editan `docs/`.
 
 ## T4 — «Cambia tu contraseña» (`/cambiar-contrasena`)
@@ -112,3 +114,17 @@ Filas nuevas en §6 (inventario) y §8 (estados), dentro de la sección propuest
 - **Actividad:** texto nuevo «Contraseña temporal definida» (`usuario_contrasena_restablecida`), en la lista y en el filtro, tras «Usuario editado».
 - **Alta (Nueva empresa):** el aviso del primer admin pasa de «No se vuelve a mostrar ni se puede recuperar desde la consola.» a «No se vuelve a mostrar. Si se pierde, define otra desde Usuarios.».
 - **Capturas:** `capturas/t16-*-375.png` y `t16-*-1440.png` (lista, foco de teclado en la fila, diálogo vacío y lleno —oculta—, confirmación, éxito con la marca pendiente, error de campo, 503 con cuenta atrás, 409, membresía desactivada, empresa desactivada, aviso del alta). Ninguna muestra el valor de una contraseña.
+
+## No aplicado
+
+Comprobado contra el código de `web/src/` el 2026-11-30. Lo aplicado está en docs/08 §3.3 (`centradoEnTelefono`), §4.5 (consola), §6.1 y §6.3 (rutas y «Cambia tu contraseña») y §8 (estados). No se escribió:
+
+- **T8, marca «Plataforma»** — El código no usa la `Insignia` «Plataforma» ni «Solo desarrolladores»: la marca es el texto «AssetControl Dev» (`routes/plataforma/MarcaPlataforma.tsx:7`, `routes/plataforma/PlataformaShell.tsx:16,90,107`). docs/08 dice «la marca» sin nombrarla. Pregunta para el humano: documentar «AssetControl Dev». (El comentario de `components/app/MarcoAcceso.tsx:27` aún menciona «Plataforma».) — Resuelto 2026-11-30: el humano decide documentar «AssetControl Dev» como en el código; aplicado en docs/08.
+- **T8, descripción del acceso** — «Consola de plataforma, solo para desarrolladores de AssetControl. Las clínicas entran por su propio inicio de sesión.» no está en `routes/plataforma/Entrar.tsx` (el `MarcoAcceso` no lleva descripción).
+- **T9, asistente de dos pasos** (Paso 1, Paso 2 «Logo (opcional)», `Progreso`, «Continuar con el logo») — Superado por C1c/T14 y retirado del código; docs/08 describe el formulario único.
+- **T9, «Cargando empresas»** — Sí existe (lo genera `TablaDatos` a partir de su etiqueta, `components/kit/TablaDatos.tsx:175`); docs/08 §8 lo resume como «Esqueleto de la tabla». Falta solo por coherencia con «Cargando usuarios».
+- **T10, una sola acción por fila en Usuarios** — Superado por T15 y T16 (tres botones); docs/08 describe lo de T16.
+- **T10, deuda de componentes comunes** (calendario de `Fecha` y miga de `EncabezadoPagina` por debajo de 44 px) — Es deuda del kit, no un diseño; sigue en el tasks.md de la 016.
+- **T14/T15/T15b/T16, capturas** — No van en docs/08.
+- **T14, «D33, propuesta»** — Se escribió el comportamiento del código (`Aviso` «Esta empresa ya se había creado»), sin la etiqueta de propuesta.
+

@@ -81,7 +81,7 @@ Diez tareas, cada una ≤ 1 día. «Humano» = cuentas, DNS, secretos, SSH o pan
 - **Verificación:** `git diff --stat docs/09-despliegue.md` solo toca ese archivo en `docs/`; búsqueda `Grep "Pendiente de la spec de despliegue" docs/` sin resultados; `pg_dump` genera archivos con tamaño > 0 (humano); revisión del `reviewer`.
 - **Dependencia:** T8 (y T7 para las comprobaciones reales).
 - **Cubre:** A10, A11, P7.
-- **Estado:** documentación hecha (2026-11-27); falta del humano: pg_dump de cada proyecto y ensayo de restauración.
+- **Estado:** documentación hecha (2026-11-27); falta del humano: pg_dump de cada proyecto y ensayo de restauración. Ensayo local hecho el 2026-11-30 (ver docs/09 §8); falta repetirlo en Supabase (humano).
 
 ## T10 — `referrerPolicy: 'strict-origin'` en el cliente de la API web (implementer)
 
