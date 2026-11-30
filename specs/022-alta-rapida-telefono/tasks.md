@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T8 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian, el 2026-11-29; T7 por el reviewer, el domain-guardian y el security-reviewer, el 2026-11-30; T8 por el reviewer en segunda revisión, el 2026-11-30); sigue T9 (docs).** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T9 HECHAS; código y docs de la spec completos; queda el cierre del humano. (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian, el 2026-11-29; T7 por el reviewer, el domain-guardian y el security-reviewer, el 2026-11-30; T8 por el reviewer en segunda revisión, el 2026-11-30; T9 por el reviewer, el 2026-11-30.)** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -437,7 +437,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
   - Nuevo patrón: la barra se vuelve invisible con el teclado en pantalla.
   - §7.3: en el teléfono, Enter lleva al siguiente campo, con `enterkeyhint` next/done, y nunca guarda. En escritorio no cambia.
 
-## T9 — Docs (después de T1–T8)
+## T9 — Docs (después de T1–T8) — HECHA (aprobada por el reviewer, 2026-11-30)
 
 - **Resultado:**
   - **`docs/03-modelo-datos.md:105`:** `subtipo` pasa a ser el detalle del nombre: texto libre con autocompletado que, en el alta, empieza igual al nombre (spec 022, D2). Los activos anteriores conservan su valor. En `:104`, una nota: marca, modelo y serial vacíos se muestran «No aplica» en la ficha y en el Excel de la lista; en la base son `NULL`.
@@ -463,6 +463,16 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Verificación:** lectura del diff de los cuatro documentos contra `spec.md`. Además, una búsqueda que no encuentre restos: `rg -n "Copia nombre, categoría, marca|rellena categoría, nombre, marca|Ej. Video, Computador" docs`. No hay comando de pruebas: no hay código.
 - **Dependencia:** T1–T8.
 - **Agente y revisión:** implementer; reviewer.
+
+### Inventario final de T9
+
+- **Documentos tocados:** `docs/03-modelo-datos.md`, `docs/05-preguntas-abiertas.md`, `docs/07-casos-de-uso-y-modulos.md` y `docs/08-diseno-visual.md`. Sin cambios en `docs/adr/` ni en `docs/01-alcance-mvp.md`.
+- **Fuera de lo pedido, aceptado por el reviewer:** una nota en P13 de `docs/05`: «Copiar de un parecido» ya no copia el precio, así que el pendiente del precio del contador al duplicar queda sin objeto en la web (`copiar_de` sigue en la API sin pantalla); sigue sin decidir el filtro de «altas recientes».
+- **Menores del reviewer aplicados (3):**
+  1. `docs/08` §8, avisos: «un error sin «Reintentar» dura 8 s; los de éxito, 4 s (por defecto de sonner)», en lugar de «los demás duran 8 s» (`DURA_ERROR` en `web/src/lib/altaActivo.ts`).
+  2. `docs/08` §8, avisos: «Cada intento abre un aviso propio y cierra el del intento anterior» (`cerrarAvisoError` y `toast.dismiss(previo)` en `altaActivo.ts`).
+  3. `docs/08` §8, «Ir al primer error»: se añade «Escribir el código» del conteo (`routes/contar/Escribir.tsx`), comprobado con búsqueda.
+- **No comprobado contra el código (la spec no lo toca):** «Activo creado» / «Verificarlo ahora» de §7.3 y «Ese código ya existe [Abrir activo]» de §8 de `docs/08`.
 
 ## Deuda conocida al escribir la spec
 
