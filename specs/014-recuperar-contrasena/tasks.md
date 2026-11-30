@@ -302,3 +302,7 @@ RATE_LIMIT_RESET_IP=
 - Aplicar `cambios-docs08.md` a `docs/08`.
 - Elegir proveedor SMTP, remitente verificado (SPF/DKIM) y desactivar reescritura de enlaces y seguimiento de clics (`docs/09` §5.1).
 - **Pruebas manuales:** Chrome real (que `replaceState` quite el fragmento y que el meta `referrer` sea efectivo); lector de pantalla en `/recuperar`, `/restablecer` y el aviso de `/login`; gestor de contraseñas (sin campo usuario en `/restablecer`); SMTP real con `starttls` y `ssl`; abrir el enlace desde un cliente de correo real (web y teléfono); arranque real con `ENVIRONMENT=production` y `CORREO_MODO=carpeta` (debe negarse); e2e opcional con el buzón (`web/e2e/recuperar.spec.ts`, no hecho).
+
+## Complemento (traído de MEMORY.md, 2026-11-30)
+
+- Spec cerrada: commits 480d5d7..7488b1c (7488b1c: correcciones de docs de T9). En desarrollo el correo va a `backend/.buzon/`.

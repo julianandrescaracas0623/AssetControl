@@ -614,6 +614,6 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 
 ### Estado y prioridad (traído de MEMORY.md, 2026-11-30)
 
-- **Commits en `develop`:** T1 97936a4, T2 1cdd3aa, T3 33fe162, T4 07fb519, T5 b481fcd, T6 3eb4a5e, T7 cb66bb0, T8 87ee65b, T9 95274e8; C1: T10 21dbb09, T11 61dd661, T12 90a8280. CI 5/5 en verde en T8 y T9. Web tras T12: 106 archivos / 1779 pruebas.
-- **En pausa antes de la T13 (decisión del humano, 2026-11-30):** el siguiente bloque es producción (respaldo con ensayo de restauración, límites de Supabase Free, cierre de la 018 y TOTP de la consola). La 022 se retoma en la T13.
-- **Pregunta abierta al humano (RESUELTA, 2026-11-30: eran de la T13, que se retomó, se aprobó y se subió):** el árbol de trabajo tiene cambios sin commit que parecen de la T13 (`backend/app/activos/routes.py`, `backend/app/activos/service.py`, `backend/openapi.yaml`, `backend/tests/test_openapi.py`, `backend/tests/test_roles.py`, `backend/tests/test_activos_parecidos.py`, `web/src/lib/api/schema.d.ts`). ¿De quién son y qué se hace con ellos? Ningún agente los toca hasta que se decida.
+- **Commits en `develop`:** T1 97936a4, T2 1cdd3aa, T3 33fe162, T4 07fb519, T5 b481fcd, T6 3eb4a5e, T7 cb66bb0, T8 87ee65b, T9 95274e8; C1: T10 21dbb09, T11 61dd661, T12 90a8280, T13 fa56926. CI 5/5 en verde en T8 y T9. Web tras T12: 106 archivos / 1779 pruebas.
+- **En pausa antes de la T14 (decisión del humano, 2026-11-30):** la T13 se terminó y se subió (fa56926); el siguiente bloque es producción (respaldo con ensayo de restauración, límites de Supabase Free, cierre de la 018 y TOTP de la consola). La 022 se retoma en la T14.
+- **Cambios sin commit de la T13:** resuelto el 2026-11-30; eran de la T13 y se subieron en fa56926.

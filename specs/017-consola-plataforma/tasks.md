@@ -349,3 +349,11 @@ Todo lo anotado en las notas de T1–T10, consolidado. «Decisión» = la toma e
 8. **Commit de la 017:** T2–T11 están en el árbol de trabajo sin commit (T1 ya en `develop`, b409851). Antes, revisar que el árbol incluya lo esperado: hay cambios de la 016 sin commit (kit, `Campo`, cabecera admin) mezclados con los de la 017.
 9. **Publicar specs** 013–017 (candidatos: `spec.md`, `plan.md` y `tasks.md`; no maquetas, capturas ni `Claude outputs/`) y proteger `main`.
 10. **Higiene:** borrar el archivo accidental `specs/017-consola-plataforma/spec-cierre-tmp.txt` (lo creó T11 por error; el agente no tiene herramienta para borrar).
+
+## Complemento (traído de MEMORY.md, 2026-11-30)
+
+- **T17/D48:** subida a `develop` en 814e868 (2026-11-22). Antes del piloto: aceptar o cerrar el residual (punto 00).
+- **Validación final 017/C1:** backend 3376 pasan, 1 fallo TLS preexistente (`test_revisar_conexiones`), 9 omitidas, ruff limpio, head `0032_plataforma_password_usuario`; web 92 archivos / 1294 pruebas, lint/typecheck/build limpios, e2e 5/5. RC10 (huella de cuerpos + aserciones `test_only_*` de catálogo) es compuerta obligatoria de `/sdd-validate`; sin disparador.
+- **D24:** la prueba «cierra en el servidor con CSRF» de `plataforma.test.tsx` se rompe si `olvidar` pone `null` antes de `clear`.
+- **Pruebas manuales que faltan en el punto 7:** ratón real con doble clic en las filas; encabezado fijo de TODOS los diálogos de `/admin` y `/contar` a 375 px.
+- **Pendiente del humano:** aplicar a docs/08 también las secciones T14, T15, T15b y T16 de `cambios-docs08.md` (además de las del punto 2).
