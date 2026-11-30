@@ -352,7 +352,9 @@ def test_each_column_has_the_decided_value(client):
 
     otra = por_codigo[sin_opcionales["codigo"]]
     assert otra[2:5] == ("Mobiliario", "Bodega", "Activo")
-    assert otra[5:10] == (None, None, None, None, None)
+    # Spec 022 T7 (req. 16): Serial, Marca y Modelo nulos dicen «No aplica»; Subtipo y
+    # Fecha de compra siguen vacías.
+    assert otra[5:10] == ("No aplica", "No aplica", "No aplica", None, None)
     assert Decimal(str(otra[10])).quantize(CENTAVO) == Decimal("389900.00")
     # Sin fila de total (Q3 A): solo los dos activos.
     assert len(por_codigo) == 2
@@ -387,6 +389,53 @@ def test_text_that_looks_like_a_formula_stays_text(client, peligroso):
         celda = hoja.cell(row=FILA_DATOS, column=col)
         assert celda.value == peligroso
         assert celda.data_type == "s", (col, celda.data_type)
+
+
+def _no_aplica_en_serial_marca_y_modelo(hoja, fila=FILA_DATOS):
+    for col in (6, 7, 8):
+        celda = hoja.cell(row=fila, column=col)
+        assert celda.value == "No aplica", col
+        assert celda.data_type == "s", (col, celda.data_type)
+    for col in (9, 10):  # Subtipo y Fecha de compra: vacías, como antes.
+        assert hoja.cell(row=fila, column=col).value is None, col
+
+
+def test_null_serial_marca_and_modelo_say_no_aplica_as_plain_text(client):
+    """Spec 022 T7 (req. 16): «No aplica» solo al mostrar; en la base sigue ``NULL``."""
+    c = Catalogo(client)
+    activo = c.activo("Silla", precio="389900.00")
+    assert (activo["serial"], activo["marca"], activo["modelo"]) == (None, None, None)
+    response = exportar_(client)
+    _no_aplica_en_serial_marca_y_modelo(load_workbook(io.BytesIO(response.data)).worksheets[0])
+    with zipfile.ZipFile(io.BytesIO(response.data)) as z:
+        hojas = "".join(z.read(n).decode() for n in z.namelist() if n.startswith("xl/worksheets/"))
+    assert "<f>" not in hojas
+    # Presentación pura: la base y la API siguen con NULL.
+    ficha = client.get(f"/activos/{activo['id']}", headers=ADMIN).get_json()["activo"]
+    assert (ficha["serial"], ficha["marca"], ficha["modelo"]) == (None, None, None)
+    # El contador sigue sin exportar.
+    assert exportar_(client, CONTADOR).status_code == 403
+
+
+def test_blank_serial_marca_and_modelo_in_the_database_say_no_aplica(client, exa_db):
+    """La API ya guarda los espacios como NULL; un dato viejo o importado con espacios se
+    escribe directo en la base y también dice «No aplica»."""
+    c = Catalogo(client)
+    activo = c.activo("Silla", precio="389900.00")
+    with exa_db.migrator.begin() as conn:
+        conn.execute(
+            text("update activo set serial = '   ', marca = ' ', modelo = '  ' where id = :id"),
+            {"id": activo["id"]},
+        )
+    response = exportar_(client)
+    _no_aplica_en_serial_marca_y_modelo(load_workbook(io.BytesIO(response.data)).worksheets[0])
+
+
+def test_real_serial_marca_and_modelo_are_unchanged(client):
+    c = Catalogo(client)
+    c.activo("Autoclave", serial="SN-1", marca="Tuttnauer", modelo="2540", subtipo="Clase B")
+    (fila,) = filas(exportar_(client))
+    assert fila[5:9] == ("SN-1", "Tuttnauer", "2540", "Clase B")
 
 
 def test_with_no_results_the_file_has_only_the_header(client):
@@ -904,7 +953,10 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
         for n in range(FILA_DATOS, ultima + 1):
             ref, plantilla = f"{col}{n}", esp["celdas"][f"{col}8"]
             assert u.comparar(plantilla["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
-            assert hoja["celdas"][ref]["tipo"] == plantilla["tipo"], ref
+            # Spec 022 T7: la plantilla tiene F8 vacía (sin serial); el serial nulo ahora
+            # es el texto «No aplica», con el mismo estilo (F8 = A8).
+            tipo = "s" if col == "F" else plantilla["tipo"]
+            assert hoja["celdas"][ref]["tipo"] == tipo, ref
     por_codigo = {hoja["celdas"][f"A{n}"]["valor"]: n for n in range(FILA_DATOS, ultima + 1)}
     for activo, textos in (
         (autoclave, ["Autoclave", "Biomédicos", "Consultorios › Box 1", "Activo"]),
@@ -953,14 +1005,20 @@ def comprobar_cobertura_xml(contenido: bytes) -> None:
 
 
 def test_las_celdas_vacias_de_cada_columna_llevan_su_estilo_con_borde(client):
-    """Serial, marca, modelo, subtipo y fecha nulos: la celda existe vacía con el estilo de
-    su columna en la plantilla (texto: el de F8/I8; fecha: el de J8)."""
+    """Subtipo y fecha nulos: la celda existe vacía con el estilo de su columna en la
+    plantilla (texto: el de I8; fecha: el de J8). Serial, marca y modelo nulos dicen
+    «No aplica» (spec 022 T7) con el estilo de su columna."""
     Catalogo(client).activo("Silla", precio="389900.00")
     hoja, esp = hoja_de(exportar_(client)), esperada()
-    for col in "FGHIJ":
+    for col in "IJ":
         ref = f"{col}{FILA_DATOS}"
         celda = hoja["celdas"][ref]
         assert (celda["tipo"], celda["valor"]) == ("vacia", None), ref
+        assert u.comparar(esp["celdas"][ref]["estilo"], celda["estilo"], ref) == []
+    for col in "FGH":
+        ref = f"{col}{FILA_DATOS}"
+        celda = hoja["celdas"][ref]
+        assert (celda["tipo"], celda["valor"]) == ("s", "No aplica"), ref
         assert u.comparar(esp["celdas"][ref]["estilo"], celda["estilo"], ref) == []
     # La plantilla no distingue un estilo «vacía» en texto: F8 (vacía) = A8 (con texto).
     assert u.comparar(esp["celdas"]["F8"]["estilo"], esp["celdas"]["A8"]["estilo"]) == []
@@ -1003,12 +1061,18 @@ def _directo(*activos) -> bytes:
 
 def test_precio_nulo_y_textos_vacios_quedan_como_celdas_vacias_con_su_estilo():
     """El precio es obligatorio en la base; si llegara nulo, la celda queda vacía con el
-    formato COP de su columna (nunca 0 ni un número inventado). Texto vacío = vacía."""
-    hoja = u.extraer(_directo(_activo(precio_compra=None, serial="", marca="  ")))["hojas"][HOJA]
+    formato COP de su columna (nunca 0 ni un número inventado). Texto vacío = vacía, salvo
+    serial, marca y modelo, que dicen «No aplica» (spec 022 T7)."""
+    activo = _activo(precio_compra=None, serial="", marca="  ", modelo=" 	 ", subtipo="  ")
+    hoja = u.extraer(_directo(activo))["hojas"][HOJA]
     esp = esperada()
-    for col in "FGHIJK":
+    for col in "IJK":
         ref = f"{col}{FILA_DATOS}"
         assert hoja["celdas"][ref]["tipo"] == "vacia", ref
+        assert u.comparar(esp["celdas"][ref]["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
+    for col in "FGH":
+        ref = f"{col}{FILA_DATOS}"
+        assert (hoja["celdas"][ref]["tipo"], hoja["celdas"][ref]["valor"]) == ("s", "No aplica")
         assert u.comparar(esp["celdas"][ref]["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
     # Sin categoría ni ubicación (no debería pasar): celdas vacías, con borde.
     for col in "CD":

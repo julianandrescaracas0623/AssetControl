@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T6 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian) el 2026-11-29; sigue T7.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T7 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian, el 2026-11-29; T7 por el reviewer, el domain-guardian y el security-reviewer, el 2026-11-30); sigue T8.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -312,7 +312,7 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - Probar en un teléfono real: iOS con el teclado abierto y el aviso arriba, y otras pantallas de /app con avisos arriba.
 - Probar con un lector de pantalla real: el anuncio de sonner y el cambio de `aria-live` a `off`.
 
-## T7 — «No aplica» al mostrar: ficha, edición y Excel de la lista (req. 16–18)
+## T7 — «No aplica» al mostrar: ficha, edición y Excel de la lista (req. 16–18) — HECHA (aprobada por el reviewer, el domain-guardian y el security-reviewer, 2026-11-30)
 
 - **Resultado:**
   - En la ficha, «No aplica» en Serial, Marca y Modelo vacíos, para los dos roles; Subtipo sigue con «—».
@@ -328,6 +328,29 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - **Verificación:** `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_exportar.py` y la suite de exportación del informe (`pytest -q -k "exportar or xlsx"`), `uv run ruff check .`; `cd web && npm test -- FichaActivo activosContador activosKit EditarActivo`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** T4 (la constante `NO_APLICA`).
 - **Agente y revisión:** implementer (toca backend y el Excel); reviewer + domain-guardian («No aplica» solo en presentación, `NULL` en la base, informe congelado intacto) + security-reviewer (exportación: rol, tenant y que la celda nueva no abra una fórmula ni filtre datos).
+
+### Inventario final de T7
+
+> **Estado (2026-11-30):** HECHA y aprobada por el reviewer, el domain-guardian y el security-reviewer, sin bloqueantes.
+
+**Archivos:**
+- `backend/app/activos/exportar.py`: `NO_APLICA`; `_o_no_aplica` solo en Serial, Marca y Modelo.
+- `backend/tests/test_activos_exportar.py`: 3 pruebas nuevas y 4 ajustadas por el req. 16; la de huella admite tipo `s` solo en la columna F, con igualdad exacta.
+- `web/src/routes/admin/FichaActivo.tsx` (`siHayTexto`; Serial en fuente de código solo con valor real; Subtipo de solo espacios → «—») y `FichaActivo.test.tsx`.
+- `web/src/components/app/EditarActivo.tsx`: `placeholder` «No aplica» en Serial, Marca y Modelo.
+- `web/src/routes/admin/activosContador.test.tsx`.
+
+**Capturas** `t7-*` (ignoradas por git): las fichas de admin a 375 y 1440 px, la del contador a 375 px y la edición a 375 px.
+
+**Deuda de T7:**
+- (a) En la edición, el `placeholder` del Serial se ve en monoespaciada porque el campo lo es; Marca y Modelo, en normal. Si se quiere uniforme, `placeholder:font-sans`; lo decide el designer.
+- (b) **PREGUNTA ABIERTA AL HUMANO**, la misma que T4 (f): un «No aplica» escrito a mano en alta o edición se guarda como texto. Se ve igual que `NULL`, pero en la base es distinto. Convertirlo a `NULL` en el servidor (`_texto_opcional`) sería una regla nueva, vía `/sdd-change`.
+- (c) Cuando la plantilla A tenga texto en F8, quitar la excepción de la columna F en la prueba de huella (`test_activos_exportar.py:958`).
+- (d) La protección contra fórmulas depende de `write_string` y `strings_to_formulas=False`, sin prefijo de escape. Basta en xlsx; hay que revisarla si un día se exporta a CSV.
+- (e) Falta probarla en Excel real.
+- (f) axe no está instalado.
+
+**Pendiente del humano:** abrir el Excel de la lista en Excel real y ver la ficha en un teléfono real.
 
 ## T8 — Comodidad en el teléfono, medición y revisión del conteo (req. 19–23)
 

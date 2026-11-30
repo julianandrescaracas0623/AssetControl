@@ -11,7 +11,7 @@ import { Aviso, Boton, Confirmar, EncabezadoPagina, Esqueleto, Estado, Insignia,
 import { type Activo, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { etiquetaMotivo, useAlternarReparacion, useHistorial } from '@/lib/cambiosActivo'
-import { formatCOP } from '@/lib/format'
+import { formatCOP, NO_APLICA } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { rutaApp } from '@/lib/rutas'
 import { useRol } from '@/lib/sesion'
@@ -171,6 +171,9 @@ function Acciones({
   )
 }
 
+/** Spec 022 T7 (req. 16): un dato nulo o solo de espacios cuenta como vacío (`siVacio`). */
+const siHayTexto = (valor: string | null | undefined) => (valor?.trim() ? valor : '')
+
 const fecha = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' })
 
 // 4.5rem: la cabecera del shell mide 3.5rem; el respiro evita que el margen le pase por encima.
@@ -323,11 +326,12 @@ export default function FichaActivo() {
                 className="-my-2"
                 datos={[
                   { rotulo: 'Código', valor: activo.codigo, tipo: 'codigo' },
-                  { rotulo: 'Serial', valor: activo.serial ?? '', tipo: 'codigo', siVacio: '—' },
+                  // «No aplica» va en fuente normal; solo un serial real va como código.
+                  { rotulo: 'Serial', valor: siHayTexto(activo.serial), tipo: siHayTexto(activo.serial) ? 'codigo' : 'texto', siVacio: NO_APLICA },
                   { rotulo: 'Categoría', valor: activo.categoria.nombre },
-                  { rotulo: 'Subtipo', valor: activo.subtipo ?? '', siVacio: '—' },
-                  { rotulo: 'Marca', valor: activo.marca ?? '', siVacio: '—' },
-                  { rotulo: 'Modelo', valor: activo.modelo ?? '', siVacio: '—' },
+                  { rotulo: 'Subtipo', valor: siHayTexto(activo.subtipo), siVacio: '—' },
+                  { rotulo: 'Marca', valor: siHayTexto(activo.marca), siVacio: NO_APLICA },
+                  { rotulo: 'Modelo', valor: siHayTexto(activo.modelo), siVacio: NO_APLICA },
                 ]}
               />
             </Seccion>

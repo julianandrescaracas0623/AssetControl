@@ -8,7 +8,7 @@ import type { Activo } from '@/lib/activos'
 import type { Rol } from '@/lib/api/cliente'
 import { type CampoEdicion, camposDe, ETIQUETAS, useEdicionActivo } from '@/lib/cambiosActivo'
 import { useCategorias } from '@/lib/catalogo'
-import { formatCOP } from '@/lib/format'
+import { formatCOP, NO_APLICA } from '@/lib/format'
 
 // Editar un activo desde su ficha (spec 005, T5; CU-CAT-05). Los mismos campos del
 // alta, sin el código (inmutable). Si otra persona lo cambió mientras tanto (412), se
@@ -264,6 +264,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
           onChange={(e) => edicion.cambiar('serial', e.target.value)}
           maxLength={120}
           autoComplete="off"
+          placeholder={NO_APLICA}
         />
         {(['marca', 'modelo', 'subtipo'] as const).map((campo) => (
           <MarcoCampo key={campo} id={campo} etiqueta={ETIQUETAS[campo]} ayuda={ayuda(campo)}>
@@ -275,6 +276,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
               maxLength={120}
               autoComplete="off"
               aria-describedby={describir(campo)}
+              placeholder={campo === 'subtipo' ? undefined : NO_APLICA}
               className={CONTROL}
             />
           </MarcoCampo>

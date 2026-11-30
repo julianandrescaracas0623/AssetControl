@@ -201,6 +201,26 @@ describe('Ficha del contador', () => {
   })
 })
 
+describe('«No aplica» en la ficha del contador (022-T7)', () => {
+  it('serial, marca y modelo nulos dicen «No aplica»; subtipo y fecha, «—»; sin precio', async () => {
+    abrir('/app/activos/000215')
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    const dato = (etiqueta: string) => within(identificacion).getByText(etiqueta, { selector: 'dt' }).nextElementSibling?.textContent
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(dato(etiqueta)).toBe('No aplica')
+    expect(dato('Subtipo')).toBe('—')
+    sinRastroDePrecio()
+  })
+
+  it('la edición del contador pone «No aplica» como texto de ejemplo', async () => {
+    abrir('/app/activos/000123')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Editar activo' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) {
+      expect((within(dialogo).getByLabelText(etiqueta) as HTMLInputElement).placeholder).toBe('No aplica')
+    }
+  })
+})
+
 describe('aunque el servidor le entregara el precio al contador (regresión)', () => {
   // Defensa en dos capas: la web no pinta ni envía el precio aunque el doble lo mande.
   const filtrando = () => catalogoDemo('contador', { filtraPrecio: false })

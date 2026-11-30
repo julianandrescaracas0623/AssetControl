@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { routes } from '@/router'
-import { catalogoDemo } from '@/test/catalogo'
+import { activoDe, catalogoDemo, crearCatalogo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
 import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, simularSesion } from '@/test/sesion'
@@ -557,5 +557,84 @@ describe('ir al primer error (022-T2)', () => {
     const motivo = within(dialogo).getByRole('combobox', { name: /Motivo/ })
     await vigilar.enfocado(motivo)
     expect(motivo.getAttribute('aria-describedby')).toBe('reactivar-motivo-error')
+  })
+})
+
+// Spec 022, T7 (req. 16 y 18): «No aplica» solo al mostrar. Serial, marca y modelo nulos (o
+// solo de espacios) dicen «No aplica» en la ficha; subtipo y fecha vacíos siguen con «—». En
+// la edición son texto con `placeholder` «No aplica» y se guardan como `null`, como antes.
+describe('«No aplica» al mostrar (022-T7)', () => {
+  const ddDe = (region: HTMLElement, etiqueta: string) =>
+    within(region).getByText(etiqueta, { selector: 'dt' }).nextElementSibling
+  const datoDe = (region: HTMLElement, etiqueta: string) => ddDe(region, etiqueta)?.textContent
+
+  it('con serial, marca y modelo nulos dicen «No aplica»; subtipo y fecha, «—»', async () => {
+    abrir('/admin/activos/000215')
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(datoDe(identificacion, etiqueta)).toBe('No aplica')
+    expect(datoDe(identificacion, 'Subtipo')).toBe('—')
+    expect(datoDe(screen.getByRole('region', { name: 'Compra' }), 'Fecha de compra')).toBe('—')
+  })
+
+  it('solo con espacios también dicen «No aplica»; con valores, los valores', async () => {
+    const base = catalogoDemo('admin')
+    const [cat] = base.categorias
+    const [, ubicacion] = base.ubicaciones
+    const catalogo = crearCatalogo({
+      ubicaciones: base.ubicaciones,
+      categorias: base.categorias,
+      activos: [
+        activoDe({ id: SILLA, codigo: '000123', nombre: 'Silla', serial: '   ', marca: ' ', modelo: '  ', subtipo: '  ' }, { categoria: cat, ubicacion }),
+        activoDe(
+          { id: '00000000-0000-4000-8000-0000000000d3', codigo: '000124', nombre: 'Autoclave', serial: 'SN-1', marca: 'Tuttnauer', modelo: '2540', subtipo: 'Clase B' },
+          { categoria: cat, ubicacion },
+        ),
+      ],
+    })
+    abrir('/admin/activos/000123', catalogo)
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(datoDe(identificacion, etiqueta)).toBe('No aplica')
+    // Subtipo de solo espacios: «—», no un hueco en blanco.
+    expect(datoDe(identificacion, 'Subtipo')).toBe('—')
+    // «No aplica» del Serial va en fuente normal (plan.md, como el «—» de la 020 T7).
+    expect(ddDe(identificacion, 'Serial')?.className).not.toContain('font-mono')
+    cleanup()
+    abrir('/admin/activos/000124', catalogo)
+    const real = await screen.findByRole('region', { name: 'Identificación' })
+    expect(datoDe(real, 'Serial')).toBe('SN-1')
+    // Con un serial real, sí en fuente de código.
+    expect(ddDe(real, 'Serial')?.className).toContain('font-mono')
+    expect(datoDe(real, 'Marca')).toBe('Tuttnauer')
+    expect(datoDe(real, 'Modelo')).toBe('2540')
+    expect(datoDe(real, 'Subtipo')).toBe('Clase B')
+    expect(real.textContent).not.toContain('No aplica')
+  })
+
+  it('la edición pone «No aplica» como texto de ejemplo, sin el control, y guarda null', async () => {
+    const { f } = abrir()
+    const dialogo = await abrirEdicion()
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) {
+      const campo = within(dialogo).getByLabelText(etiqueta) as HTMLInputElement
+      expect(campo.placeholder).toBe('No aplica')
+    }
+    expect((within(dialogo).getByLabelText('Subtipo') as HTMLInputElement).placeholder).toBe('')
+    expect(within(dialogo).queryByRole('button', { name: /no aplica/i })).toBeNull()
+    // Vaciar la marca la guarda como null (como antes): el texto no viaja.
+    fireEvent.change(within(dialogo).getByLabelText('Marca'), { target: { value: '' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(cambios(f)).toHaveLength(1))
+    expect(JSON.parse(String(cambios(f)[0][1]?.body))).toEqual({ marca: null })
+  })
+
+  it('cambiar el nombre no cambia el subtipo (sin espejo)', async () => {
+    const { f } = abrir()
+    const dialogo = await abrirEdicion()
+    const subtipo = within(dialogo).getByLabelText('Subtipo') as HTMLInputElement
+    const antes = subtipo.value
+    fireEvent.change(within(dialogo).getByLabelText(/Nombre/), { target: { value: 'Silla giratoria' } })
+    expect(subtipo.value).toBe(antes)
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(cambios(f)).toHaveLength(1))
+    expect(JSON.parse(String(cambios(f)[0][1]?.body))).toEqual({ nombre: 'Silla giratoria' })
   })
 })
