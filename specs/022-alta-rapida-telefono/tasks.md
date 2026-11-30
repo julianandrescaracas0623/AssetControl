@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T7 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian, el 2026-11-29; T7 por el reviewer, el domain-guardian y el security-reviewer, el 2026-11-30); sigue T8.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T8 HECHAS (T1–T3 y T6 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian, el 2026-11-29; T7 por el reviewer, el domain-guardian y el security-reviewer, el 2026-11-30; T8 por el reviewer en segunda revisión, el 2026-11-30); sigue T9 (docs).** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -352,7 +352,9 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 
 **Pendiente del humano:** abrir el Excel de la lista en Excel real y ver la ficha en un teléfono real.
 
-## T8 — Comodidad en el teléfono, medición y revisión del conteo (req. 19–23)
+## T8 — Comodidad en el teléfono, medición y revisión del conteo (req. 19–23) — HECHA (aprobada por el reviewer en segunda revisión, 2026-11-30)
+
+> **Estado (2026-11-30):** HECHA y aprobada por el reviewer en segunda revisión, sin bloqueantes. Web: 106 archivos / 1749 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios. El inventario final está al pie de esta tarea.
 
 - **Resultado:**
   - En la versión de teléfono de las dos altas, Enter pasa al siguiente campo del recorrido y no guarda; en el último, cierra el teclado. Cada campo de texto lleva `enterkeyhint`.
@@ -374,6 +376,66 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
   - medir 5 altas seguidas con «Guardar y registrar otro» en un teléfono real (req. 22) y anotar aquí la mediana; de paso, comprobar que el precio abre el teclado numérico (req. 19);
   - probar la barra fija con el teclado abierto en iPhone y en Android;
   - decidir qué hallazgos del conteo pasan a `/sdd-change`.
+
+### Medición del designer (req. 22)
+
+> Referencia, no la medición C4: C4 la hace el humano en un teléfono real y se anota en «Pendiente del humano». Chromium (Playwright) a 375 px, API simulada con 150 ms por petición, desde el código en el campo hasta el toast «Activo creado», con categoría y ubicación conservadas, 5 altas seguidas con «Guardar y registrar otro» (2026-11-30).
+
+| Escenario | Alta | Rango (5 altas) | Mediana |
+|---|---|---|---|
+| Sin pausas | `/app/activos/nuevo` | 0,7–0,9 s | 0,8 s |
+| Sin pausas | `/contar/nuevo` | 0,7–0,9 s | 0,8 s |
+| Persona lenta simulada (300 ms por tecla, 800 ms antes de cada toque) | `/app/activos/nuevo` | 9,8–11,5 s | 10,8 s |
+| Persona lenta simulada (300 ms por tecla, 800 ms antes de cada toque) | `/contar/nuevo` | 9,8–11,4 s | 10,7 s |
+
+En los dos escenarios queda por debajo de la meta de 30 s; el tiempo lo pone quien teclea, no la pantalla.
+
+**Deuda de T8:**
+- (a) La prop `pieFijo` de `Panel` ya no se usa en ningún sitio: decidir si se retira.
+- (b) Falta probar en un teléfono real: `visualViewport`, Gboard con composición y el `enterkeyhint` real.
+- (c) Enter en Precio pone el foco en Categoría sin abrir la lista; abrirla requeriría un `Select` controlado.
+- (d) axe no está instalado.
+- (e) La medición del req. 22 se hizo en un navegador simulado.
+- (f) Safari confirma el IME con un keydown de Enter con `isComposing=false` (keyCode 229): podría pasar de campo al confirmar una composición.
+- (g) En Android con `interactive-widget=resizes-content` la barra nunca se oculta; hoy `index.html` no lo declara.
+- (h) `invisible` saca la barra del orden de Tab y del árbol de accesibilidad mientras el teclado está abierto: falta probarlo con TalkBack o VoiceOver.
+- (i) `pistaEnter` (`altaActivo.ts:441`) devuelve `done` para un campo que no está en el recorrido.
+- (j) Ninguna prueba automática comprueba que la barra ocupa menos de un tercio de la pantalla.
+
+### Hallazgos de la revisión del conteo (T8, req. 23)
+
+> Recorrido a 375 × 667 en Chromium (Playwright), rol contador, sesión abierta, API simulada con datos sintéticos (2026-11-30). Capturas en `capturas/conteo/` (ignoradas por git). Ninguno se implementó: cada uno es una propuesta de `/sdd-change`.
+
+| # | Pantalla | Problema (usuario con poca paciencia) | Propuesta de `/sdd-change` | Captura |
+|---|---|---|---|---|
+| H1 | Escribir | Un código incompleto («123» en vez de «000123») da «No encontramos ese código» y la acción principal es «Crear activo con este código». Quien tiene prisa toca la principal y registra un duplicado con otro código. | Antes de ofrecer crear, buscar códigos que terminen en lo escrito o que coincidan sin ceros a la izquierda y mostrar «¿Es 000123 · Silla ergonómica?». Si hay parecidos, «Crear» pasa a secundaria. Toca la regla de códigos: con domain-guardian. | `c-03b-escribir-123.png`, `c-03c-escribir-enter.png` |
+| H2 | Escribir | El campo no recibe el foco al abrir: un toque más antes de teclear. Tampoco lleva `autocapitalize="characters"`, como el código del alta. | Foco en el campo al abrir (la pantalla existe para teclear) y `autocapitalize="characters"`. | `c-03-escribir.png` |
+| H3 | Verificar | Sin sala elegida, «Confirmar» está deshabilitado y la barra no dice por qué; la explicación queda más arriba, junto al selector. | Dejar «Confirmar» activo y, al tocarlo sin sala, llevar al selector con su error (pieza de ir al primer error, T1), o poner en la barra una nota «Elige dónde estás contando para confirmar». | `c-04-verificar.png` |
+| H4 | Verificar | La sala se puede elegir con un toque solo desde el selector. En el caso más común (el activo está donde se espera), ofrecer la ubicación esperada ahorraría abrir la lista. | Un botón «Estoy en Consultorio 1 › Box 2» con la ubicación esperada cuando no hay sala. Es una regla nueva (dónde queda encontrado): la decide el humano. | `c-04-verificar.png` |
+| H5 | Verificar | El bloque de foto (≈ 130 px) va antes de «Encontrada en» y «Estado físico»: lo que se decide en cada activo queda casi bajo la barra. | Bajar la foto después de «Estado físico» o mostrarla como una fila compacta con miniatura. | `c-04a-verificar-con-sala.png` |
+| H6 | Verificado | Justo tras verificar, el avance de la sala dice «0 de 1 verificados» (el activo que se acaba de verificar no cuenta todavía). Se vio con la API simulada: hay que confirmarlo con la API real. | Si se repite con la API real, actualizar el avance de la sala con la verificación recién guardada (o esperar su recarga antes de pintarlo). | `c-04b-verificado.png` |
+| H7 | Inicio y cabecera | Sin sala, la cabecera del conteo dice «Elige dónde estás cont…» (cortado a 375 px) y «Escanear» sigue activo: se escanea primero y la sala se pide después, en Verificar. | Texto corto que quepa («Sin sala») y que sea un enlace al selector; o «Escanear» que pida la sala antes de abrir la cámara. | `c-01-inicio.png`, `c-03-escribir.png` |
+| H8 | Pendientes | Las pestañas de ubicación se desplazan a lo ancho y la segunda queda cortada («Consultorio 1 › Box 2 · 1» con desvanecido); con muchas salas, encontrar la propia cuesta. | Empezar en la pestaña de la sala de trabajo (ya lo hace) y llevarla a la vista; o cambiar las pestañas por un selector con los conteos. | `c-05-pendientes.png` |
+
+Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «Verificado», que vuelve solo a Escanear a los 1,5 s; Escanear sin cámara, que explica el fallo y ofrece «Escribir código» como principal. El recorrido escribir y verificar un código conocido con la sala ya elegida son 3 toques y 6 teclas (0,6 s sin pausas humanas).
+
+### Inventario final de T8
+
+- **Archivos:**
+  - `web/src/hooks/use-teclado-abierto.ts` y `.test.ts` (nuevos).
+  - `web/src/lib/altaActivo.ts` (`RecorridoAlta`, `recorridoDelTelefono`, `pistaEnter`, `recorrido` en `teclasDelAlta`; todo Enter en el teléfono con `preventDefault`).
+  - `web/src/components/app/FormularioAlta.tsx`.
+  - `web/src/routes/admin/RegistrarActivo.tsx` (`BarraAccion` en el teléfono, pie del panel solo en md o más).
+  - `web/src/routes/contar/Alta.tsx`.
+  - `web/src/components/app/CountShell.tsx` (`barraInvisible`).
+  - `web/src/routes/AltaActivo.test.tsx`.
+  - `web/src/routes/admin/activosKit.test.tsx` (se reescribió a propósito la prueba de la spec 016 T8 sobre `max-md:sticky`).
+- **Decisión del designer:** la barra se oculta con `invisible` mientras el teclado está abierto (`visualViewport`, umbral 150 px), conserva su lugar y nunca se oculta sin `visualViewport`.
+- **Menor del reviewer:** la prueba de Ctrl+Enter en el teléfono, en `AltaActivo.test.tsx:~1354`, usa el formulario incompleto y ya sobra, porque la de la línea ~1446 lo cubre con el formulario completo.
+- **Para docs/08 (humano):**
+  - §6.2 y §7.3: en `/app/activos/nuevo`, por debajo de md, las acciones van en `BarraAccion` pegada abajo, como en el conteo.
+  - Nuevo patrón: la barra se vuelve invisible con el teclado en pantalla.
+  - §7.3: en el teléfono, Enter lleva al siguiente campo, con `enterkeyhint` next/done, y nunca guarda. En escritorio no cambia.
 
 ## T9 — Docs (después de T1–T8)
 

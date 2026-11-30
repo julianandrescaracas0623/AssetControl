@@ -21,8 +21,9 @@ import { LocationPicker } from '@/components/app/LocationPicker'
 import { Aviso, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useDensidad } from '@/hooks/use-densidad'
 import { useEsEscritorio } from '@/hooks/use-escritorio'
+import { useTecladoAbierto } from '@/hooks/use-teclado-abierto'
 import type { Activo } from '@/lib/activos'
-import { claseControlAlta, type ErroresAlta, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
+import { claseControlAlta, type ErroresAlta, pistaEnter, recorridoDelTelefono, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
 import { useCategorias, useUbicaciones } from '@/lib/catalogo'
 import { useSalaDeTrabajo } from '@/lib/conteo'
 import { useRol } from '@/lib/sesion'
@@ -54,6 +55,10 @@ import { CabeceraEscritorio } from './Escritorio'
 // /contar, arriba al centro, lejos de la barra de acción). Sin el aviso en línea «No se
 // guardó»; «Activo creado», el último registrado, «Ese código ya está registrado» y el estado
 // de la foto se ven, pero no se anuncian otra vez (req. 15).
+// Spec 022, T8 (D7, req. 20–21): en el teléfono, Enter pasa al siguiente campo del recorrido
+// y no guarda (`recorridoDelTelefono`); cada campo de texto declara su `enterkeyhint`. La
+// BarraAccion del CountShell ya iba pegada abajo; con el teclado abierto se vuelve invisible
+// (`useTecladoAbierto`, `barraInvisible`) para no tapar el campo con foco.
 
 const rutaActivo = (codigo: string) => `/contar/activo/${encodeURIComponent(codigo)}`
 
@@ -66,6 +71,7 @@ export default function Alta() {
   const [params] = useSearchParams()
   const rol = useRol()
   const escritorio = useEsEscritorio()
+  const teclado = useTecladoAbierto()
   const { sala } = useSalaDeTrabajo()
   const codigo = (params.get('codigo') ?? '').trim().toUpperCase()
   const alta = useAltaActivo({ codigoInicial: codigo, ubicacionInicial: params.get('ubicacion') ?? '', ubicacionPorDefecto: sala })
@@ -77,6 +83,7 @@ export default function Alta() {
   const { campos, errores } = alta
   // Sin código en la URL, o ya en el siguiente activo, el código se escribe o se escanea.
   const codigoEditable = !codigo || alta.ronda > 0
+  const recorrido = escritorio ? undefined : recorridoDelTelefono(campos)
 
   // Foco inicial (solo en escritorio: en el teléfono el teclado taparía el formulario).
   // En una tarea aparte del render: el foco dispara el `onFocus` de las sugerencias (estado)
@@ -236,7 +243,7 @@ export default function Alta() {
           onChange={(e) => alta.cambiar('nombre', e.target.value)}
           maxLength={120}
           autoComplete="off"
-          enterKeyHint="next"
+          enterKeyHint={pistaEnter('nombre', recorrido)}
           {...aria(errores, 'nombre')}
           className={claseControlAlta(alta, 'nombre')}
         />
@@ -251,6 +258,7 @@ export default function Alta() {
         value={campos.precio}
         onChange={(e) => alta.cambiar('precio', e.target.value)}
         autoComplete="off"
+        enterKeyHint={pistaEnter('precio', recorrido)}
       />
       <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} />
       <MarcoCampo id="ubicacion" etiqueta="Ubicación" obligatorio error={errores.ubicacion} ayuda={ayudaUbicacion}>
@@ -270,7 +278,7 @@ export default function Alta() {
 
   const teclas = {
     onKeyDown: (e: KeyboardEvent<HTMLFormElement>) =>
-      teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando }),
+      teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando, recorrido }),
   }
   const enviar = (evento: FormEvent) => {
     evento.preventDefault()
@@ -351,6 +359,7 @@ export default function Alta() {
       titulo="Registrar activo"
       volver="/contar/escribir"
       estadoRed="en_linea"
+      barraInvisible={teclado}
       secundaria={
         <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
           Guardar y registrar otro
@@ -376,7 +385,7 @@ export default function Alta() {
         <Panel>
           <div className="flex flex-col gap-4">{datos}</div>
         </Panel>
-        <MasDatos alta={alta} plegable />
+        <MasDatos alta={alta} plegable recorrido={recorrido} />
         <Panel>
           <CampoFoto archivo={alta.foto.archivo} onElegir={(f) => void alta.foto.elegir(f)} deshabilitado={alta.guardando} />
         </Panel>

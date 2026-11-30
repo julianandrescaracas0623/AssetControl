@@ -18,6 +18,8 @@ import { useDensidad } from '@/hooks/use-densidad'
 // Adaptación responsive (2026-11-25): en teléfono, columna de 480 px. A partir de 768 px
 // (tableta y computador) el contenido se ensancha a 768 px y, desde 1280 px, a 1152 px,
 // para que el conteo en computador no se vea como una pantalla de teléfono.
+// Spec 022, T8 (D7, req. 21): `barraInvisible` vuelve invisible la barra sin quitarle su
+// lugar (sin saltos al abrir y cerrar el teclado). Solo la usa el alta, con el teclado abierto.
 
 export function CountShell({
   titulo,
@@ -27,6 +29,7 @@ export function CountShell({
   estadoRed,
   principal,
   secundaria,
+  barraInvisible = false,
   children,
 }: {
   titulo: string
@@ -40,6 +43,8 @@ export function CountShell({
   principal?: ReactNode
   /** Acciones secundarias, encima de la principal. */
   secundaria?: ReactNode
+  /** La barra de acción se vuelve invisible y conserva su lugar (alta con el teclado abierto). */
+  barraInvisible?: boolean
   children: ReactNode
 }) {
   // Spec 016, T1 (D6): el conteo siempre con objetivos de pulgar.
@@ -83,7 +88,7 @@ export function CountShell({
       <main id={ID_CONTENIDO} tabIndex={-1} className="mx-auto flex w-full max-w-[480px] min-w-0 flex-1 flex-col gap-4 p-4 outline-none md:max-w-3xl md:p-6 xl:max-w-6xl">
         {children}
       </main>
-      {principal && <BarraAccion elemento="footer" principal={principal} secundaria={secundaria} />}
+      {principal && <BarraAccion elemento="footer" principal={principal} secundaria={secundaria} className={barraInvisible ? 'invisible' : undefined} />}
     </div>
   )
 }

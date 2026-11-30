@@ -16,10 +16,11 @@ import {
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
+import { Aviso, BarraAccion, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useTecladoAbierto } from '@/hooks/use-teclado-abierto'
 import { type Activo, normalizarCodigo } from '@/lib/activos'
-import { claseControlAlta, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
+import { claseControlAlta, pistaEnter, recorridoDelTelefono, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
 import { useCategorias, useUbicaciones } from '@/lib/catalogo'
 import { useSalaDeTrabajo } from '@/lib/conteo'
 import { cn } from '@/lib/utils'
@@ -56,6 +57,13 @@ import { useRol } from '@/lib/sesion'
 // se avisa con `toast` desde `useAltaActivo`. Sin el aviso en línea «No se guardó» (el aviso
 // flotante se ve donde esté el pulgar y su «Reintentar» usa el mismo `id`); «Activo creado»,
 // el aviso del último registrado y el estado de la foto se ven, sin anunciarse otra vez.
+// Spec 022, T8 (D7, req. 20–21): en el teléfono (< md), Enter pasa al siguiente campo del
+// recorrido y no guarda (`recorridoDelTelefono`), y las acciones salen del panel a la
+// BarraAccion del kit, pegada abajo de la pantalla a cualquier altura (antes el pie pegajoso
+// del Panel se soltaba al terminar el panel y quedaba en medio de la página). La barra va al
+// final del flujo: el último dato se desplaza por encima de ella. Con el teclado abierto se
+// vuelve invisible (`useTecladoAbierto`): no tapa el campo con foco ni lo que sigue, y el
+// último Enter (o bajar el teclado) la devuelve. En md o más, el pie sigue en el panel.
 
 const FORMULARIO = 'registrar-activo'
 const RUTA_CONTEO = '/contar/escanear'
@@ -91,6 +99,7 @@ export default function RegistrarActivo() {
   const categorias = useCategorias()
   const ubicaciones = useUbicaciones()
   const movil = useIsMobile()
+  const teclado = useTecladoAbierto()
   const [varias, setVarias] = useState(false)
   const [registrado, setRegistrado] = useState<Activo | null>(null)
   const codigoRef = useRef<HTMLInputElement>(null)
@@ -98,6 +107,7 @@ export default function RegistrarActivo() {
   const { campos, errores } = alta
   const esAdmin = rol === 'admin'
   const conVarias = esAdmin && varias
+  const recorrido = movil ? recorridoDelTelefono(campos) : undefined
 
   // Foco en el código al abrir (en el teléfono no, para no tapar el formulario con el
   // teclado) y cada vez que el formulario queda listo para el siguiente sticker. Si el
@@ -173,6 +183,25 @@ export default function RegistrarActivo() {
     )
   }
 
+  // En md o más, las acciones en el pie del panel (en el teléfono van en la BarraAccion).
+  const pieEscritorio = (
+    <>
+      <Boton asChild variante="fantasma">
+        {desdeConteo ? <Link to={RUTA_CONTEO}>Volver al conteo</Link> : <Link to={rutaApp('activos')}>Cancelar</Link>}
+      </Boton>
+      <div className="flex w-full flex-col-reverse gap-separacion sm:ml-auto sm:w-auto sm:flex-row">
+        <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
+          Guardar y registrar otro
+          <TeclaBoton>Ctrl Enter</TeclaBoton>
+        </Boton>
+        <Boton type="submit" cargando={alta.guardando} textoCargando="Guardando…">
+          Guardar activo
+          <TeclaBoton oscura>Enter</TeclaBoton>
+        </Boton>
+      </div>
+    </>
+  )
+
   return (
     <div className="flex flex-col gap-6">
       {encabezado}
@@ -187,28 +216,11 @@ export default function RegistrarActivo() {
               evento.preventDefault()
               guardar(false)
             }}
-            onKeyDown={(e) => teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando })}
+            onKeyDown={(e) => teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando, recorrido })}
           >
             <Panel
               relleno={false}
-              pieFijo
-              pie={
-                <>
-                  <Boton asChild variante="fantasma" className="max-md:hidden">
-                    {desdeConteo ? <Link to={RUTA_CONTEO}>Volver al conteo</Link> : <Link to={rutaApp('activos')}>Cancelar</Link>}
-                  </Boton>
-                  <div className="flex w-full flex-col-reverse gap-separacion sm:ml-auto sm:w-auto sm:flex-row">
-                    <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
-                      Guardar y registrar otro
-                      <TeclaBoton>Ctrl Enter</TeclaBoton>
-                    </Boton>
-                    <Boton type="submit" cargando={alta.guardando} textoCargando="Guardando…">
-                      Guardar activo
-                      <TeclaBoton oscura>Enter</TeclaBoton>
-                    </Boton>
-                  </div>
-                </>
-              }
+              pie={movil ? undefined : pieEscritorio}
             >
               <Paso n={1} titulo="Código del sticker">
                 <CampoCodigo alta={alta} rutaActivo={rutaActivo} campoRef={codigoRef} />
@@ -225,6 +237,7 @@ export default function RegistrarActivo() {
                       onChange={(e) => alta.cambiar('nombre', e.target.value)}
                       maxLength={120}
                       autoComplete="off"
+                      enterKeyHint={pistaEnter('nombre', recorrido)}
                       aria-required
                       aria-invalid={Boolean(errores.nombre)}
                       aria-describedby={errores.nombre ? 'nombre-error' : undefined}
@@ -241,6 +254,7 @@ export default function RegistrarActivo() {
                     value={campos.precio}
                     onChange={(e) => alta.cambiar('precio', e.target.value)}
                     autoComplete="off"
+                    enterKeyHint={pistaEnter('precio', recorrido)}
                   />
                   <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
                   <MarcoCampo
@@ -262,7 +276,7 @@ export default function RegistrarActivo() {
                     />
                   </MarcoCampo>
                 </div>
-                <MasDatos alta={alta} />
+                <MasDatos alta={alta} recorrido={recorrido} />
               </Paso>
             </Panel>
           </form>
@@ -280,6 +294,22 @@ export default function RegistrarActivo() {
           </Resumen>
         </aside>
       </div>
+      {movil && (
+        // Hasta el borde de la pantalla y de la página (el contenido de AppShell lleva p-4).
+        <BarraAccion
+          className={cn('-mx-4 -mb-4', teclado && 'invisible')}
+          secundaria={
+            <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
+              Guardar y registrar otro
+            </Boton>
+          }
+          principal={
+            <Boton type="submit" form={FORMULARIO} cargando={alta.guardando} textoCargando="Guardando…">
+              Guardar activo
+            </Boton>
+          }
+        />
+      )}
     </div>
   )
 }

@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { type Activo, aPrecioCanonico, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import type { Categoria, Rol, Ubicacion } from '@/lib/api/cliente'
-import { type AltaActivo, type CampoNoAplica, claseControlAlta, esVacio } from '@/lib/altaActivo'
+import { type AltaActivo, type CampoNoAplica, claseControlAlta, esVacio, pistaEnter, type RecorridoAlta } from '@/lib/altaActivo'
 import { rutaDe } from '@/lib/catalogo'
 import { formatCOP, NO_APLICA } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -34,6 +34,8 @@ import { cn } from '@/lib/utils'
 // registrar otro» conserva solo categoría y ubicación (sin la marca «se conserva»).
 // Spec 022, T5 (D3): «Copiar de un parecido» (`CampoCopiar`) copia solo nombre y categoría
 // para los dos roles y va después del código y antes de Nombre; sin duplicado del servidor.
+// Spec 022, T8 (D7): en la versión de teléfono, Enter pasa al siguiente campo y no guarda
+// (`teclasDelAlta` con `recorrido`); cada campo de texto declara su `enterkeyhint`.
 
 export const NOTA_REGISTRAR_OTRO = 'Conserva categoría y ubicación. Lo demás vuelve a empezar.'
 
@@ -257,27 +259,31 @@ function ConNoAplica({ alta, campo, etiqueta, children }: { alta: AltaActivo; ca
   )
 }
 
-/** Serial, marca, modelo, subtipo y fecha. Abiertos (escritorio) o plegados (teléfono). */
-export function MasDatos({ alta, plegable = false }: { alta: AltaActivo; plegable?: boolean }) {
+/**
+ * Serial, marca, modelo, subtipo y fecha. Abiertos (escritorio) o plegados (teléfono). Con
+ * `recorrido` (versión de teléfono, spec 022 T8), cada campo de texto declara su
+ * `enterkeyhint`: Enter pasa al siguiente y el serial, el último, cierra el teclado.
+ */
+export function MasDatos({ alta, plegable = false, recorrido }: { alta: AltaActivo; plegable?: boolean; recorrido?: RecorridoAlta }) {
   const { campos, errores } = alta
   const campos_ = (
     <>
       <MarcoCampo id="marca" etiqueta="Marca">
         <ConNoAplica alta={alta} campo="marca" etiqueta="Marca">
-          <InputSugerido campo="marca" id="marca" value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
+          <InputSugerido campo="marca" id="marca" enterKeyHint={pistaEnter('marca', recorrido)} value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
         </ConNoAplica>
       </MarcoCampo>
       <MarcoCampo id="modelo" etiqueta="Modelo">
         <ConNoAplica alta={alta} campo="modelo" etiqueta="Modelo">
-          <InputSugerido campo="modelo" id="modelo" value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
+          <InputSugerido campo="modelo" id="modelo" enterKeyHint={pistaEnter('modelo', recorrido)} value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
         </ConNoAplica>
       </MarcoCampo>
       <MarcoCampo id="subtipo" etiqueta="Subtipo" ayuda="Empieza igual al nombre; añade el detalle.">
-        <InputSugerido campo="subtipo" id="subtipo" value={campos.subtipo} onChange={(e) => alta.cambiar('subtipo', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="subtipo-ayuda" className={claseControlAlta(alta, 'subtipo')} />
+        <InputSugerido campo="subtipo" id="subtipo" enterKeyHint={pistaEnter('subtipo', recorrido)} value={campos.subtipo} onChange={(e) => alta.cambiar('subtipo', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="subtipo-ayuda" className={claseControlAlta(alta, 'subtipo')} />
       </MarcoCampo>
       <MarcoCampo id="serial" etiqueta="Serial" ayuda="No tiene que ser único.">
         <ConNoAplica alta={alta} campo="serial" etiqueta="Serial">
-          <Input id="serial" value={campos.serial} onChange={(e) => alta.cambiar('serial', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="serial-ayuda" className={claseControlAlta(alta, 'serial', 'font-mono')} />
+          <Input id="serial" enterKeyHint={pistaEnter('serial', recorrido)} value={campos.serial} onChange={(e) => alta.cambiar('serial', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="serial-ayuda" className={claseControlAlta(alta, 'serial', 'font-mono')} />
         </ConNoAplica>
       </MarcoCampo>
       <MarcoCampo id="fecha" etiqueta="Fecha de compra" error={errores.fecha}>

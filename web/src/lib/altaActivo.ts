@@ -415,13 +415,76 @@ export function claseControlAlta(alta: Pick<AltaActivo, 'conservados'>, campo?: 
 const NO_TEXTO = new Set(['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'range', 'color', 'image'])
 
 /**
+ * Spec 022, T8 (D7, req. 20): recorrido de Enter en la versión de teléfono, por ids del DOM.
+ * Dos tramos: el principal (código → Nombre → Precio → Categoría y Ubicación, solo si están
+ * vacías) y «Más datos» (Marca → Modelo → Subtipo → Serial; la fecha es un calendario, no
+ * abre teclado). Enter en el último campo de un tramo cierra el teclado.
+ */
+export type RecorridoAlta = ReadonlyArray<ReadonlyArray<CampoAlta>>
+
+const MAS_DATOS: ReadonlyArray<CampoAlta> = ['marca', 'modelo', 'subtipo', 'serial']
+
+export function recorridoDelTelefono(campos: Pick<Record<CampoAlta, string>, 'categoria' | 'ubicacion'>): RecorridoAlta {
+  const principal: CampoAlta[] = ['codigo', 'nombre', 'precio']
+  if (!campos.categoria) principal.push('categoria')
+  if (!campos.ubicacion) principal.push('ubicacion')
+  return [principal, MAS_DATOS]
+}
+
+/**
+ * `enterkeyhint` de un campo de texto en el teléfono: `next` si Enter pasa a otro campo,
+ * `done` si es el último de su tramo. Fuera del teléfono, nada (Enter guarda: spec 015).
+ */
+export function pistaEnter(campo: CampoAlta, recorrido: RecorridoAlta | undefined): 'next' | 'done' | undefined {
+  if (!recorrido) return undefined
+  const tramo = recorrido.find((t) => t.includes(campo))
+  if (!tramo) return 'done'
+  return tramo.indexOf(campo) < tramo.length - 1 ? 'next' : 'done'
+}
+
+/** Pasa al siguiente campo del recorrido que exista en el formulario; si no hay, quita el foco. */
+function pasarAlSiguiente(formulario: HTMLFormElement, destino: HTMLElement, recorrido: RecorridoAlta) {
+  const tramo = recorrido.find((t) => t.includes(destino.id as CampoAlta)) ?? []
+  for (const campo of tramo.slice(tramo.indexOf(destino.id as CampoAlta) + 1)) {
+    const siguiente = document.getElementById(campo)
+    if (siguiente && formulario.contains(siguiente) && !siguiente.hasAttribute('disabled')) {
+      siguiente.focus()
+      return
+    }
+  }
+  // Último campo: sin foco en un campo de texto, el teléfono baja el teclado.
+  destino.blur()
+}
+
+/**
  * Teclas del formulario de alta. Solo actúa sobre lo que está dentro del formulario en el
  * DOM: las listas y diálogos de los selectores (portales) quedan fuera.
+ *
+ * Con `recorrido` (versión de teléfono, spec 022 T8), Enter en un campo de texto pasa al
+ * siguiente del recorrido y nunca guarda (con ningún modificador ni por el envío implícito
+ * del formulario); se guarda con el botón de la barra. Sin él, lo de la spec 015.
  */
 export function teclasDelAlta(
   e: KeyboardEvent<HTMLFormElement>,
-  { guardar, guardarYOtro, ocupado }: { guardar: () => void; guardarYOtro: () => void; ocupado: boolean },
+  {
+    guardar,
+    guardarYOtro,
+    ocupado,
+    recorrido,
+  }: { guardar: () => void; guardarYOtro: () => void; ocupado: boolean; recorrido?: RecorridoAlta },
 ) {
+  if (recorrido) {
+    if (e.key !== 'Enter') return
+    const destino = e.target
+    if (!(destino instanceof HTMLInputElement) || NO_TEXTO.has(destino.type) || !e.currentTarget.contains(destino)) return
+    // Req. 20: Enter NUNCA guarda, con o sin modificadores (también una tableta con teclado
+    // Bluetooth): siempre sin envío implícito. Con modificadores, durante una composición
+    // (IME) o con la tecla sostenida, tampoco se pasa de campo.
+    e.preventDefault()
+    if (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.repeat || e.nativeEvent.isComposing) return
+    pasarAlSiguiente(e.currentTarget, destino, recorrido)
+    return
+  }
   if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.altKey || e.shiftKey) return
   if (e.repeat) {
     // Tecla sostenida: no guarda y tampoco deja el envío implícito del formulario.

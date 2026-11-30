@@ -1290,3 +1290,248 @@ describe('avisos al guardar (022-T6)', () => {
     expect(posts(f)).toHaveLength(0)
   })
 })
+
+// Spec 022, T8 (D7, req. 19–21): en la versión de teléfono de las dos altas, Enter pasa al
+// siguiente campo del recorrido (código → Nombre → Precio → Categoría si está vacía →
+// Ubicación si está vacía; en «Más datos», cada campo al siguiente) y nunca guarda; en el
+// último, quita el foco (cierra el teclado). Cada campo de texto declara `enterkeyhint`.
+// «Guardar activo» va en una barra fija abajo (fuera del panel del formulario), que se
+// vuelve invisible mientras el teclado está abierto (lo detecta `visualViewport`).
+describe('comodidad en el teléfono (022-T8)', () => {
+  function abrirTelefono(path: string, rol: Rol = 'admin', catalogo = catalogoDemo(rol)) {
+    simularAncho({ movil: true })
+    const f = simularSesion(rol, catalogo.manejador)
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+    return { f, catalogo }
+  }
+  const nombre = () => screen.getByRole('combobox', { name: /Nombre/ })
+  const precio = () => screen.getByRole('textbox', { name: /Precio de compra/ })
+  const pista = (el: HTMLElement) => el.getAttribute('enterkeyhint')
+  const enter = (el: HTMLElement, extra: Record<string, unknown> = {}) => {
+    el.focus()
+    return fireEvent.keyDown(el, { key: 'Enter', ...extra })
+  }
+  const barra = () => screen.getByRole('button', { name: 'Guardar activo' }).closest('[data-kit=barra-accion]') as HTMLElement | null
+
+  /** visualViewport simulado: alto menor que 667 con un campo enfocado = teclado abierto. */
+  function simularTeclado() {
+    const oyentes = new Set<() => void>()
+    const vv = {
+      height: 667,
+      scale: 1,
+      addEventListener: (_: string, f: () => void) => oyentes.add(f),
+      removeEventListener: (_: string, f: () => void) => oyentes.delete(f),
+    }
+    vi.stubGlobal('visualViewport', vv)
+    vi.stubGlobal('innerHeight', 667)
+    return (alto: number) =>
+      act(() => {
+        vv.height = alto
+        oyentes.forEach((f) => f())
+      })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  describe.each([
+    ['/app/activos/nuevo', '/app/activos/nuevo?codigo=QA-T8-01'],
+    ['/contar/nuevo', '/contar/nuevo?codigo=QA-T8-01'],
+  ])('%s', (_, ruta) => {
+    const rol: Rol = ruta.startsWith('/contar') ? 'contador' : 'admin'
+
+    it('Enter en Nombre pasa a Precio y no guarda; en Precio pasa a Categoría vacía', async () => {
+      const { f } = abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      fireEvent.change(nombre(), { target: { value: 'Silla' } })
+      enter(nombre())
+      expect(document.activeElement).toBe(precio())
+      fireEvent.change(precio(), { target: { value: '120.000' } })
+      enter(precio())
+      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /Categoría/ }))
+      // Ni Enter ni Ctrl+Enter guardan en el teléfono.
+      enter(precio(), { ctrlKey: true })
+      fireEvent.click(screen.getByRole('checkbox', { name: /coincide/i }))
+      enter(nombre())
+      await act(() => new Promise((listo) => setTimeout(listo, 50)))
+      expect(posts(f)).toHaveLength(0)
+      expect(screen.queryByText(/Activo creado/)).toBeNull()
+    })
+
+    it('con categoría elegida y sin ubicación, Enter en Precio pasa a Ubicación', async () => {
+      abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      await elegirSelect(/Categoría/, 'Mobiliario')
+      await focoDevuelto()
+      enter(precio())
+      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /Ubicación/ }))
+    })
+
+    it('con categoría y ubicación elegidas, Precio es el último: Enter cierra el teclado y declara «done»', async () => {
+      const { f } = abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      expect(pista(nombre())).toBe('next')
+      expect(pista(precio())).toBe('next')
+      await elegirSelect(/Categoría/, 'Mobiliario')
+      await elegir(/Ubicación/, 'Administración')
+      await focoDevuelto()
+      expect(pista(precio())).toBe('done')
+      fireEvent.change(nombre(), { target: { value: 'Silla' } })
+      fireEvent.change(precio(), { target: { value: '120.000' } })
+      enter(precio())
+      expect(document.activeElement).toBe(document.body)
+      await act(() => new Promise((listo) => setTimeout(listo, 50)))
+      expect(posts(f)).toHaveLength(0)
+    })
+
+    it('el precio abre el teclado numérico con coma (inputmode decimal)', async () => {
+      abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      expect(precio().getAttribute('inputmode')).toBe('decimal')
+    })
+
+    it('en «Más datos», Enter pasa de Marca a Modelo, a Subtipo y a Serial, que cierra el teclado', async () => {
+      const { f } = abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      const plegable = screen.queryByRole('button', { name: /Más datos/ })
+      if (plegable) fireEvent.click(plegable)
+      const marca = screen.getByRole('combobox', { name: /Marca/ })
+      const modelo = screen.getByRole('combobox', { name: /Modelo/ })
+      const subtipo = screen.getByRole('combobox', { name: /Subtipo/ })
+      const serial = screen.getByRole('textbox', { name: /Serial/ })
+      expect([marca, modelo, subtipo, serial].map(pista)).toEqual(['next', 'next', 'next', 'done'])
+      enter(marca)
+      expect(document.activeElement).toBe(modelo)
+      enter(modelo)
+      expect(document.activeElement).toBe(subtipo)
+      enter(subtipo)
+      expect(document.activeElement).toBe(serial)
+      enter(serial)
+      expect(document.activeElement).toBe(document.body)
+      expect(posts(f)).toHaveLength(0)
+    })
+
+    it('«Guardar activo» va en la barra fija abajo, fuera del panel del formulario, con «Guardar y registrar otro»', async () => {
+      abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      expect(screen.getAllByRole('button', { name: 'Guardar activo' })).toHaveLength(1)
+      const pie = barra()
+      expect(pie).not.toBeNull()
+      expect(pie!.closest('[data-kit=panel]')).toBeNull()
+      expect(pie!.closest('form')).toBeNull()
+      expect(pie!.className).toContain('sticky')
+      expect(within(pie!).getByRole('button', { name: 'Guardar y registrar otro' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Guardar activo' }).getAttribute('type')).toBe('submit')
+    })
+
+    it('con el teclado abierto la barra se vuelve invisible y vuelve al cerrarlo', async () => {
+      const teclado = simularTeclado()
+      abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      expect(barra()!.className).not.toContain('invisible')
+      act(() => nombre().focus())
+      // Solo el foco no basta (un teclado físico no abre nada): el viewport visible tiene que encogerse.
+      expect(barra()!.className).not.toContain('invisible')
+      await teclado(360)
+      expect(barra()!.className).toContain('invisible')
+      await teclado(667)
+      expect(barra()!.className).not.toContain('invisible')
+      await teclado(360)
+      act(() => nombre().blur())
+      expect(barra()!.className).not.toContain('invisible')
+    })
+
+    // Req. 20: Enter NUNCA guarda en el teléfono, tampoco con modificadores (tableta con
+    // teclado Bluetooth bajo 1024 px): siempre sin envío implícito y sin pasar de campo.
+    it.each([
+      ['Shift+Enter', { shiftKey: true }],
+      ['Alt+Enter', { altKey: true }],
+      ['Ctrl+Enter', { ctrlKey: true }],
+      ['Cmd+Enter', { metaKey: true }],
+    ])('%s con el formulario completo no guarda ni envía el formulario', async (_, extra) => {
+      const { f } = abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      fireEvent.click(screen.getByRole('checkbox', { name: /coincide/i }))
+      fireEvent.change(nombre(), { target: { value: 'Silla' } })
+      fireEvent.change(precio(), { target: { value: '120.000' } })
+      await elegirSelect(/Categoría/, 'Mobiliario')
+      await elegir(/Ubicación/, 'Administración')
+      await focoDevuelto()
+      // `false` = preventDefault: el navegador no hará el envío implícito.
+      expect(enter(precio(), extra)).toBe(false)
+      expect(document.activeElement).toBe(precio())
+      expect(enter(nombre(), extra)).toBe(false)
+      expect(document.activeElement).toBe(nombre())
+      await act(() => new Promise((listo) => setTimeout(listo, 50)))
+      expect(posts(f)).toHaveLength(0)
+      expect(screen.queryByText(/Activo creado/)).toBeNull()
+    })
+
+    it.each([
+      ['sostenido (repeat)', { repeat: true }],
+      ['en composición (IME)', { isComposing: true }],
+    ])('Enter %s no avanza ni guarda', async (_, extra) => {
+      const { f } = abrirTelefono(ruta, rol)
+      await screen.findByRole('combobox', { name: /Nombre/ })
+      fireEvent.click(screen.getByRole('checkbox', { name: /coincide/i }))
+      fireEvent.change(nombre(), { target: { value: 'Silla' } })
+      fireEvent.change(precio(), { target: { value: '120.000' } })
+      await elegirSelect(/Categoría/, 'Mobiliario')
+      await elegir(/Ubicación/, 'Administración')
+      await focoDevuelto()
+      expect(enter(nombre(), extra)).toBe(false)
+      expect(document.activeElement).toBe(nombre())
+      expect(enter(precio(), extra)).toBe(false)
+      expect(document.activeElement).toBe(precio())
+      await act(() => new Promise((listo) => setTimeout(listo, 50)))
+      expect(posts(f)).toHaveLength(0)
+    })
+  })
+
+  it('/app/activos/nuevo: el código pasa a Nombre con Enter (lector USB) y declara «next»', async () => {
+    const { f } = abrirTelefono('/app/activos/nuevo')
+    const codigo = await screen.findByRole('textbox', { name: /Código del sticker/ })
+    expect(pista(codigo)).toBe('next')
+    fireEvent.change(codigo, { target: { value: 'QA-T8-02' } })
+    enter(codigo)
+    expect(document.activeElement).toBe(nombre())
+    expect(posts(f)).toHaveLength(0)
+  })
+
+  it('/contar/nuevo sin código en la URL: el código escrito pasa a Nombre', async () => {
+    abrirTelefono('/contar/nuevo', 'contador')
+    const codigo = await screen.findByRole('textbox', { name: /Código del sticker/ })
+    expect(pista(codigo)).toBe('next')
+    enter(codigo)
+    expect(document.activeElement).toBe(nombre())
+  })
+
+  it('el botón de la barra guarda (formulario por atributo) y el contador no ve el precio después (P13)', async () => {
+    const { f } = abrirTelefono('/app/activos/nuevo?codigo=QA-T8-03', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Revisé que coincide/ }))
+    fireEvent.change(nombre(), { target: { value: 'Monitor' } })
+    fireEvent.change(precio(), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+    fireEvent.click(within(barra()!).getByRole('button', { name: 'Guardar y registrar otro' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(posts(f)).toHaveLength(1)
+    expect(document.body.textContent).not.toMatch(/700\.000|700000/)
+  })
+
+  it('en escritorio no hay barra fija: el pie sigue en el panel y Enter guarda (015)', async () => {
+    simularAncho({ movil: false })
+    const catalogo = catalogoDemo('admin')
+    const f = simularSesion('admin', catalogo.manejador)
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/app/activos/nuevo'] })} />)
+    await llenarAdmin('QA-T8-04')
+    expect(barra()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Guardar activo' }).closest('[data-kit=panel]')).not.toBeNull()
+    expect(pista(nombre())).toBeNull()
+    fireEvent.keyDown(precio(), { key: 'Enter' })
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(posts(f)).toHaveLength(1)
+  })
+})

@@ -311,7 +311,9 @@ describe('foto en /contar (D13 d)', () => {
 })
 
 describe('Registrar activo (T8): kit', () => {
-  it('el formulario va en un Panel del kit con «Guardar activo» como principal y el pie fijo en teléfono', async () => {
+  // Spec 022, T8 (req. 21): el pie del panel ya no se pega en el teléfono (se soltaba al
+  // terminar el panel); en el teléfono las acciones van en la BarraAccion (prueba abajo).
+  it('el formulario va en un Panel del kit con «Guardar activo» como principal en el pie del panel', async () => {
     abrir('/admin/activos/nuevo')
     await screen.findByRole('textbox', { name: /Código del sticker/ })
     const guardar = screen.getByRole('button', { name: 'Guardar activo' })
@@ -320,10 +322,22 @@ describe('Registrar activo (T8): kit', () => {
     const panel = guardar.closest('[data-kit=panel]')
     expect(panel).toBeTruthy()
     const pie = guardar.closest('[data-panel=pie]')
-    expect(clases(pie)).toEqual(expect.arrayContaining(['max-md:sticky', 'max-md:bottom-0']))
+    expect(pie).toBeTruthy()
+    expect(clases(pie)).not.toContain('max-md:sticky')
     // Sin el fondo de la barra lateral (Deuda T1 e).
     expect(clases(pie)).not.toContain('bg-sidebar')
     expect(screen.getByRole('region', { name: 'Resumen' }).getAttribute('data-kit')).toBe('panel')
+  })
+
+  it('en el teléfono «Guardar activo» es la principal de la BarraAccion del kit, fuera del panel', async () => {
+    abrir('/admin/activos/nuevo', catalogoDemo('admin'), { movil: true })
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    const guardar = screen.getByRole('button', { name: 'Guardar activo' })
+    expect(guardar.getAttribute('data-variante')).toBe('principal')
+    expect(guardar.closest('[data-kit=panel]')).toBeNull()
+    const barra = guardar.closest('[data-kit=barra-accion]')
+    expect(clases(barra)).toEqual(expect.arrayContaining(['sticky', 'bottom-0']))
+    expect(within(barra as HTMLElement).getByRole('button', { name: 'Guardar y registrar otro' }).getAttribute('data-variante')).toBe('secundario')
   })
 
   it('el precio es un Campo de dinero del kit, solo para el admin', async () => {
