@@ -110,6 +110,12 @@ describe('foto al registrar', () => {
     fireEvent.click(screen.getByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
+    // 022-T5 (D3): copiar trae nombre y categoría; precio y ubicación los pone el contador.
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio/ }), { target: { value: '10.000' } })
+    const ubicacion = screen.getByRole('combobox', { name: /Ubicación/ })
+    await waitFor(() => expect(ubicacion.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(ubicacion)
+    fireEvent.click(await screen.findByRole('option', { name: 'Administración' }))
     fireEvent.change(screen.getByTestId('entrada-foto'), { target: { files: [foto()] } })
     await screen.findByRole('img', { name: 'Vista previa de la foto' })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))

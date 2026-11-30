@@ -66,7 +66,9 @@ describe('alta en administración', () => {
     expect(screen.getByRole('link', { name: 'Abrir activo' }).getAttribute('href')).toBe('/app/activos/000123')
   })
 
-  it('copia de un parecido (con precio para el admin) y guarda con el precio canónico', async () => {
+  // 022-T5 (D3): antes copiaba también precio, marca, modelo, subtipo y ubicación; ahora
+  // solo nombre y categoría, y el admin escribe el precio.
+  it('copia de un parecido (solo nombre y categoría) y guarda con el precio canónico que escribe el admin', async () => {
     const { f } = abrir('/admin/activos/nuevo')
     fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'ac-0458' } })
     expect(await screen.findByText('Código libre')).toBeTruthy()
@@ -75,7 +77,9 @@ describe('alta en administración', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
     expect((screen.getByRole('combobox', { name: /Nombre/ }) as HTMLInputElement).value).toBe('Silla ergonómica')
-    expect((screen.getByRole('textbox', { name: /Precio de compra/ }) as HTMLInputElement).value).toBe('389.900')
+    expect((screen.getByRole('textbox', { name: /Precio de compra/ }) as HTMLInputElement).value).toBe('')
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '389.900' } })
+    await elegir(/Ubicación/, 'Consultorio 1 › Box 2')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
     expect(await screen.findByText('Activo creado')).toBeTruthy()
     const [cuerpo] = posts(f)
@@ -85,7 +89,8 @@ describe('alta en administración', () => {
       precio_compra: '389900.00',
       categoria_id: '00000000-0000-4000-8000-0000000000c2',
       ubicacion_id: '00000000-0000-4000-8000-0000000000a4',
-      marca: 'Rimax',
+      marca: null,
+      subtipo: 'Silla ergonómica',
     })
     expect(cuerpo).not.toHaveProperty('copiar_de')
     expect(String(cuerpo.id)).toMatch(/^[0-9a-f-]{36}$/)
@@ -110,21 +115,32 @@ describe('alta en administración', () => {
 })
 
 describe('alta en el modo conteo', () => {
-  it('el contador duplica sin ver ni enviar precio y elige la ubicación', async () => {
-    const { f, catalogo } = abrir('/contar/nuevo?codigo=ac-0500', 'contador')
+  // 022-T5 (D3): antes el contador duplicaba (`copiar_de`, el servidor copiaba el precio);
+  // ahora copia nombre y categoría, escribe el precio y el alta es normal, sin `copiar_de`.
+  it('el contador copia nombre y categoría, escribe el precio sin volver a verlo y el alta no lleva copiar_de', async () => {
+    const { f } = abrir('/contar/nuevo?codigo=ac-0500', 'contador')
     expect(await screen.findByText('AC-0500')).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Coincide' }))
     fireEvent.click(screen.getByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
-    expect(screen.queryByRole('textbox', { name: /Precio/ })).toBeNull()
+    const precio = screen.getByRole('textbox', { name: /Precio/ }) as HTMLInputElement
+    expect(precio.value).toBe('')
+    fireEvent.change(precio, { target: { value: '250.000' } })
+    await elegir(/Ubicación/, 'Administración')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
     expect(await screen.findByText('Activo creado')).toBeTruthy()
     const [cuerpo] = posts(f)
-    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'copiar_de', 'id', 'serial', 'ubicacion_id'])
-    expect(cuerpo).toMatchObject({ codigo: 'AC-0500', copiar_de: '00000000-0000-4000-8000-0000000000d2' })
+    expect(cuerpo).not.toHaveProperty('copiar_de')
+    expect(cuerpo).toMatchObject({
+      codigo: 'AC-0500',
+      nombre: 'Silla ergonómica',
+      categoria_id: '00000000-0000-4000-8000-0000000000c2',
+      precio_compra: '250000.00',
+      ubicacion_id: '00000000-0000-4000-8000-0000000000a2',
+    })
     expect(document.body.textContent).not.toContain('389')
-    expect(catalogo.activos[0].precio_compra).toBe('389900.00')
+    expect(document.body.textContent).not.toContain('250.000')
   })
 
   it('un código que ya existe ofrece abrir el activo', async () => {
@@ -490,7 +506,7 @@ describe('Registrar activo mejorado en administración (015-T10)', () => {
 // (/app/activos/nuevo, RegistrarActivo) para los dos roles; /contar/nuevo redirige ahí con
 // su query (el código no encontrado en el conteo llega cargado). En el teléfono sigue el
 // alta del conteo. El contador escribe el precio al dar de alta y después no lo ve: ni en
-// el resumen, ni en «Activo creado», ni al duplicar (el servidor copia el precio).
+// el resumen, ni en «Activo creado». 022-T5: copiar no trae el precio para nadie.
 describe('Registrar activo en el computador, por rol (020-T5)', () => {
   function abrirEscritorio(path: string, rol: Rol = 'contador', catalogo = catalogoDemo(rol)) {
     simularEscritorio()
@@ -630,46 +646,50 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     sinPrecio('500.000', '500000')
   })
 
-  it('el contador duplica sin ver el precio, no lo envía y «registrar otro» no arrastra la copia', async () => {
-    const { f, catalogo } = abrirEscritorio('/app/activos/nuevo?codigo=NUEVO-23')
+  // 022-T5 (D3): antes el contador duplicaba (cuerpo con `copiar_de` y solo serial y
+  // ubicación; Nombre, Precio y Marca escondidos). Ahora copia nombre y categoría, ve y
+  // escribe el precio, y el cuerpo es un alta normal sin `copiar_de`.
+  it('el contador copia sin ver el precio del parecido, lo escribe, no hay copiar_de y «registrar otro» no arrastra la copia', async () => {
+    const { f } = abrirEscritorio('/app/activos/nuevo?codigo=NUEVO-23')
     fireEvent.click(await screen.findByRole('checkbox', { name: /Revisé que coincide/ }))
     fireEvent.click(screen.getByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
     await focoDevuelto()
-    expect(screen.getByText('Se copia de Silla ergonómica')).toBeTruthy()
-    // Lo copia el servidor: ni precio ni nombre ni categoría se editan aquí.
-    expect(screen.queryByRole('textbox', { name: /Precio/ })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: /Nombre/ })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: /Marca/ })).toBeNull()
+    expect(screen.queryByText(/Se copia de/)).toBeNull()
+    // Nombre y categoría copiados y editables; precio y marca a la vista, sin copiar.
+    expect(valor(/Nombre/, 'combobox')).toBe('Silla ergonómica')
+    expect(valor(/Precio de compra/)).toBe('')
+    expect(valor(/Marca/, 'combobox')).toBe('')
     expect(screen.getByRole('textbox', { name: /Serial/ })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Resumen' }).textContent).toContain('Silla ergonómica')
+    expect(screen.getByRole('region', { name: 'Resumen' }).textContent).toContain('Mobiliario')
     sinPrecio('389')
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '75.000' } })
     await elegir(/Ubicación/, 'Administración')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y registrar otro' }))
     await screen.findByText(/Ahora escanea el siguiente sticker/)
     const [cuerpo] = posts(f)
-    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'copiar_de', 'id', 'serial', 'ubicacion_id'])
-    expect(cuerpo).toMatchObject({ codigo: 'NUEVO-23', copiar_de: '00000000-0000-4000-8000-0000000000d2' })
-    expect(catalogo.activos[0].precio_compra).toBe('389900.00')
+    expect(cuerpo).not.toHaveProperty('copiar_de')
+    expect(cuerpo).toMatchObject({ codigo: 'NUEVO-23', nombre: 'Silla ergonómica', categoria_id: '00000000-0000-4000-8000-0000000000c2', precio_compra: '75000.00' })
     expect(valor(/Nombre/, 'combobox')).toBe('')
     expect(valor(/Precio de compra/)).toBe('')
-    expect(screen.queryByText('Se copia de Silla ergonómica')).toBeNull()
-    sinPrecio('389')
+    expect(screen.getByRole('combobox', { name: /Copiar de un parecido/ }).textContent).not.toContain('Silla ergonómica')
+    sinPrecio('389', '75.000')
   })
 
   // Defensa en dos capas (cierre de 015-T10, security M2): aunque el servidor enviara el
-  // precio del activo copiado, el formulario del contador no lo carga.
+  // precio del activo copiado, el formulario no lo carga. 022-T5: ya no hay «Quitar la
+  // copia»; copiar no lee el precio para ningún rol.
   it('el contador que copia no carga el precio aunque el activo lo traiga', async () => {
     abrirEscritorio('/contar/nuevo?codigo=NUEVO-25', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
     fireEvent.click(await screen.findByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
     await focoDevuelto()
-    sinPrecio('389')
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar la copia' }))
     expect(valor(/Precio de compra/)).toBe('')
-    expect(valor(/Nombre/, 'combobox')).toBe('')
+    expect(valor(/Nombre/, 'combobox')).toBe('Silla ergonómica')
+    expect(screen.queryByRole('button', { name: 'Quitar la copia' })).toBeNull()
     sinPrecio('389')
   })
 
@@ -684,7 +704,7 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     expect(lista.textContent).not.toContain('389')
   })
 
-  it('el admin conserva todo: precio en el resumen, su ayuda, el precio al copiar y varias unidades', async () => {
+  it('el admin conserva precio en el resumen, su ayuda y varias unidades; copiar no le cambia el precio', async () => {
     const { router } = abrirEscritorio('/contar/nuevo?codigo=NUEVO-24', 'admin')
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/activos/nuevo'))
     const precio = await screen.findByRole('textbox', { name: /Precio de compra/ })
@@ -694,12 +714,13 @@ describe('Registrar activo en el computador, por rol (020-T5)', () => {
     expect(within(resumen).getByText('$ 389.900,00')).toBeTruthy()
     expect(resumen.textContent).not.toContain('El precio no se muestra aquí')
     expect(within(resumen).getByRole('switch', { name: /Varias unidades iguales/ })).toBeTruthy()
-    fireEvent.change(precio, { target: { value: '' } })
+    // 022-T5 (D3): copiar ya no trae el precio, tampoco al admin; deja el que escribió.
+    fireEvent.change(precio, { target: { value: '120.000' } })
     fireEvent.click(screen.getByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
-    expect(valor(/Precio de compra/)).toBe('389.900')
-    expect(screen.queryByText('Se copia de Silla ergonómica')).toBeNull()
+    expect(valor(/Precio de compra/)).toBe('120.000')
+    expect(screen.queryByText(/Se copia de/)).toBeNull()
   })
 })
 

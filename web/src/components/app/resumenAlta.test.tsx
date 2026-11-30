@@ -13,7 +13,6 @@ const alta = (codigo: string) =>
   ({
     campos: { codigo, nombre: '', categoria: '', ubicacion: '', precio: '' },
     copiado: null,
-    duplicando: false,
   }) as unknown as AltaActivo
 
 function valorDe(rotulo: string) {

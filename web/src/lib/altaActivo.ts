@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { type Activo, aPrecioCanonico, CLAVE_ACTIVOS, type CuerpoAlta, normalizarCodigo, precioParaCampo, useCrearActivo } from '@/lib/activos'
-import { api, ErrorApi, mensajeDeError, type Rol } from '@/lib/api/cliente'
+import { type Activo, aPrecioCanonico, CLAVE_ACTIVOS, type CuerpoAlta, normalizarCodigo, useCrearActivo } from '@/lib/activos'
+import { api, ErrorApi, mensajeDeError } from '@/lib/api/cliente'
 import { useFotoPendiente } from '@/lib/fotos'
 import { useApiAutenticada } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -12,9 +12,10 @@ import { cn } from '@/lib/utils'
 // alta del modo conteo y la de administración, cada una con su diseño.
 // - El `id` del activo se genera al abrir el formulario y se reutiliza en cada
 //   reintento: reenviar nunca duplica (R4). Cambia solo al empezar otro activo.
-// - Copiar de un parecido: el contador duplica (`copiar_de`: el servidor copia el precio
-//   sin mostrárselo y no deja cambiar nombre ni categoría); el admin recibe los datos en
-//   el formulario, incluido el precio, y puede editarlos.
+// - Copiar de un parecido (spec 022, T5, D3): para los dos roles rellena solo nombre y
+//   categoría, editables. No toca ubicación, marca, modelo, serial, fecha ni precio (los dos
+//   roles escriben el precio). El subtipo sigue al nombre copiado si no se tocó. El alta es
+//   normal (`CrearActivoBody`, sin `copiar_de`); `copiado` solo dice qué se copió.
 // - Foto opcional (spec 012, R1, R2): se sube después de crear el activo, aparte. Con la
 //   pantalla de «Activo creado», su estado se ve ahí con «Reintentar»; si el formulario
 //   sigue con otro activo («Guardar y registrar otro», varias unidades), sube en segundo
@@ -76,12 +77,10 @@ const CAMPO_DEL_ERROR: Partial<Record<string, CampoAlta>> = {
 }
 
 export function useAltaActivo({
-  rol,
   codigoInicial = '',
   ubicacionInicial = '',
   ubicacionPorDefecto,
 }: {
-  rol: Rol
   codigoInicial?: string
   ubicacionInicial?: string
   /** Ubicación sugerida (la sala de trabajo) mientras no se elija una. */
@@ -117,8 +116,6 @@ export function useAltaActivo({
   // en el mismo instante (Enter sostenido, envío implícito del formulario).
   const enVuelo = useRef(false)
 
-  const duplicando = copiado !== null && rol === 'contador'
-
   function cambiar(campo: CampoAlta, valor: string) {
     setCampos((actual) => ({ ...actual, [campo]: valor }))
     if (campo === 'subtipo') setSubtipoTocado(true)
@@ -126,24 +123,16 @@ export function useAltaActivo({
     if (candidatos.has(campo)) setConservados((actual) => new Set([...actual].filter((c) => c !== campo)))
   }
 
+  /**
+   * Spec 022, D3: solo nombre y categoría. El precio del parecido no se lee nunca (tampoco
+   * para el admin), así que no hay precio que filtrar por rol. El subtipo no se escribe:
+   * si no se tocó, se deriva del nombre al pintar; si se tocó, se respeta.
+   */
   function copiar(activo: Activo) {
     setCopiado(activo)
-    setCampos((actual) => ({
-      ...actual,
-      nombre: activo.nombre,
-      categoria: activo.categoria.id,
-      ubicacion: actual.ubicacion || ubicacionPorDefecto || activo.ubicacion.id,
-      marca: activo.marca ?? '',
-      modelo: activo.modelo ?? '',
-      subtipo: activo.subtipo ?? '',
-      // Defensa en dos capas: el contador nunca carga el precio, aunque llegara.
-      precio: rol === 'admin' && activo.precio_compra ? precioParaCampo(activo.precio_compra) : '',
-    }))
-  }
-
-  function quitarCopia() {
-    setCopiado(null)
-    if (rol === 'contador') setCampos((actual) => ({ ...actual, nombre: '', categoria: '', marca: '', modelo: '', subtipo: '' }))
+    setCampos((actual) => ({ ...actual, nombre: activo.nombre, categoria: activo.categoria.id }))
+    // La categoría ya no es la que conservó «registrar otro»: deja de resaltarse.
+    if (candidatos.has('categoria')) setConservados((actual) => new Set([...actual].filter((c) => c !== 'categoria')))
   }
 
   function validar(confirmarCodigo: boolean): { errores: ErroresAlta; cuerpo?: CuerpoAlta } {
@@ -153,13 +142,6 @@ export function useAltaActivo({
     else if (!codigo) e.codigo = 'El código usa letras sin tilde, números o - . / _, sin espacios (máximo 40)'
     else if (confirmarCodigo && !confirmado) e.confirmado = 'Confirma que el código coincide con el sticker'
     if (!campos.ubicacion) e.ubicacion = 'Elige la ubicación'
-    if (duplicando) {
-      if (Object.keys(e).length > 0) return { errores: e }
-      return {
-        errores: e,
-        cuerpo: { id: id.current, codigo: codigo!, copiar_de: copiado!.id, ubicacion_id: campos.ubicacion, serial: opcional(campos.serial) },
-      }
-    }
     const precio = aPrecioCanonico(campos.precio)
     if (!campos.nombre.trim()) e.nombre = 'Escribe el nombre'
     if (!campos.precio.trim()) e.precio = 'Escribe el precio'
@@ -227,7 +209,7 @@ export function useAltaActivo({
           setIntento((n) => n + 1)
         } else if (error.status === 404) {
           setErrorGeneral({
-            mensaje: 'La categoría, la ubicación o el activo copiado ya no existe. Vuelve a elegirlos.',
+            mensaje: 'La categoría o la ubicación ya no existe. Vuelve a elegirlas.',
             reintentable: false,
           })
         } else if (error.code === 'solicitud_invalida') {
@@ -323,8 +305,6 @@ export function useAltaActivo({
     setConfirmado,
     copiado,
     copiar,
-    quitarCopia,
-    duplicando,
     errores,
     intento,
     enviar,

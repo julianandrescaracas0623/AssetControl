@@ -142,18 +142,21 @@ describe('caracterización del alta en el teléfono (T6): lo que no cambia', () 
     expect(b.id).toBe(a.id)
   })
 
-  it('copia de un parecido: lo dice, no muestra el precio y deja quitar la copia', async () => {
+  // 022-T5 (D3): sin aviso «Se copia de…» ni «Quitar la copia»: el disparador dice qué se
+  // copió, Nombre se edita y el Precio sigue a la vista, vacío.
+  it('copia de un parecido: el disparador lo dice, no muestra el precio y deja editar', async () => {
     abrirMovil('/contar/nuevo?codigo=nuevo-44')
     fireEvent.click(await screen.findByRole('combobox', { name: /Copiar de un parecido/ }))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
     await focoDevuelto()
-    expect(screen.getByText('Se copia de Silla ergonómica')).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: /Precio/ })).toBeNull()
+    expect(screen.getByRole('combobox', { name: /Copiar de un parecido/ }).textContent).toContain('Silla ergonómica · 000123')
+    expect(screen.queryByText(/Se copia de/)).toBeNull()
+    expect((screen.getByRole('textbox', { name: /Precio/ }) as HTMLInputElement).value).toBe('')
     expect(document.body.textContent).not.toContain('389')
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar la copia' }))
-    expect(screen.getByRole('combobox', { name: /Nombre/ })).toBeTruthy()
-    expect(screen.queryByText('Se copia de Silla ergonómica')).toBeNull()
+    const nombre = screen.getByRole('combobox', { name: /Nombre/ }) as HTMLInputElement
+    fireEvent.change(nombre, { target: { value: 'Silla de espera' } })
+    expect(nombre.value).toBe('Silla de espera')
   })
 
   it('foto: al elegirla se ve la vista previa y se puede cambiar o quitar', async () => {
@@ -320,7 +323,9 @@ describe('diseño del alta con el kit (T6)', () => {
   })
 
   // Spec 020, T5: en el computador /contar/nuevo es el alta del marco (/app/activos/nuevo).
-  it('escritorio: resumen, copiar y foto son paneles; la tecla del botón principal se lee sobre cobalto', async () => {
+  // 022-T5: «Copiar» ya no es un panel propio de la columna derecha; va en el panel del
+  // formulario, después del código.
+  it('escritorio: resumen, copiar y foto están en paneles; la tecla del botón principal se lee sobre cobalto', async () => {
     const { router } = abrirEscritorio('/contar/nuevo?codigo=nuevo-54')
     const resumen = await screen.findByRole('region', { name: 'Resumen' })
     expect(resumen.getAttribute('data-kit')).toBe('panel')

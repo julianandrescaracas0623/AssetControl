@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T4 HECHAS (T1–T3 aprobadas por el reviewer; T4 por el reviewer y el domain-guardian) el 2026-11-29; sigue T5.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1–T5 HECHAS (T1–T3 aprobadas por el reviewer; T4 y T5 por el reviewer y el domain-guardian) el 2026-11-29; sigue T6.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -188,7 +188,7 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - lector de pantalla real («Marca: no aplica, presionado»)
 - teléfono real a 375 px con el teclado abierto
 
-## T5 — «Copiar de un parecido»: nombre y categoría, búsqueda y lugar (req. 7–11)
+## T5 — «Copiar de un parecido»: nombre y categoría, búsqueda y lugar (req. 7–11) — HECHA (aprobada por el reviewer y el domain-guardian, 2026-11-29)
 
 - **Resultado:**
   - `copiar` rellena solo nombre y categoría, para los dos roles, sin tocar la ubicación.
@@ -208,6 +208,42 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 - **Verificación:** `cd web && npm test -- AltaActivo CopiarDeParecido altaEscritorioKit activosKit resumenAlta`, `npm run lint`, `npm run typecheck`; `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_api.py`.
 - **Dependencia:** T4. P-022-2 = (a): se acepta que las altas nuevas no lleven `copiado_de` ni muestren «Duplicado de un activo parecido»; `web/src/lib/eventos.ts` no cambia y las altas viejas lo siguen mostrando.
 - **Agente y revisión:** designer; reviewer + domain-guardian (el contador escribe el precio y no lo vuelve a ver; nada de precio en el buscador; el servidor valida un alta normal; `copiar_de` intacto en el backend).
+
+### Inventario final de T5
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer y el domain-guardian, sin bloqueantes. Web: 105 archivos / 1690 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios.
+
+**Archivos:**
+- `web/src/lib/altaActivo.ts` (`copiar()` solo nombre y categoría; sin `duplicando`, sin `copiar_de` en `validar`, sin `quitarCopia` ni `rol`)
+- `web/src/components/app/CopiarDeParecido.tsx` y `CopiarDeParecido.test.tsx` (nuevo, 19 pruebas)
+- `web/src/components/app/FormularioAlta.tsx` (`CampoCopiar`, `MasDatos` sin `soloSerial`)
+- `web/src/routes/admin/RegistrarActivo.tsx`
+- `web/src/routes/contar/Alta.tsx`
+- Pruebas reescritas: `web/src/routes/AltaActivo.test.tsx`, `web/src/routes/contar/altaEscritorioKit.test.tsx`, `web/src/routes/contar/maquetas.test.tsx`, `web/src/routes/FotosActivo.test.tsx`, `web/src/components/app/resumenAlta.test.tsx`
+
+**Decisión de lugar:** el buscador va primero en «Datos del activo», a todo el ancho y en todos los tamaños, permitido por el req. 11.
+
+**Para docs/08 (humano, §7.3 y la tabla del alta):**
+- el buscador sale de la columna derecha
+- disparador «Busca por nombre o código» y, tras copiar, «<nombre> · <código>»
+- filas de dos líneas: nombre y código en Geist Mono; debajo, categoría y ruta atenuadas
+- encabezado «Copia nombre y categoría»
+- desaparecen el aviso «Se copia de…» y «Quitar la copia»
+- el contador ve siempre Nombre, Precio y Categoría
+
+**Deuda de T5:**
+- (a) `copiar_de`/`DuplicarActivoBody` siguen en backend, `api.crearActivo` y el mock `web/src/test/catalogo.ts`; `CuerpoAlta` (`web/src/lib/activos.ts:12`) sigue admitiendo `DuplicarActivoBody`. Reducirlo a `CrearActivoBody` haría cumplir el req. 8 en el compilador.
+- (b) La marca de copiado del disparador solo se limpia con «registrar otro» u «Otro», y `siguienteUnidad` la conserva (`altaActivo.ts:~283`).
+- (c) La copia no se anuncia en `aria-live` aparte; el `role="status"` de `CopiarDeParecido.tsx:95` se monta y desmonta, y algunos lectores podrían no anunciarlo.
+- (d) El texto del buscador se conserva al reabrir y tras «registrar otro» (`CopiarDeParecido.tsx:47`).
+- (e) Falta probar que varias teclas en 250 ms den una sola petición (`CopiarDeParecido.test.tsx:175`).
+- (f) Falta probar copiar y luego reintentar tras un error de red (mismo `id`, sin `copiar_de`).
+- (g) Falta probar copiar con «Varias unidades» del admin.
+- (h) axe no está instalado.
+
+**Pendiente del humano:**
+- teléfono real a 375 px con el teclado abierto (que la lista del buscador no quede tapada) y el orden del Tab en un navegador real
+- lector de pantalla real
 
 ## T6 — Avisos con `toast` (req. 12–15)
 

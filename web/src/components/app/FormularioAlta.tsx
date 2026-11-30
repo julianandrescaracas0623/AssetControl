@@ -32,12 +32,14 @@ import { cn } from '@/lib/utils'
 // Spec 022, T4 (D1, D2, D4): marca, modelo y serial llevan «No aplica» (encendido si y solo
 // si el campo está vacío; se envía null); el subtipo empieza igual al nombre; «Guardar y
 // registrar otro» conserva solo categoría y ubicación (sin la marca «se conserva»).
+// Spec 022, T5 (D3): «Copiar de un parecido» (`CampoCopiar`) copia solo nombre y categoría
+// para los dos roles y va después del código y antes de Nombre; sin duplicado del servidor.
 
 export const NOTA_REGISTRAR_OTRO = 'Conserva categoría y ubicación. Lo demás vuelve a empezar.'
 
-/** Pasa al primer dato después del código (Nombre o, si se duplica, Ubicación). */
+/** Pasa a Nombre (salta «Copiar de un parecido»: el lector USB no copia). */
 function siguienteDespuesDelCodigo() {
-  ;(document.getElementById('nombre') ?? document.getElementById('ubicacion'))?.focus()
+  document.getElementById('nombre')?.focus()
 }
 
 /** Atajo de teclado en un botón (solo visible en escritorio; no cambia el nombre accesible). */
@@ -254,46 +256,31 @@ function ConNoAplica({ alta, campo, etiqueta, children }: { alta: AltaActivo; ca
 }
 
 /** Serial, marca, modelo, subtipo y fecha. Abiertos (escritorio) o plegados (teléfono). */
-export function MasDatos({
-  alta,
-  plegable = false,
-  soloSerial = false,
-}: {
-  alta: AltaActivo
-  plegable?: boolean
-  /** Al duplicar (contador), lo demás lo copia el servidor. */
-  soloSerial?: boolean
-}) {
+export function MasDatos({ alta, plegable = false }: { alta: AltaActivo; plegable?: boolean }) {
   const { campos, errores } = alta
   const campos_ = (
     <>
-      {!soloSerial && (
-        <>
-          <MarcoCampo id="marca" etiqueta="Marca">
-            <ConNoAplica alta={alta} campo="marca" etiqueta="Marca">
-              <InputSugerido campo="marca" id="marca" value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
-            </ConNoAplica>
-          </MarcoCampo>
-          <MarcoCampo id="modelo" etiqueta="Modelo">
-            <ConNoAplica alta={alta} campo="modelo" etiqueta="Modelo">
-              <InputSugerido campo="modelo" id="modelo" value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
-            </ConNoAplica>
-          </MarcoCampo>
-          <MarcoCampo id="subtipo" etiqueta="Subtipo" ayuda="Empieza igual al nombre; añade el detalle.">
-            <InputSugerido campo="subtipo" id="subtipo" value={campos.subtipo} onChange={(e) => alta.cambiar('subtipo', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="subtipo-ayuda" className={claseControlAlta(alta, 'subtipo')} />
-          </MarcoCampo>
-        </>
-      )}
+      <MarcoCampo id="marca" etiqueta="Marca">
+        <ConNoAplica alta={alta} campo="marca" etiqueta="Marca">
+          <InputSugerido campo="marca" id="marca" value={campos.marca} onChange={(e) => alta.cambiar('marca', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'marca')} />
+        </ConNoAplica>
+      </MarcoCampo>
+      <MarcoCampo id="modelo" etiqueta="Modelo">
+        <ConNoAplica alta={alta} campo="modelo" etiqueta="Modelo">
+          <InputSugerido campo="modelo" id="modelo" value={campos.modelo} onChange={(e) => alta.cambiar('modelo', e.target.value)} maxLength={120} autoComplete="off" className={claseControlAlta(alta, 'modelo')} />
+        </ConNoAplica>
+      </MarcoCampo>
+      <MarcoCampo id="subtipo" etiqueta="Subtipo" ayuda="Empieza igual al nombre; añade el detalle.">
+        <InputSugerido campo="subtipo" id="subtipo" value={campos.subtipo} onChange={(e) => alta.cambiar('subtipo', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="subtipo-ayuda" className={claseControlAlta(alta, 'subtipo')} />
+      </MarcoCampo>
       <MarcoCampo id="serial" etiqueta="Serial" ayuda="No tiene que ser único.">
         <ConNoAplica alta={alta} campo="serial" etiqueta="Serial">
           <Input id="serial" value={campos.serial} onChange={(e) => alta.cambiar('serial', e.target.value)} maxLength={120} autoComplete="off" aria-describedby="serial-ayuda" className={claseControlAlta(alta, 'serial', 'font-mono')} />
         </ConNoAplica>
       </MarcoCampo>
-      {!soloSerial && (
-        <MarcoCampo id="fecha" etiqueta="Fecha de compra" error={errores.fecha}>
-          <Fecha id="fecha" value={campos.fecha} onChange={(e) => alta.cambiar('fecha', e.target.value)} aria-invalid={Boolean(errores.fecha)} aria-describedby={errores.fecha ? 'fecha-error' : undefined} className={claseControlAlta(alta, 'fecha')} />
-        </MarcoCampo>
-      )}
+      <MarcoCampo id="fecha" etiqueta="Fecha de compra" error={errores.fecha}>
+        <Fecha id="fecha" value={campos.fecha} onChange={(e) => alta.cambiar('fecha', e.target.value)} aria-invalid={Boolean(errores.fecha)} aria-describedby={errores.fecha ? 'fecha-error' : undefined} className={claseControlAlta(alta, 'fecha')} />
+      </MarcoCampo>
     </>
   )
 
@@ -316,19 +303,21 @@ export function MasDatos({
   )
 }
 
-/** «Copiar de un parecido» en la columna derecha. El contador no ve el precio copiado (P13). */
-export function TarjetaCopiar({ alta, rol, claseBoton }: { alta: AltaActivo; rol: Rol; claseBoton?: string }) {
+export const AYUDA_COPIAR = 'Copia nombre y categoría'
+
+/**
+ * «Copiar de un parecido» (spec 022, T5, D3): igual para los dos roles; solo nombre y
+ * categoría (el precio no se copia para nadie). Va después del código y antes de Nombre.
+ */
+export function CampoCopiar({ alta, className, claseBoton }: { alta: AltaActivo; className?: string; claseBoton?: string }) {
   return (
-    <Panel>
-      <div className="flex flex-col gap-2">
-        <CopiarDeParecido onCopiar={alta.copiar} copiado={alta.copiado} className={cn('h-control bg-card md:h-control', claseBoton)} />
-        <p className="text-etiqueta font-normal text-muted-foreground">
-          {rol === 'admin'
-            ? 'Copia nombre, categoría, marca, modelo, subtipo y precio; el código nunca.'
-            : 'Al copiar, el precio lo copia el servidor y no se muestra.'}
-        </p>
-      </div>
-    </Panel>
+    <CopiarDeParecido
+      onCopiar={alta.copiar}
+      copiado={alta.copiado}
+      ayuda={AYUDA_COPIAR}
+      claseContenedor={className}
+      className={cn('h-control bg-card md:h-control', claseBoton)}
+    />
   )
 }
 
@@ -362,7 +351,7 @@ export function Resumen({
   ubicaciones: Ubicacion[]
   children?: ReactNode
 }) {
-  const { campos, copiado, duplicando } = alta
+  const { campos } = alta
   const precio = aPrecioCanonico(campos.precio)
   const codigo = normalizarCodigo(campos.codigo)
   return (
@@ -373,8 +362,8 @@ export function Resumen({
           datos={[
             // Spec 020, T7: el «—» sin código va en la fuente normal, como el resto.
             { rotulo: 'Código', valor: codigo ?? '—', tipo: codigo ? 'codigo' : 'texto' },
-            { rotulo: 'Nombre', valor: <span className="block truncate">{(duplicando ? copiado?.nombre : campos.nombre.trim()) || '—'}</span> },
-            { rotulo: 'Categoría', valor: (duplicando ? copiado?.categoria.nombre : categorias.find((c) => c.id === campos.categoria)?.nombre) || '—' },
+            { rotulo: 'Nombre', valor: <span className="block truncate">{campos.nombre.trim() || '—'}</span> },
+            { rotulo: 'Categoría', valor: categorias.find((c) => c.id === campos.categoria)?.nombre || '—' },
             { rotulo: 'Ubicación', valor: <span className="block truncate">{(campos.ubicacion && rutaDe(ubicaciones, campos.ubicacion)) || '—'}</span> },
             // El contador no recibe el rótulo ni un hueco (P13).
             rol === 'admin' && { rotulo: 'Precio', valor: precio ? formatCOP(precio) : '—', tipo: 'cifra' },

@@ -1,4 +1,4 @@
-import { RefreshCw, X } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -7,10 +7,10 @@ import {
   AvisoRegistrado,
   CampoCategoria,
   CampoCodigo,
+  CampoCopiar,
   MasDatos,
   NotaRegistrarOtro,
   Resumen,
-  TarjetaCopiar,
   TarjetaFoto,
   TeclaBoton,
   VariasUnidades,
@@ -43,13 +43,16 @@ import { useRol } from '@/lib/sesion'
 // escritorio enlaza aquí con `?codigo=` y /contar/nuevo redirige con su query). El código
 // de la URL llega cargado y el cursor empieza en Nombre; la ubicación empieza en la sala
 // donde se está contando, si hay una. El contador escribe el precio y después no lo ve:
-// no está en el resumen ni en «Activo creado»; al copiar de un parecido lo copia el
-// servidor (con nombre y categoría) y aquí solo se elige la ubicación y el serial, como en
-// el alta del conteo. «Varias unidades iguales» deja el precio a la vista: solo el admin.
+// no está en el resumen ni en «Activo creado». «Varias unidades iguales» deja el precio a la
+// vista: solo el admin.
 // Solo un código válido de la URL entra al campo. Si se llegó desde el conteo (state
 // `{ desde: 'conteo' }`), «Volver al conteo» sustituye a «Cancelar» y sale en «Activo creado».
 // Spec 022, T1 (D5): al guardar con errores (de la web o del servidor), la pantalla va al
 // primero en el orden visual (`useIrAlPrimerError` del kit).
+// Spec 022, T5 (D3, req. 11): «Copiar de un parecido» copia solo nombre y categoría, igual
+// para los dos roles (los dos escriben el precio; el alta no lleva `copiar_de`). Va al
+// principio de «Datos del activo», después del código y antes de Nombre, en todos los
+// anchos: un solo lugar en el DOM, en el orden del teclado y junto a lo que rellena.
 
 const FORMULARIO = 'registrar-activo'
 const RUTA_CONTEO = '/contar/escanear'
@@ -81,7 +84,7 @@ export default function RegistrarActivo() {
   const { state } = useLocation()
   const desdeConteo = (state as { desde?: unknown } | null)?.desde === 'conteo'
   const { sala } = useSalaDeTrabajo()
-  const alta = useAltaActivo({ rol, codigoInicial, ubicacionPorDefecto: sala })
+  const alta = useAltaActivo({ codigoInicial, ubicacionPorDefecto: sala })
   const categorias = useCategorias()
   const ubicaciones = useUbicaciones()
   const movil = useIsMobile()
@@ -89,7 +92,7 @@ export default function RegistrarActivo() {
   const [registrado, setRegistrado] = useState<Activo | null>(null)
   const codigoRef = useRef<HTMLInputElement>(null)
   const formulario = useRef<HTMLFormElement>(null)
-  const { campos, errores, copiado, duplicando } = alta
+  const { campos, errores } = alta
   const esAdmin = rol === 'admin'
   const conVarias = esAdmin && varias
 
@@ -223,49 +226,33 @@ export default function RegistrarActivo() {
 
               <Paso n={2} titulo="Datos del activo" nota="Solo se teclean nombre y precio; lo demás se elige.">
                 <div className="grid gap-4 md:grid-cols-2">
-                  {duplicando ? (
-                    <Aviso
-                      tono="info"
-                      titulo={`Se copia de ${copiado!.nombre}`}
-                      className="md:col-span-2"
-                      accion={
-                        <Boton variante="fantasma" icono={<X />} className="-ml-2 px-2 text-brand-strong" onClick={alta.quitarCopia}>
-                          Quitar la copia
-                        </Boton>
-                      }
-                    >
-                      Nombre, categoría ({copiado!.categoria.nombre}), marca, modelo y precio se copian del original. El precio solo lo ven los administradores.
-                    </Aviso>
-                  ) : (
-                    <>
-                      <MarcoCampo id="nombre" etiqueta="Nombre" obligatorio error={errores.nombre}>
-                        <InputSugerido
-                          campo="nombre"
-                          id="nombre"
-                          value={campos.nombre}
-                          onChange={(e) => alta.cambiar('nombre', e.target.value)}
-                          maxLength={120}
-                          autoComplete="off"
-                          aria-required
-                          aria-invalid={Boolean(errores.nombre)}
-                          aria-describedby={errores.nombre ? 'nombre-error' : undefined}
-                          className={claseControlAlta(alta)}
-                        />
-                      </MarcoCampo>
-                      <Campo
-                        id="precio"
-                        tipo="dinero"
-                        etiqueta="Precio de compra (COP)"
-                        obligatorio
-                        error={errores.precio}
-                        ayuda={esAdmin ? 'Solo lo ven los administradores.' : 'Después de guardar, solo lo verán los administradores.'}
-                        value={campos.precio}
-                        onChange={(e) => alta.cambiar('precio', e.target.value)}
-                        autoComplete="off"
-                      />
-                      <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
-                    </>
-                  )}
+                  <CampoCopiar alta={alta} className="md:col-span-2" />
+                  <MarcoCampo id="nombre" etiqueta="Nombre" obligatorio error={errores.nombre}>
+                    <InputSugerido
+                      campo="nombre"
+                      id="nombre"
+                      value={campos.nombre}
+                      onChange={(e) => alta.cambiar('nombre', e.target.value)}
+                      maxLength={120}
+                      autoComplete="off"
+                      aria-required
+                      aria-invalid={Boolean(errores.nombre)}
+                      aria-describedby={errores.nombre ? 'nombre-error' : undefined}
+                      className={claseControlAlta(alta)}
+                    />
+                  </MarcoCampo>
+                  <Campo
+                    id="precio"
+                    tipo="dinero"
+                    etiqueta="Precio de compra (COP)"
+                    obligatorio
+                    error={errores.precio}
+                    ayuda={esAdmin ? 'Solo lo ven los administradores.' : 'Después de guardar, solo lo verán los administradores.'}
+                    value={campos.precio}
+                    onChange={(e) => alta.cambiar('precio', e.target.value)}
+                    autoComplete="off"
+                  />
+                  <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
                   <MarcoCampo
                     id="ubicacion"
                     etiqueta="Ubicación"
@@ -285,14 +272,13 @@ export default function RegistrarActivo() {
                     />
                   </MarcoCampo>
                 </div>
-                <MasDatos alta={alta} soloSerial={duplicando} />
+                <MasDatos alta={alta} />
               </Paso>
             </Panel>
           </form>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-          <TarjetaCopiar alta={alta} rol={rol} />
           <TarjetaFoto alta={alta} />
           <Resumen alta={alta} rol={rol} categorias={categorias.data ?? []} ubicaciones={ubicaciones.data ?? []}>
             {!esAdmin && (
