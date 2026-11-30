@@ -58,6 +58,50 @@ uv run python -c "import secrets; print(secrets.token_urlsafe(32))"   # APP_DB_P
 - **Pausa por inactividad:** tras 7 días sin uso el proyecto se pausa y la app responde error de base. **Antes de cada conteo**, entra al panel de Supabase y reactívalo; comprueba `https://<tu-dominio>/api/ready`.
 - **Sin copias garantizadas:** el respaldo manual de la sección 8 es **obligatorio** antes y después de cada conteo.
 
+### 3.1 Límites del plan Supabase Free
+
+Producción usa Supabase Free solo como PostgreSQL y Storage (bucket privado `fotos`), con **datos reales de la clínica desde el 2026-11-29**. Datos tomados de la documentación oficial el **2026-11-30**; Supabase puede cambiarlos: vuelve a mirar las fuentes antes de decidir.
+
+| Tema | Límite en Free | Fuente |
+|---|---|---|
+| Tamaño de la base | Cuota de 500 MB por proyecto, a efectos de facturación (uso justo medido por el tamaño medio diario de la organización). Si se supera de forma continua, tras un periodo de gracia puede responder 402, pasar a solo lectura o pausarse. | [database-size](https://supabase.com/docs/guides/platform/database-size), [pricing](https://supabase.com/pricing), [billing-faq](https://supabase.com/docs/guides/platform/billing-faq) |
+| Disco | 2 GB fijos, sin autoescalado. Al 95 % la base pasa a **solo lectura** (SQLSTATE `25006`) y vuelve al bajar; si el disco se llena, Postgres se apaga hasta pasar a Pro. El WAL también ocupa disco. | [database-size](https://supabase.com/docs/guides/platform/database-size) |
+| Storage | 1 GB incluido; 50 MB máximo por archivo (en Free no se puede ampliar); sin transformación de imágenes. | [pricing](https://supabase.com/pricing), [file-limits](https://supabase.com/docs/guides/storage/uploads/file-limits) |
+| Egreso | 5 GB sin caché + 5 GB en caché, cuota de la **organización** compartida entre base y Storage. | [pricing](https://supabase.com/pricing) |
+| Respaldos | **Sin respaldos automáticos ni PITR.** Supabase recomienda exportar periódicamente y guardar copias fuera del proveedor. Sus respaldos no incluyen los objetos de Storage. | [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing) |
+| Pausa | Un proyecto Free se pausa tras **1 semana de inactividad**; los de pago no se pausan. **Sin confirmar:** la documentación leída no define qué cuenta como actividad ni si una pausa larga arriesga los datos. | [pricing](https://supabase.com/pricing), [billing-on-supabase](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Proyectos | 2 proyectos Free activos por organización (los pausados no cuentan; se cuentan en todas las organizaciones donde el usuario es Owner o Admin). Un solo plan por organización. | [billing-on-supabase](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Cómputo (Nano) | Hasta 0,5 GB de RAM, CPU compartida, 60 conexiones directas; pooler (Supavisor) de 200 clientes con *pool* por defecto de 15. «Sujeto a cambios». | [compute-and-disk](https://supabase.com/docs/guides/platform/compute-and-disk) |
+| Otros | Sin SLA; soporte solo comunitario; logs con 1 día de retención. | [pricing](https://supabase.com/pricing) |
+
+**Qué significa para AssetControl:**
+
+- **Sin respaldos automáticos:** el respaldo manual de la sección 8 es el **único** respaldo que existe. Se hace **antes y después de cada conteo**, con las fotos y logos (8.5), y la copia se guarda fuera de Supabase. Si nadie lo hace, un fallo del proyecto pierde los datos de la clínica.
+- **Pausa por inactividad:** riesgo real para producción. Si la clínica no usa la app durante 7 días, el proyecto se pausa y la app responde error de base hasta que alguien lo reactive desde el panel. Como no está confirmado qué cuenta como actividad, no hay que suponer que el uso normal de la app la evita.
+- **Disco de 2 GB y solo lectura al 95 %:** si se llega, el conteo deja de poder guardar verificaciones (la base rechaza escrituras con `25006`) en mitad de una jornada. El WAL suma al disco aunque la base sea pequeña: hay que mirar el reparto base/WAL/sistema, no solo el tamaño de la base.
+- **Fotos y logos:** cuentan contra 1 GB de Storage (unas 3.000 fotos, sección 3, punto 4) y cada descarga de una foto o un logo, incluida la descarga del bucket para el respaldo (8.5), cuenta contra el egreso de 5 GB del mes, compartido con la base.
+- **Conexiones frente a gunicorn:** `backend/gunicorn.conf.py:18-20` fija `workers = 2` y `threads = 4` (`gthread`). `create_engine` en `backend/app/db.py:278-286` no fija `pool_size` ni `max_overflow`, así que usa los valores por defecto de SQLAlchemy (`QueuePool`: 5 + 10), con un engine por proceso (`preload_app = False`, `backend/gunicorn.conf.py:26`) y `pool_recycle` de 30 min (`backend/app/db.py:101`). Cálculo:
+  - Con 4 hilos por proceso, lo normal es **hasta 8 conexiones a la vez** (2 × 4), y el *pool* conserva abiertas las que se usaron, como mucho 5 por proceso: **normalmente hasta 8 en reposo, 10 como máximo**.
+  - Techo teórico de SQLAlchemy: 2 × (5 + 10) = **30**, solo si un proceso abriera más conexiones que hilos.
+  - Durante un despliegue en Coolify pueden convivir el contenedor viejo y el nuevo (hasta **20 en reposo**); un respaldo o una migración desde la PC suma una o dos más.
+  - Frente a los límites: muy por debajo de los 200 clientes del pooler y de las 60 conexiones directas, pero **del mismo orden que el *pool* por defecto de 15** del pooler. **Sin confirmar:** si ese 15 se aplica por usuario y base en modo sesión, y qué pasa al superarlo (esperar o rechazar). Hoy no se cambia nada; si aparecen esperas o errores de conexión, primero medir (access log de gunicorn) y después decidir.
+
+**Lista de comprobación en el panel** (el humano, antes de cada conteo y al menos una vez al mes):
+
+- [ ] **Tamaño de la base:** *Observability → Database reports*. Lejos de 500 MB.
+- [ ] **Disco y WAL:** *Project Settings → Database* y *Project Settings → Infrastructure* (reparto base/WAL/sistema). Lejos del 95 % de 2 GB.
+- [ ] **Storage usado:** *Storage → Usage* y uso de la organización. Lejos de 1 GB. Límite de archivo en *Storage → Settings*.
+- [ ] **Egreso del mes:** uso de la organización ([dashboard/org/_/usage](https://supabase.com/dashboard/org/_/usage)). Lejos de 5 GB + 5 GB.
+- [ ] **Proyectos activos:** como mucho 2 en todas las organizaciones donde eres Owner o Admin (hoy «pruebas» y producción).
+- [ ] **Última actividad y pausa:** producción activa y sin aviso de pausa; `https://<tu-dominio>/api/ready` responde `{"status": "ok"}`. Anota la fecha de la última actividad.
+- [ ] **Facturación:** plan y avisos de cuota en [dashboard/org/_/billing](https://supabase.com/dashboard/org/_/billing).
+
+**Decisiones pendientes del humano:**
+
+- (a) **Plan:** seguir en Free con datos reales de la clínica o pasar a un plan de pago (los de pago no se pausan). Lo que incluye cada plan y los precios se consultan en [pricing](https://supabase.com/pricing) al decidir; este documento no los fija.
+- (b) **Pausa por inactividad:** cómo evitarla mientras se siga en Free. Es una decisión: no hay nada implementado para ello.
+- (c) **Dónde ensayar la restauración** con datos reales: pausar «pruebas» mientras dura un tercer proyecto, o un PostgreSQL local desechable (8.4, punto 4).
+
 ## 4. Preparar la base (una vez, desde tu PC)
 
 En una ventana de PowerShell nueva (las variables viven solo en esa ventana):
