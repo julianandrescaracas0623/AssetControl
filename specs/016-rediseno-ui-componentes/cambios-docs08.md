@@ -98,7 +98,7 @@ Lista consolidada para que el humano actualice `docs/08-diseno-visual.md`. Archi
 
 Comprobado contra el código de `web/src/` el 2026-11-30. Lo que no coincide con el código o contradice el diseño aprobado no se escribió en docs/08:
 
-- **1 (parte)** — `--primary` cobalto `#2B50E0` y retirar la «opción A»: el código ya lo tiene (`web/src/index.css:117`), pero contradice la decisión del humano del 2026-11-13 que docs/08 registra como diseño aprobado («botón principal neutro oscuro (opción A)», encabezado, §2.1 y §10.2). Queda como pregunta para el humano. Sí se aplicaron `--page` y `--ink`.
+- **1 (parte)** — `--primary` cobalto `#2B50E0` y retirar la «opción A»: el código ya lo tiene (`web/src/index.css:117`), pero contradice la decisión del humano del 2026-11-13 que docs/08 registra como diseño aprobado («botón principal neutro oscuro (opción A)», encabezado, §2.1 y §10.2). Queda como pregunta para el humano. Sí se aplicaron `--page` y `--ink`. — Resuelto 2026-11-30: el humano confirma cobalto; aplicado en docs/08.
 - **12 (parte)** — «No es el informe» no es una insignia: es texto del contexto de `Cifra` (`components/kit/Cifra.tsx:84`); se escribió así. `ThreeFiguresCard` y `LiveValueCard` no se borraron: siguen como envoltorios de `CifrasCongeladas` y `Cifra` (`components/app/FigureCards.tsx`).
 - **21** — Ya estaba en docs/08 §8 («Avisos del alta con `toast`», spec 022): no se duplicó.
 - **24 (parte)** — «tarjetas de Activos en dos columnas en teléfono»: no confirmado (Activos usa su `TarjetaActivo` propia; el `grid-cols-2` es de la tarjeta por defecto de `TablaDatos`).

@@ -4,7 +4,7 @@
 
 **Dirección (decidida por el humano, 2026-11-11)**: AssetControl es un sistema de gestión de activos y debe verse **profesional**. Estilo **SaaS moderno y sobrio**, inspirado (no copiado) en paneles como los de Stripe, Linear o Vercel: barra lateral, encabezado con buscador, tarjetas de indicadores, tablas limpias con filtros, mucho espacio en blanco y tipografía cuidada. Base neutra (grises tipo zinc/slate de shadcn), **un acento contenido** y estados semánticos discretos. La marca es la del producto, no la de la clínica, **en la app**; en los informes exportados (Excel y PDF) van el nombre, los datos y el logo de la empresa congelados al cierre (spec 013, decisión del humano 2026-11-16). Los colores viven como variables de tema (Tailwind/shadcn) para cambiarlos sin tocar pantallas.
 
-**Diseño aprobado (decisión del humano, 2026-11-13)**: el humano aprobó la propuesta visual **"Grafito y Cobalto"** como el diseño que se usará. Vive en el lienzo de diseño [AssetControl — Diseño de la aplicación](https://claude.ai/artifact/JL51wegLrd1sJ2W7heqvMe) (sistema visual, 14 pantallas de administración y 10 de conteo a 375 px) y es la referencia para la spec de sistema de diseño y app shell (sección 11). Decide: base zinc, acento cobalto `#2B50E0`, botón principal neutro oscuro (opción A), fuente Geist / Geist Mono (dependencia pendiente de aprobar en esa spec) y la entrada **Registrar activo** en administración (4.1, 4.3, 7.7). El lienzo es una maqueta: no reemplaza la verificación en navegador real a 375 y 1440 px con componentes reales (sección 11, paso 3). Si choca con este documento, manda este documento hasta que se actualice.
+**Diseño aprobado (decisión del humano, 2026-11-13)**: el humano aprobó la propuesta visual **"Grafito y Cobalto"** como el diseño que se usará. Vive en el lienzo de diseño [AssetControl — Diseño de la aplicación](https://claude.ai/artifact/JL51wegLrd1sJ2W7heqvMe) (sistema visual, 14 pantallas de administración y 10 de conteo a 375 px) y es la referencia para la spec de sistema de diseño y app shell (sección 11). Decide: base zinc, acento cobalto `#2B50E0`, botón principal neutro oscuro (opción A; el humano la cambió el 2026-11-30 a cobalto, ver 2.1), fuente Geist / Geist Mono (dependencia pendiente de aprobar en esa spec) y la entrada **Registrar activo** en administración (4.1, 4.3, 7.7). El lienzo es una maqueta: no reemplaza la verificación en navegador real a 375 y 1440 px con componentes reales (sección 11, paso 3). Si choca con este documento, manda este documento hasta que se actualice.
 
 **Implementado en la web (spec 001b, 2026-11-14)**: tema, fuente, componentes de shadcn/ui, `AdminShell`, `CountShell`, buscador global y maquetas con datos ficticios de Inicio, Activos, Registrar activo, Informe y el flujo de conteo (`specs/001b-sistema-de-diseno/tasks.md`). Rutas de las maquetas: `/admin`, `/admin/activos`, `/admin/activos/nuevo`, `/admin/activos/:codigo`, `/admin/sesiones/:id/informe`, `/contar`, `/contar/escanear`, `/contar/escribir`, `/contar/activo/:codigo`, `/contar/verificado/:codigo`, `/contar/no-confirmado/:codigo`, `/contar/nuevo?codigo=`, `/contar/pendientes`; galería en `/dev/componentes`; estado simulado con `?estado=`. Desde la spec 002b las maquetas exigen sesión real (`/login`) y el rol sale de ella (ya no hay `?rol=`). Verificación: 48 combinaciones de ruta y ancho (375 y 1440 px) sin scroll horizontal ni infracciones WCAG 2.1 AA de axe-core, contraste incluido.
 
@@ -33,8 +33,8 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 | Texto | `--foreground` | `#09090B` | Texto principal y cifras |
 | Texto secundario | `--muted-foreground` | `#52525B` | Ayudas, metadatos, encabezados de tabla |
 | Superficie suave | `--muted` / `--accent` | `#F4F4F5` | Hover de fila, ítem activo del menú, chips neutros |
-| Botón principal | `--primary` | `#18181B` | Acción principal (una por pantalla) |
-| Texto sobre principal | `--primary-foreground` | `#FAFAFA` | Etiqueta del botón principal |
+| Botón principal | `--primary` | `#2B50E0` (cobalto; hover `--primary-hover` `#2443C4`) | Acción principal (una por pantalla) |
+| Texto sobre principal | `--primary-foreground` | `#FFFFFF` | Etiqueta del botón principal |
 | Tinta | `--ink` (propio; spec 016) / `--ink-foreground` | `#18181B` / `#FFFFFF` | Botón «fuerte» (`Boton variante="fuerte"`) y barras de las gráficas (`bg-ink`) |
 | Acento de marca (cobalto) | `--brand` (propio) | `#2B50E0` (6,3 : 1); suave `#EEF1FD`, borde `#C9D3FA`, fuerte `#2443C4` | Foco, enlaces, selección, barra de avance |
 | Éxito | `--success` (propio) | `#15803D` | Encontrado, guardado |
@@ -44,7 +44,7 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 | Borde de control | `--input` | `#8A8A93` (3,4 : 1) | Contorno de campos y casillas |
 | Anillo de foco | `--ring` | `#2B50E0` | Foco visible (2 px + 2 px de separación) |
 
-- **Botón principal** (decidido 2026-11-13: **opción A**): opción A neutro oscuro `#18181B`, como en el tema por defecto de shadcn, y el acento solo en foco, enlaces, selección y avance; opción B, el botón principal en el acento. A es más sobria y resiste mejor el sol directo. Nota (2026-11-30): en el código `--primary` es hoy cobalto `#2B50E0` (`web/src/index.css:117`) y `--primary-foreground` `#FFFFFF`; queda pendiente que el humano decida si se cambia esta decisión. Mientras tanto, la variante `fuerte` (`--ink`) es la que va en neutro oscuro.
+- **Botón principal** (decidido por el humano el 2026-11-30: **cobalto**): `--primary` `#2B50E0` con texto `#FFFFFF` (`--primary-foreground`), como en el código desde la spec 016 (D2). Sustituye la «opción A» del 2026-11-13 (principal en neutro oscuro `#18181B`). El neutro oscuro queda solo en la **Tinta** (`--ink` `#18181B`): la variante `fuerte` de `Boton`, las barras de las gráficas y otros elementos que no son la acción principal. El cobalto de marca (`--brand`) sigue en foco, enlaces, selección y avance.
 - **Estados discretos**: en badges y avisos se usa fondo muy suave (≈ 5–10 % del color) con texto e ícono del color sólido; el color sólido de fondo se reserva para la banda "Verificado" y la acción destructiva confirmada. Nunca van solos: siempre ícono + texto.
 - **Tono información** (spec 016, D7): cobalto suave, con la misma receta que los estados (fondo suave + borde + ícono + texto) en `Insignia`, `Aviso` y `Estado`. Lo usan, entre otros, los avisos del informe sobre los datos de la empresa («Sesión cerrada antes de guardar los datos de la empresa») y la insignia «Tiempo real» del valor actual.
 - El borde de control pasó de `#A1A1AA` (2,6 : 1, no cumplía) a `#8A8A93` (3,4 : 1). El borde decorativo `--border` no tiene que cumplir 3:1 porque no delimita controles.
@@ -303,7 +303,8 @@ Decisión del humano (2026-11-11): toda la aplicación, también `/admin/**`, se
 
 Consola de los desarrolladores de AssetControl, separada de la app de una clínica (rutas en 6.3, estados en 8). Mismo lenguaje visual y la densidad del admin (36 px desde `md`, 48 px por debajo).
 
-- **Acceso** (`/plataforma/entrar`): el mismo `MarcoAcceso` que el login de la clínica, con un rótulo junto a la marca; título «Iniciar sesión»; «Correo» y «Contraseña» (oculta, `current-password`); botón principal «Entrar» («Entrando…»). Sin «¿Olvidaste tu contraseña?» (la restablece el operador por CLI) ni invitación. Errores en un aviso arriba con el foco: «Correo o contraseña incorrectos.», «Demasiados intentos, espera … e intenta de nuevo.». El login lee los valores del formulario al enviar (no guarda la contraseña en estado) y, tras un error, borra la contraseña y conserva el correo.
+- **Marca** (decisión del humano, 2026-11-30): el texto **«AssetControl Dev»**, sin insignia ni color nuevo; distingue la consola del acceso de una clínica. En el acceso se compone de «AssetControl» de `MarcoAcceso` más el rótulo « Dev» (`MarcaPlataforma`, pasado como `marca`); en el marco (`PlataformaShell`), junto al logo, a 1440 px en la barra lateral y a 375 px en el encabezado.
+- **Acceso** (`/plataforma/entrar`): el mismo `MarcoAcceso` que el login de la clínica, con la marca «AssetControl Dev»; título «Iniciar sesión»; «Correo» y «Contraseña» (oculta, `current-password`); botón principal «Entrar» («Entrando…»). Sin «¿Olvidaste tu contraseña?» (la restablece el operador por CLI) ni invitación. Errores en un aviso arriba con el foco: «Correo o contraseña incorrectos.», «Demasiados intentos, espera … e intenta de nuevo.». El login lee los valores del formulario al enviar (no guarda la contraseña en estado) y, tras un error, borra la contraseña y conserva el correo.
 - **Marco a 1440 px** (`PlataformaShell`): barra lateral blanca de 256 px (no el `sidebar` de shadcn; no se colapsa) con la marca arriba, el rótulo «Módulos» y un ítem por módulo con el mismo estado activo que `AppShell` (4.1); abajo, tarjeta con iniciales, nombre y correo del desarrollador y «Cerrar sesión». Sin encabezado superior ni buscador. Contenido sobre `--page`, con máximo de 1320 px, como en `/app/**`.
 - **Marco a 375 px**: encabezado de 56 px con el logo y la marca y «Menú» (fantasma con ícono) a la derecha; «Menú» abre una hoja inferior (`Dialogo`) con los módulos y la cuenta; elegir un módulo la cierra.
 - **Sesión en el cliente**: el token de acceso vive solo en memoria (sin `localStorage` ni `sessionStorage`) y la consola tiene su propio cliente de consultas, separado del de la clínica. «Cerrar sesión» vacía la caché; si falla en el servidor, la sesión queda abierta y lo avisa.
@@ -393,7 +394,7 @@ El admin también puede usar `/contar/**` (con precio de referencia donde corres
 
 ### 6.3 Consola de plataforma (`/plataforma/**`; solo desarrolladores, spec 017)
 
-Marco propio (4.5), fuera de los de la clínica. Todas sus páginas llevan `<meta name="robots" content="noindex, nofollow">`.
+Marco propio (4.5), fuera de los de la clínica, con la marca «AssetControl Dev». Todas sus páginas llevan `<meta name="robots" content="noindex, nofollow">`.
 
 | Ruta | Pantalla | CU |
 |---|---|---|
@@ -693,7 +694,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 ### Decisiones `[PENDIENTE]` de diseño
 
 1. ~~Base neutra y hex definitivos~~: decidido 2026-11-13 (zinc + cobalto, sección 2.1). Falta medir contraste en la web real.
-2. ~~Botón principal~~: decidido 2026-11-13, neutro oscuro (opción A).
+2. ~~Botón principal~~: decidido 2026-11-13, neutro oscuro (opción A). Decidido por el humano el 2026-11-30: cobalto `#2B50E0` (2.1); el neutro oscuro queda en la variante `fuerte` (`--ink`).
 3. Fuente de producto: Geist / Geist Mono elegida en el diseño aprobado (2026-11-13); falta aprobar la dependencia (autoalojada) en la spec de sistema de diseño.
 4. Modo oscuro: dentro o fuera del MVP.
 5. Dependencias: `lucide-react` (ya instalada en la fundación), `react-router`, `cmdk`, `sonner` y las fuentes Geist **aprobadas en la spec 001b (D1)**. Siguen pendientes `@tanstack/react-table` (tablas, con la primera pantalla con datos) y `recharts` (gráficos del Inicio, spec 010).
