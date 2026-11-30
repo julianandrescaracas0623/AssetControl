@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1 y T2 HECHAS y aprobadas por el reviewer el 2026-11-29; sigue T3.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1, T2 y T3 HECHAS y aprobadas por el reviewer el 2026-11-29; sigue T4.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -96,7 +96,7 @@ Cambio visible: en Dar de baja y Reactivar, el aviso «Con «Otro», escribe una
 
 **Pendiente del humano:** en teléfono real, revisar Editar activo, Mover, Dar de baja y Reactivar (hoja inferior con el teclado) y Escribir con la barra fija. Revisar Safari iOS sin `scrollend`.
 
-## T3 — Ir al primer error en la consola `/plataforma` (req. 3)
+## T3 — Ir al primer error en la consola `/plataforma` (req. 3) — HECHA (aprobada por el reviewer, 2026-11-29)
 
 - **Resultado:** lo mismo que T2, en los formularios de la consola: `Entrar.tsx`, `NuevaEmpresa.tsx`, `EditarEmpresa.tsx` (`CamposFicha`), `EditarUsuario.tsx` y `RestablecerContrasena.tsx`. No cambia ni la sesión de la consola ni sus permisos.
 - **Archivos probables:** `web/src/routes/plataforma/Entrar.tsx`, `web/src/routes/plataforma/modulos/empresas/NuevaEmpresa.tsx`, `EditarEmpresa.tsx`, `CamposFicha.tsx`, `web/src/routes/plataforma/modulos/usuarios/EditarUsuario.tsx`, `RestablecerContrasena.tsx`, y sus pruebas.
@@ -106,6 +106,34 @@ Cambio visible: en Dar de baja y Reactivar, el aviso «Con «Otro», escribe una
 - **Verificación:** `cd web && npm test -- plataforma empresas usuarios`, `npm test`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** T1. Puede ir antes o después de T2, nunca a la vez que una tarea que toque los mismos archivos.
 - **Agente y revisión:** designer; reviewer.
+
+### Inventario final de T3
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer. Web: 103 archivos / 1645 pruebas en verde; lint y typecheck limpios. Capturas `t3-*` en `specs/022-alta-rapida-telefono/capturas/`, con la API de la consola simulada (datos sintéticos).
+
+| Formulario | Pieza o «ya cumple» | Validación de la web | Error del servidor que lleva al campo | Prueba |
+|---|---|---|---|---|
+| Entrar | ya cumple (`required` sin `noValidate`) | — | ninguno: los errores son genéricos y van al aviso; ningún campo queda marcado | `plataforma.test.tsx`, «Entrar: ir al primer error (022-T3)» |
+| Nueva empresa | pieza | ficha, nombre y correo del admin, contraseñas | `email_en_uso` → correo del admin; 422 con `campo` | `empresas.test.tsx`, «consola, empresas: ir al primer error (022-T3)» |
+| Editar empresa | pieza | ficha | 422 con `campo` | ídem, «editar empresa» |
+| `CamposFicha` | sin cambios: sus `Campo` ya llevan `aria-invalid`; la pieza la usan quienes lo montan | — | — | orden visual (Dirección antes que NIT) en `empresas.test.tsx` |
+| Editar usuario | pieza | nombre | 422 `nombre` o `rol` → su campo | `editarUsuario.test.tsx`, «Editar usuario: ir al primer error (022-T3)» |
+| Restablecer contraseña | pieza | vacía, corta, larga, no coinciden | `contrasena_*`, `contrasenas_distintas` → su campo | `restablecerContrasena.test.tsx`, «Restablecer contraseña: ir al primer error (022-T3)» |
+
+El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el foco como antes. No cambian textos, sesión, permisos ni lo que se vacía.
+
+**Deuda de T3:**
+- (a) Las pruebas de foco que ya había en `empresas.test.tsx` dependen del reloj real de 700 ms. Es la misma deuda (d) de T2.
+- (b) Carrera de Radix: al cerrarse `Confirmar` en `EditarUsuario` y `RestablecerContrasena`, el foco vuelve al botón del pie, fuera del form. Es preexistente y sin efecto con red real. El arreglo sería `onCloseAutoFocus` en el kit, fuera de T3.
+- (c) Las pruebas «escribir no mueve el foco» de `editarUsuario.test.tsx:452` y `restablecerContrasena.test.tsx:609` marcan un solo campo, así que no detectarían un efecto que dependa de `errores`. Solo lo detecta la de `NuevaEmpresa`.
+- (d) El error del logo en `NuevaEmpresa.tsx:150-155` conserva su foco propio y `BloqueLogo` no pone `aria-invalid`, así que queda fuera de la pieza.
+- (e) La burbuja de validación nativa de Entrar no se ve en una captura headless.
+
+**Pendiente del humano:**
+- En un teléfono real a 375 px: los diálogos Editar usuario y Restablecer contraseña con el teclado abierto, y Nueva empresa hasta «Primer admin».
+- Safari iOS sin `scrollend`.
+- Lector de pantalla real tras un 422.
+- Un 422 real después de `Confirmar`, en el navegador.
 
 ## T4 — Campos del alta: «No aplica», subtipo, sugerencias y «Guardar y registrar otro» (req. 4–6a)
 

@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { CampoContrasena, POLITICA_CONTRASENA } from '@/components/app/CampoContrasena'
-import { Aviso, Boton, Campo, EncabezadoPagina, Panel } from '@/components/kit'
+import { Aviso, Boton, Campo, EncabezadoPagina, Panel, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi } from '@/lib/api/cliente'
 import { apiPlataforma } from '@/lib/api/plataforma'
 
@@ -44,6 +44,9 @@ import { EditarEmpresa } from './EditarEmpresa'
 // - Si el logo falla, la empresa ya existe y no se deshace: el formulario se cambia por el aviso
 //   «Empresa creada; el logo no se pudo subir» con el motivo; el reintento es desde «Editar
 //   empresa». El formulario ya no existe, así que el POST de creación no se vuelve a llamar.
+// - Spec 022, T3 (D5): al crear con errores (de la web o el campo que señala el servidor), la
+//   pantalla va al primero en el orden visual con la pieza del kit (`useIrAlPrimerError`). El
+//   aviso general y el logo que no cabe siguen recibiendo el foco como antes.
 
 const RUTA_LISTA = '/plataforma/empresas'
 const AVISO_CAMBIO = 'El admin deberá cambiar esta contraseña al entrar.'
@@ -84,14 +87,16 @@ function Formulario({ empresaId, onTerminado }: { empresaId: string; onTerminado
   const primerEnvio = useRef<EmpresaNueva | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const avisoRef = useRef<HTMLDivElement>(null)
-  const [foco, setFoco] = useState<{ campo: CampoAlta | 'aviso' | 'logo'; n: number } | null>(null)
+  const [foco, setFoco] = useState<{ campo: 'aviso' | 'logo'; n: number } | null>(null)
+  // Cada intento de crear con errores de campo sube `intento`: la pieza del kit lleva al primero.
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formRef, intento)
 
-  // Foco al primer error (o al aviso general): el lector lo anuncia y se corrige sin buscarlo.
+  // Foco al aviso general o al logo: el lector lo anuncia y se corrige sin buscarlo.
   useEffect(() => {
     if (!foco) return
     if (foco.campo === 'aviso') avisoRef.current?.focus()
-    else if (foco.campo === 'logo') document.getElementById(idElegirLogo('alta'))?.focus()
-    else document.getElementById(idCampo(foco.campo))?.focus()
+    else document.getElementById(idElegirLogo('alta'))?.focus()
   }, [foco])
 
   function quitarError(campo: CampoAlta) {
@@ -134,8 +139,7 @@ function Formulario({ empresaId, onTerminado }: { empresaId: string; onTerminado
     setErrorGeneral(null)
     setErrores(validado.errores)
     if (!validado.ficha || !validado.admin) {
-      const primero = (Object.keys(validado.errores) as CampoAlta[])[0]
-      setFoco({ campo: primero, n: Date.now() })
+      setIntento((n) => n + 1)
       return
     }
     enCurso.current = true
@@ -186,7 +190,7 @@ function Formulario({ empresaId, onTerminado }: { empresaId: string; onTerminado
       const error = errorDeAlta(e)
       if (error.tipo === 'campo') {
         setErrores({ [error.campo]: error.mensaje })
-        setFoco({ campo: error.campo, n: Date.now() })
+        setIntento((n) => n + 1)
       } else {
         setErrorGeneral(error.mensaje)
         setFoco({ campo: 'aviso', n: Date.now() })

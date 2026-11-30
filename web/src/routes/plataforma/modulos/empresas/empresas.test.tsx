@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Esquemas } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json } from '@/test/sesion'
 
 import { errorDeAlta, errorDeFicha, errorDeLogo, filtrarEmpresas, nombreRepetido, validarAlta } from './api'
@@ -1016,5 +1017,144 @@ describe('reglas del módulo (api.ts)', () => {
     })
     // Un campo que no es de la ficha (p. ej. del admin) no se pinta en un campo inexistente.
     expect(errorDeFicha(new ErrorApi(422, 'campo_invalido', 'x', undefined, { error: { campo: 'admin.email' } })).tipo).toBe('general')
+  })
+})
+
+// Spec 022, T3 (req. 3, D5): Nueva empresa y Editar empresa (con `CamposFicha`) van al primer
+// campo con error en el orden visual al intentar guardar (desplazan y ponen el foco), también
+// con el campo que señala el servidor. Escribir no mueve el foco. Sin la espera real de 700 ms
+// (`scrollend` emitido a mano).
+describe('consola, empresas: ir al primer error (022-T3)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const pulsar = (boton: HTMLElement) => {
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+  const crear = () => pulsar(screen.getByRole('button', { name: 'Crear empresa' }))
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`nueva empresa, ${pantalla}: vacía va al nombre; con la ficha llena, al nombre del admin`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      const { f } = abrir('/plataforma/empresas/nueva')
+      await h1('Nueva empresa')
+      crear()
+      await vigilar.enfocado(campo(/^Nombre o razón social/), { reducido })
+
+      fireEvent.change(campo(/^Nombre o razón social/), { target: { value: 'Clínica Nueva' } })
+      fireEvent.change(campo(/^Dirección/), { target: { value: 'Calle 5 # 10-20, Cartago' } })
+      crear()
+      await vigilar.enfocado(campo(/^Nombre\*?$/), { reducido })
+      expect(llamadas(f, '/api/plataforma/empresas', 'POST')).toHaveLength(0)
+    })
+  }
+
+  it('nueva empresa: sigue el orden visual de la ficha (Dirección vacía antes que el NIT mal)', async () => {
+    abrir('/plataforma/empresas/nueva')
+    await h1('Nueva empresa')
+    llenarPaso1()
+    fireEvent.change(campo(/^Dirección/), { target: { value: '' } })
+    fireEvent.change(campo(/^NIT/), { target: { value: '900123456-1' } })
+    crear()
+    await vigilar.enfocado(campo(/^Dirección/))
+    expect(campo(/^NIT/).getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('nueva empresa: 409 email_en_uso lleva al correo del admin', async () => {
+    abrir('/plataforma/empresas/nueva', {
+      extra: (url, init) =>
+        url === '/api/plataforma/empresas' && init.method === 'POST'
+          ? errorApi(409, 'email_en_uso', 'Ese correo ya está en uso. Usa otro correo para el primer admin.')
+          : undefined,
+    })
+    await h1('Nueva empresa')
+    llenarPaso1()
+    crear()
+    expect(await screen.findByText('Ese correo ya está en uso. Usa otro correo para el primer admin.')).toBeTruthy()
+    await vigilar.enfocado(campo(/^Correo\*?$/))
+  })
+
+  it('nueva empresa: escribir en un campo con error no mueve el foco', async () => {
+    abrir('/plataforma/empresas/nueva')
+    await h1('Nueva empresa')
+    crear()
+    await vigilar.enfocado(campo(/^Nombre o razón social/))
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: 'C' } })
+    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: '' } })
+    expect(document.activeElement).toBe(campo(/^Nombre o razón social/))
+    expect(vigilar.desplazados.length).toBe(antes)
+  })
+
+  describe('editar empresa', () => {
+    const EMPRESA = LISTA[0]
+    const URL_FICHA = `/api/plataforma/empresas/${EMPRESA.id}/ficha`
+    const VIGENTE = { nombre: 'Odontología Sonrisa', direccion: 'Cra 4 # 12-30, Cartago', nit: '900.123.456-8', telefono: '606 211 0000', correo: 'hola@bio.test', tiene_logo: true }
+
+    async function abrirEditar(extra?: Manejador) {
+      abrir('/plataforma/empresas', {
+        extra: async (url, init) => {
+          const propia = await extra?.(url, init)
+          if (propia) return propia
+          if (url === URL_FICHA && (init.method ?? 'GET') === 'GET') return json(200, VIGENTE)
+          return undefined
+        },
+      })
+      fireEvent.pointerDown(await screen.findByRole('button', { name: `Acciones de ${EMPRESA.nombre}` }), { button: 0, ctrlKey: false })
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }))
+      const dialogo = await screen.findByRole('dialog')
+      await within(dialogo).findByDisplayValue('Odontología Sonrisa')
+      return dialogo
+    }
+    const enDialogo = (dialogo: HTMLElement, nombre: RegExp) => within(dialogo).getByRole('textbox', { name: nombre }) as HTMLInputElement
+    const guardar = (dialogo: HTMLElement) => pulsar(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+
+    for (const [pantalla, movil, reducido] of [
+      ['computador (1440 px), desplazamiento suave', false, false],
+      ['teléfono (375 px), movimiento reducido', true, true],
+    ] as const) {
+      it(`${pantalla}: con el nombre vacío y el NIT mal va al nombre; con solo el NIT mal, al NIT`, async () => {
+        simularAncho({ movil, movimientoReducido: reducido })
+        const dialogo = await abrirEditar()
+        fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: ' ' } })
+        fireEvent.change(enDialogo(dialogo, /^NIT/), { target: { value: '900123456-1' } })
+        guardar(dialogo)
+        await vigilar.enfocado(enDialogo(dialogo, /^Nombre o razón social/), { reducido })
+
+        fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: 'Odontología Sonrisa' } })
+        guardar(dialogo)
+        await vigilar.enfocado(enDialogo(dialogo, /^NIT/), { reducido })
+      })
+    }
+
+    it('422 del servidor con campo lleva a ese campo (correo)', async () => {
+      const dialogo = await abrirEditar((url, init) =>
+        url === URL_FICHA && init.method === 'PUT'
+          ? json(422, { error: { code: 'campo_invalido', message: 'El correo del servidor no es válido.', request_id: 'x', campo: 'correo' } })
+          : undefined,
+      )
+      fireEvent.change(enDialogo(dialogo, /^Correo de la empresa/), { target: { value: 'otro@bio.test' } })
+      guardar(dialogo)
+      expect(await within(dialogo).findByText('El correo del servidor no es válido.')).toBeTruthy()
+      await vigilar.enfocado(enDialogo(dialogo, /^Correo de la empresa/))
+    })
+
+    it('escribir en un campo con error no mueve el foco', async () => {
+      const dialogo = await abrirEditar()
+      fireEvent.change(enDialogo(dialogo, /^Dirección/), { target: { value: '' } })
+      guardar(dialogo)
+      await vigilar.enfocado(enDialogo(dialogo, /^Dirección/))
+      const antes = vigilar.desplazados.length
+      fireEvent.change(enDialogo(dialogo, /^Dirección/), { target: { value: 'C' } })
+      expect(document.activeElement).toBe(enDialogo(dialogo, /^Dirección/))
+      expect(vigilar.desplazados.length).toBe(antes)
+    })
   })
 })
