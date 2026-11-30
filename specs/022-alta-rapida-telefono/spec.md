@@ -231,7 +231,7 @@ Precisiones, no preguntas:
 
 ## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 del conteo (2026-11-30)
 
-**Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T12 HECHAS; sigue T13. Tareas T10–T15 en `tasks.md`; diseño en `plan.md`, sección «Cambio C1».
+**Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T13 HECHAS; sigue T14. Tareas T10–T15 en `tasks.md`; diseño en `plan.md`, sección «Cambio C1».
 
 **Origen.** Decisión del humano del 2026-11-30 sobre dos pendientes de esta spec:
 

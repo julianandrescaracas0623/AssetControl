@@ -416,6 +416,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/activos/codigos-parecidos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el texto (sugerencia; sin precio) */
+        get: operations["codigosParecidos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/activos/{id}": {
         parameters: {
             query?: never;
@@ -1678,6 +1695,21 @@ export interface components {
         };
         Sugerencias: {
             valores: string[];
+        };
+        CodigosParecidos: {
+            parecidos: components["schemas"]["CodigoParecido"][];
+        };
+        CodigoParecido: {
+            /** Format: uuid */
+            id: string;
+            codigo: string;
+            nombre: string;
+            estado: components["schemas"]["EstadoActivo"];
+            ubicacion: {
+                /** Format: uuid */
+                id: string;
+                ruta: string;
+            };
         };
         ActivoRespuesta: {
             activo: components["schemas"]["Activo"];
@@ -3240,6 +3272,38 @@ export interface operations {
             };
             401: components["responses"]["NoAutenticado"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    codigosParecidos: {
+        parameters: {
+            query: {
+                codigo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. Sin precio para ningún rol. No busca por serial ni por nombre. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigosParecidos"];
+                };
+            };
+            /** @description El texto no tiene el formato de un código. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
         };
     };
     fichaActivo: {

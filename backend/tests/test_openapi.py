@@ -117,6 +117,7 @@ SCHEMA_KEYWORDS = {
     "title",
     "minimum",
     "items",
+    "maxItems",
     "oneOf",
 }
 FORMATS = {"uuid", "date-time", "date", "email", "password"}
@@ -203,6 +204,8 @@ def validate(schema: dict, value: object, where: str = "$") -> None:
             assert len(value) <= schema["maxLength"], where
     if isinstance(value, int) and "minimum" in schema:
         assert value >= schema["minimum"], where
+    if isinstance(value, list) and "maxItems" in schema:
+        assert len(value) <= schema["maxItems"], f"{where}: más de {schema['maxItems']} elementos"
     if isinstance(value, list) and "items" in schema:
         for index, item in enumerate(value):
             validate(schema["items"], item, f"{where}[{index}]")
@@ -837,6 +840,15 @@ def test_activos_responses(client, contrato_db, monkeypatch):
         ({"campo": "nombre"}, {}),
     ):
         check("get", sugerencias, client.get(sugerencias, query_string=params, headers=headers))
+    # Spec 022, C1 (T13): códigos parecidos, de los dos roles y sin precio.
+    parecidos = "/activos/codigos-parecidos"
+    for params, headers in (
+        ({"codigo": sufijo}, admin),
+        ({"codigo": sufijo}, contador),
+        ({"codigo": "con espacio"}, admin),
+        ({"codigo": sufijo}, {}),
+    ):
+        check("get", parecidos, client.get(parecidos, query_string=params, headers=headers))
 
     # Spec 005, T2: editar (con If-Match). Spec 020 (R7): el contador edita solo los campos
     # descriptivos; con precio recibe 400 (ya no hay 403 de rol en el PATCH).

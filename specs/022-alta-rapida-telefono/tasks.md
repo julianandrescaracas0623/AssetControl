@@ -482,7 +482,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 
 ## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
 
-> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T12 HECHAS; sigue T13. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
+> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10–T13 HECHAS; sigue T14. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
 >
 > **Orden sugerido:** T10, T11 y T12 no dependen entre sí ni de T13. T14 espera a T13. T15 al final.
 
@@ -557,7 +557,9 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Pendiente del humano:** en iOS Safari y Android Chrome reales, que el desplazamiento no deje el selector bajo la barra fija; que VoiceOver o TalkBack lean el error.
 - **Para docs/08 §7.2 (lo recoge T15):** «sin sala, «Confirmar» está activo y lleva al selector con el error «Elige dónde estás contando para confirmar»; la ayuda queda unida al selector con aria-describedby».
 
-### T13 — H1 backend: `GET /activos/codigos-parecidos` (req. 31, 33)
+### T13 — H1 backend: `GET /activos/codigos-parecidos` (req. 31, 33) — HECHA (aprobada por el reviewer, el domain-guardian y el security-reviewer, 2026-11-30)
+
+> **Estado (2026-11-30):** HECHA por el implementer; aprobada sin bloqueantes por el reviewer, el domain-guardian y el security-reviewer; las pruebas que pidieron quedaron añadidas. Backend: suite completa 3989 pasan, 9 omitidas y los 3 fallos preexistentes conocidos (`test_revisar_conexiones` TLS y los dos `test_huella_coincide_con_la_plantilla_local`); `test_activos_parecidos.py` 32 pruebas; ruff check y format limpios. Web: solo tipos regenerados, sin cambios de suite; typecheck limpio. El inventario final está al pie de esta tarea.
 
 - **Resultado:** ruta de solo lectura, filtrada por tenant, hasta 5 parecidos por las reglas de ceros y de sufijo, en el orden de la spec, sin precio para ningún rol, sin serial ni nombre. Contrato en `backend/openapi.yaml` como en `plan.md`.
 - **Archivos probables:** `backend/app/activos/service.py`, `backend/app/activos/routes.py`, `backend/openapi.yaml`, `backend/tests/test_activos_parecidos.py` (nuevo) o `backend/tests/test_activos_busqueda.py`; la prueba de contrato de rutas contra `openapi.yaml`, si existe; `web/src/lib/api/` (tipos regenerados con `npm run api:types`).
@@ -566,6 +568,13 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Verificación:** `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_parecidos.py tests/test_activos_api.py tests/test_activos_busqueda.py`, `uv run ruff check .`, `uv run ruff format --check .`; `cd web && npm run api:types && npm run typecheck`.
 - **Dependencia:** ninguna.
 - **Agente y revisión:** implementer; reviewer + domain-guardian (sugerencia y no regla, sin serial, código sin normalizar más) + security-reviewer (endpoint y SQL nuevos: tenant, rol, sin precio, escape del `_`).
+
+**Inventario final de T13:**
+- **Archivos:** `backend/app/activos/service.py` (`codigos_parecidos`, ORM en la `tenant_session`), `backend/app/activos/routes.py`, `backend/openapi.yaml` (`GET /activos/codigos-parecidos`, esquema `CodigosParecidos`, `200`/`400 codigo_invalido`/`401`), `backend/tests/test_activos_parecidos.py` (nuevo), `backend/tests/test_openapi.py`, `backend/tests/test_roles.py` (catálogo: admin y contador), `web/src/lib/api/schema.d.ts` (regenerado). Sin migración ni dependencias.
+- **Pruebas añadidas por los revisores:** el grupo de ceros va antes del largo (`codigo=314` → «0000000314», «B314»; falla si se quita `grupo` del `order_by`, comprobado y restaurado); el tope de 5 corta entre los dos grupos (`codigo=88`); req. 33 con nombre propio (tras ver los parecidos de «642», con «000642», crear «642» da 201 y cada código resuelve a su activo); ubicaciones de B con los mismos nombres que A no cruzan por el JOIN ni por el padre; un token de plataforma (legítimo e imitando a un admin) da 401.
+- **403 `cambio_password_requerido`:** no se declara por ruta; `/activos/por-codigo` y `/activos/sugerencias` tampoco lo hacen. Lo cubre la descripción general de `openapi.yaml` (comprobación central para todo endpoint con `bearerAuth`).
+- **Deuda:** (a) collation: el orden alfabético dentro de cada grupo depende de la de la base; `collate("C")` lo fijaría (es de presentación). (b) Sin índice para «termina en»: escaneo por tenant, aceptable con una clínica. (c) Sin límite de tasa propio, igual que `GET /activos`.
+- **Duda de dominio para el humano:** la regla de ceros también empareja «0A1» con «A1». Cumple la letra del req. 31; si solo debe valer para códigos numéricos, `/sdd-change`.
 
 ### T14 — H1 web: «¿Es alguno de estos?» antes de crear (req. 32, 33)
 
@@ -602,3 +611,9 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - H4 a H8: siguen como propuestas en «Hallazgos de la revisión del conteo».
 - El sufijo no usa índice (ver «Riesgos del cambio» en `spec.md`).
 - Deuda T6 (c), (d), (e), (f), (h) e (i): sin cambio.
+
+### Estado y prioridad (traído de MEMORY.md, 2026-11-30)
+
+- **Commits en `develop`:** T1 97936a4, T2 1cdd3aa, T3 33fe162, T4 07fb519, T5 b481fcd, T6 3eb4a5e, T7 cb66bb0, T8 87ee65b, T9 95274e8; C1: T10 21dbb09, T11 61dd661, T12 90a8280. CI 5/5 en verde en T8 y T9. Web tras T12: 106 archivos / 1779 pruebas.
+- **En pausa antes de la T13 (decisión del humano, 2026-11-30):** el siguiente bloque es producción (respaldo con ensayo de restauración, límites de Supabase Free, cierre de la 018 y TOTP de la consola). La 022 se retoma en la T13.
+- **Pregunta abierta al humano (RESUELTA, 2026-11-30: eran de la T13, que se retomó, se aprobó y se subió):** el árbol de trabajo tiene cambios sin commit que parecen de la T13 (`backend/app/activos/routes.py`, `backend/app/activos/service.py`, `backend/openapi.yaml`, `backend/tests/test_openapi.py`, `backend/tests/test_roles.py`, `backend/tests/test_activos_parecidos.py`, `web/src/lib/api/schema.d.ts`). ¿De quién son y qué se hace con ellos? Ningún agente los toca hasta que se decida.

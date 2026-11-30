@@ -434,6 +434,8 @@ PROTECTED_ENDPOINTS = {
     "activos.crear": frozenset({"admin", "contador"}),
     "activos.buscar": frozenset({"admin", "contador"}),
     "activos.sugerencias": frozenset({"admin", "contador"}),
+    # Spec 022, C1 (T13): ambos roles, sin precio para ninguno; en test_activos_parecidos.py.
+    "activos.codigos_parecidos": frozenset({"admin", "contador"}),
     # Spec 005: el historial lo ven ambos (sin precios para el contador, R8); cambiar un
     # activo existente es solo del admin (R9). Spec 020 (R7): el contador edita los campos
     # descriptivos (sin precio; 400 con cualquier otro campo, en test_activos_cambios.py).

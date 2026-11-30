@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, case, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -132,6 +132,72 @@ def resolver(session: Session, codigo: object) -> Activo:
     if activo is None:
         raise NoEncontrado()
     return activo
+
+
+MAX_PARECIDOS = 5
+
+
+def codigos_parecidos(session: Session, codigo: object) -> list[dict[str, object]]:
+    """Hasta 5 activos del tenant cuyo código se parece al texto (spec 022, req. 31 y 33).
+
+    Regla 1: el código sin ceros a la izquierda es el texto sin ceros a la izquierda (no
+    se aplica si el texto es solo ceros). Regla 2: el código termina en el texto, con
+    ``_`` literal (``autoescape``). Primero la regla 1; dentro de cada grupo, el código más
+    corto y después alfabético. Solo por código: ni serial ni nombre. Incluye los dados de
+    baja. Sin precio para ningún rol. Es una sugerencia: el código no se normaliza más.
+    """
+    normalizado = normalizar_codigo(codigo)
+    if normalizado is None:
+        raise CodigoInvalido()
+    sin_ceros = normalizado.lstrip("0")
+    sufijo = Activo.codigo.endswith(normalizado, autoescape=True)
+    if sin_ceros:
+        regla_ceros = func.ltrim(Activo.codigo, "0") == sin_ceros
+        coincide = or_(regla_ceros, sufijo)
+        grupo = case((regla_ceros, 0), else_=1)
+    else:
+        coincide = sufijo
+        grupo = literal(1)
+    padre = aliased(Ubicacion)
+    consulta = (
+        select(
+            Activo.id,
+            Activo.codigo,
+            Activo.nombre,
+            Activo.estado,
+            Activo.ubicacion_id,
+            Ubicacion.nombre,
+            Ubicacion.tipo,
+            padre.nombre,
+        )
+        .join(Ubicacion, Ubicacion.id == Activo.ubicacion_id)
+        .outerjoin(padre, padre.id == Ubicacion.padre_id)
+        .where(coincide)
+        .order_by(grupo, func.length(Activo.codigo), Activo.codigo)
+        .limit(MAX_PARECIDOS)
+    )
+    return [
+        {
+            "id": str(activo_id),
+            "codigo": codigo_activo,
+            "nombre": nombre,
+            "estado": estado,
+            "ubicacion": {
+                "id": str(ubicacion_id),
+                "ruta": _texto_ruta(tipo, ubicacion_nombre, padre_nombre),
+            },
+        }
+        for (
+            activo_id,
+            codigo_activo,
+            nombre,
+            estado,
+            ubicacion_id,
+            ubicacion_nombre,
+            tipo,
+            padre_nombre,
+        ) in session.execute(consulta)
+    ]
 
 
 def obtener(session: Session, activo_id: uuid.UUID) -> Activo:
