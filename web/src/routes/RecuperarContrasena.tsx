@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 
 import { MarcoAcceso } from '@/components/app/MarcoAcceso'
-import { Aviso, Boton, Campo } from '@/components/kit'
+import { Aviso, Boton, Campo, useIrAlPrimerError } from '@/components/kit'
 import { api, ErrorApi } from '@/lib/api/cliente'
 import { textoEspera } from '@/lib/espera'
 
@@ -13,6 +13,8 @@ import { textoEspera } from '@/lib/espera'
 // la cuenta existe (con el correo desactivado el servidor también responde 202). El
 // correo puede llegar del login en el estado del router (cero digitación); se lee una
 // vez y se borra del historial (mismo registro, sin estado) para no dejarlo guardado.
+// Spec 022, T2 (D5): el correo vacío lo valida el navegador (`required`), que ya lleva al
+// campo; el correo que rechaza el servidor vuelve a él con la pieza del kit.
 
 const MENSAJE_ENVIADO = 'Si existe una cuenta con ese correo, te enviamos un enlace que vale 30 minutos.'
 const ERROR_CORREO = 'Revisa el correo: escribe la dirección completa, por ejemplo nombre@clinica.com.'
@@ -45,7 +47,9 @@ export default function RecuperarContrasena() {
   const navigate = useNavigate()
   const [correo, setCorreo] = useState(() => correoInicial(location.state))
   const enviando = useRef(false)
-  const campoRef = useRef<HTMLInputElement>(null)
+  const formulario = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formulario, intento)
   const avisoRef = useRef<HTMLDivElement>(null)
   const exitoRef = useRef<HTMLDivElement>(null)
 
@@ -53,6 +57,9 @@ export default function RecuperarContrasena() {
     mutationFn: api.solicitarRecuperacion,
     onSettled: () => {
       enviando.current = false
+    },
+    onError: (error) => {
+      if (esErrorDeCorreo(error)) setIntento((n) => n + 1)
     },
   })
 
@@ -65,12 +72,12 @@ export default function RecuperarContrasena() {
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
   }, [conEstado, location.pathname, location.search, navigate])
 
-  // Foco al resultado: el lector lo lee y quien usa teclado sigue desde ahí.
+  // Foco al resultado: el lector lo lee y quien usa teclado sigue desde ahí. El error del
+  // correo lo lleva `useIrAlPrimerError` (arriba).
   useEffect(() => {
     if (solicitar.isSuccess) exitoRef.current?.focus()
-    else if (errorCorreo) campoRef.current?.focus()
     else if (errorGeneral) avisoRef.current?.focus()
-  }, [solicitar.isSuccess, solicitar.error, errorCorreo, errorGeneral])
+  }, [solicitar.isSuccess, solicitar.error, errorGeneral])
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -102,12 +109,11 @@ export default function RecuperarContrasena() {
       titulo="Recuperar contraseña"
       descripcion="Escribe el correo con el que entras. Si tiene una cuenta, te enviaremos un enlace para crear una contraseña nueva."
     >
-      <form className="flex flex-col gap-4" onSubmit={alEnviar}>
+      <form ref={formulario} className="flex flex-col gap-4" onSubmit={alEnviar}>
         {errorGeneral && (
           <Aviso ref={avisoRef} tabIndex={-1} tono="error" titulo={errorGeneral} className="outline-none" />
         )}
         <Campo
-          ref={campoRef}
           id="recuperar-email"
           etiqueta="Correo"
           name="email"

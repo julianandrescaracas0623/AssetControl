@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { normalizarBusqueda } from '@/lib/catalogo'
 import { routes } from '@/router'
 import { crearCatalogo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, llamadas, simularSesion } from '@/test/sesion'
 
 // Spec 003, T6 (R3, R6; plan §5): lista cerrada de categorías del tenant.
@@ -242,5 +243,44 @@ describe('/admin/categorias con muchas categorías (spec 015, T6)', () => {
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
     expect(await screen.findByRole('listitem', { name: 'Sillas' })).toBeTruthy()
     expect(catalogo.categorias[0].nombre).toBe('Sillas')
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Nombre vacío: «ya cumple», lo valida el navegador (`required`
+// sin `noValidate`) y él lleva al campo. El error del servidor (repetido o no válido) sí
+// usa la pieza del kit: el foco vuelve al Nombre. Sin la espera real de 700 ms.
+describe('/admin/categorias: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  async function nueva(catalogo = crearCatalogo({ categorias: [{ id: 'c1', nombre: 'CPU' }] })) {
+    const r = abrir(catalogo)
+    await titulo()
+    await fila('CPU')
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva categoría' }))
+    return { ...r, dialogo: await screen.findByRole('dialog') }
+  }
+
+  it('ya cumple: con el nombre vacío el navegador no envía y el primer no válido es el Nombre', async () => {
+    const { f, dialogo } = await nueva()
+    const nombre = within(dialogo).getByLabelText('Nombre')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Crear' }))
+    expect(primerNoValido(nombre.closest('form')!)).toBe(nombre)
+    expect(llamadas(f, '/api/categorias').filter(([, i]) => i?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('un nombre repetido del servidor devuelve el foco al Nombre', async () => {
+    const catalogo = crearCatalogo({ categorias: [{ id: 'c1', nombre: 'CPU' }] })
+    catalogo.fallar('POST /api/categorias', () => errorApi(409, 'nombre_duplicado', 'Ya existe uno con ese nombre en el mismo lugar.'))
+    const { dialogo } = await nueva(catalogo)
+    fireEvent.change(within(dialogo).getByLabelText('Nombre'), { target: { value: 'cpu' } })
+    const crear = within(dialogo).getByRole('button', { name: 'Crear' })
+    enfocarOtro(crear)
+    fireEvent.click(crear)
+    expect(await within(dialogo).findByText('Ya existe una categoría con ese nombre.')).toBeTruthy()
+    await vigilar.enfocado(within(dialogo).getByLabelText('Nombre'))
   })
 })

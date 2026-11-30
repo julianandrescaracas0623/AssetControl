@@ -1,6 +1,6 @@
 # Tasks 022 — Alta rápida en el teléfono
 
-Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1 HECHA y aprobada por el reviewer el 2026-11-29; sigue T2.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
+Nueve tareas, cada una de un día como máximo, con las pruebas primero. **Estado: G1–G3 aprobadas por el humano el 2026-11-29. T1 y T2 HECHAS y aprobadas por el reviewer el 2026-11-29; sigue T3.** Las preguntas de `spec.md` están cerradas: P-022-1 = (a), en T4 (req. 6a); P-022-2 = (a), consecuencia aceptada en T5.
 
 Verificación común de web: `cd web && npm test -- <archivos>`, `npm run lint` y `npm run typecheck`. Backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q <archivo>` y `uv run ruff check .`.
 
@@ -46,7 +46,9 @@ Capturas: las tareas de UI las hace el designer en navegador real a 375 y 1440 p
 - **Dependencia:** G1–G3 aprobadas.
 - **Agente y revisión:** designer; reviewer.
 
-## T2 — Ir al primer error en los formularios de la clínica y de acceso (req. 3)
+## T2 — Ir al primer error en los formularios de la clínica y de acceso (req. 3) — HECHA (aprobada por el reviewer, 2026-11-29)
+
+> **Estado (2026-11-29):** HECHA y aprobada por el reviewer. Web: 103 archivos / 1625 pruebas en verde en varias pasadas; una pasada falló solo D24 (`plataforma.test.tsx`, cerrar sesión), ajeno. Lint y typecheck limpios. Capturas `t2-*` en `specs/022-alta-rapida-telefono/capturas/`. El inventario final está al pie de esta tarea.
 
 - **Resultado:**
   - El designer confirma el inventario de `plan.md` (todas las filas salvo «Consola») y lo completa en esta tarea.
@@ -60,6 +62,39 @@ Capturas: las tareas de UI las hace el designer en navegador real a 375 y 1440 p
 - **Verificación:** `cd web && npm test`, `npm run lint`, `npm run typecheck`.
 - **Dependencia:** T1.
 - **Agente y revisión:** designer; reviewer.
+
+### Inventario final de T2
+
+Formularios con la pieza:
+
+| Formulario | Validación de la web | Error del servidor que lleva al campo |
+|---|---|---|
+| Editar activo | nombre, precio (admin), fecha futura | `precio_invalido` |
+| Mover | nueva ubicación | `ubicacion_invalida` |
+| Dar de baja / Reactivar | motivo; «Otro» sin nota va a la Nota | `motivo_invalido` → Motivo |
+| Abrir sesión | nombre, fecha de corte | `solicitud_invalida` |
+| Empresa | primer campo con error | `error.campo` |
+| Escribir código del conteo | — | — |
+| Nueva contraseña | no coinciden | `contrasena_*` |
+| Cambiar contraseña | no coinciden / igual a la actual | `credenciales_invalidas`, `contrasenas_distintas`, `contrasena_*` |
+
+Formularios cuyos vacíos valida el navegador (`required` sin `noValidate`), con una prueba «ya cumple»: Login (sin errores de campo del servidor), Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar. Los errores de campo del servidor de esos formularios sí usan la pieza. Añadido al inventario respecto del plan: Reactivar. No se saltó ninguno.
+
+Cambio visible: en Dar de baja y Reactivar, el aviso «Con «Otro», escribe una nota» sale ahora bajo la Nota (hook `useErrorMotivo`).
+
+**Deuda de T2:**
+- (a) `onNota` no borra el error de la Nota al escribir (`AccionesActivo.tsx:219` y `:270`). Ya pasaba antes.
+- (b) `motivo_invalido` del servidor siempre va al Motivo, aunque el texto hable de la nota.
+- (c) `web/src/test/primerError.ts:27-33`: `enfocado` falla si pasan los 700 ms reales antes de emitir `scrollend`. Además, `findLast` acepta un desplazamiento anterior del mismo campo.
+- (d) `cambiarContrasena`, `restablecer` y `recuperar` emiten `scrollend` antes del `waitFor` de 1000 ms. El reloj de 700 ms puede rescatarlos en silencio.
+- (e) Las pruebas «ya cumple» no comprueban el foco real del navegador (límite de jsdom).
+- (f) En `CambiarContrasena.tsx:48-56`, el oyente `focus` con `once` sigue armado si se cancela el salto.
+- (g) Sin prueba para una nota de más de 120 caracteres ni para el 400 `motivo_invalido`.
+- (h) La pieza escucha `focusin`/`pointerdown` en `document` en los diálogos sin `<form>`; se podría acotar al contenedor. Va con la deuda (c) de T1.
+- (i) `Escribir.tsx`: «Buscar por nombre o serial» solo muestra un aviso de la spec 004.
+- (j) A 1440 px, `/contar/escribir` del contador no muestra el campo de código. Sin investigar.
+
+**Pendiente del humano:** en teléfono real, revisar Editar activo, Mover, Dar de baja y Reactivar (hoja inferior con el teclado) y Escribir con la barra fija. Revisar Safari iOS sin `scrollend`.
 
 ## T3 — Ir al primer error en la consola `/plataforma` (req. 3)
 

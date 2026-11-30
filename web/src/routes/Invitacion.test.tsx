@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { routes } from '@/router'
+import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, sesionDe, simularSesion } from '@/test/sesion'
 
 // Spec 002b, T4 (R2, R3, R4; A18): aceptar invitación. El token sale del fragmento,
@@ -160,5 +162,69 @@ describe('/invitacion', () => {
     await h1('Crea tu cuenta')
     expect(llamadas(f, '/api/invitaciones/validar')).toHaveLength(2)
     expect(JSON.parse(String(llamadas(f, '/api/invitaciones/validar')[1][1]?.body))).toEqual({ token: TOKEN })
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Vacíos: «ya cumple», los valida el navegador (`required` sin
+// `noValidate`). Lo que rechaza el servidor en un campo (nombre o contraseña) usa la pieza
+// del kit: desplaza y pone el foco en ese campo. Sin la espera real de 700 ms.
+describe('/invitacion: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const enviar = () => {
+    const boton = screen.getByRole('button', { name: 'Crear cuenta y entrar' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  it('ya cumple: con todo vacío el primero no válido es el Nombre; con el nombre, la Contraseña', async () => {
+    const { f } = abrir(`/invitacion#${TOKEN}`)
+    await h1('Crea tu cuenta')
+    const nombre = screen.getByLabelText('Nombre')
+    const form = nombre.closest('form')!
+    enviar()
+    expect(primerNoValido(form)).toBe(nombre)
+    fireEvent.change(nombre, { target: { value: 'Luis Pérez' } })
+    enviar()
+    expect(primerNoValido(form)).toBe(screen.getByLabelText('Contraseña'))
+    expect(llamadas(f, '/api/invitaciones/aceptar')).toHaveLength(0)
+  })
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador, desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: el nombre que rechaza el servidor recibe el foco`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      abrir(`/invitacion#${TOKEN}`, { aceptar: () => errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.') })
+      await h1('Crea tu cuenta')
+      fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: '...' } })
+      fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'Una-clave-larga-2026' } })
+      enviar()
+      expect(await screen.findByText(/Revisa el nombre/)).toBeTruthy()
+      await vigilar.enfocado(screen.getByLabelText('Nombre'), { reducido })
+    })
+  }
+
+  it('la contraseña que rechaza el servidor recibe el foco, y escribir no lo mueve', async () => {
+    abrir(`/invitacion#${TOKEN}`, { aceptar: () => errorApi(400, 'contrasena_comun', 'Esa contraseña es demasiado común; elige otra.') })
+    await h1('Crea tu cuenta')
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Luis Pérez' } })
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'Una-clave-larga-2026' } })
+    enviar()
+    expect(await screen.findByText('Esa contraseña es demasiado común; elige otra.')).toBeTruthy()
+    const clave = screen.getByLabelText('Contraseña')
+    await vigilar.enfocado(clave)
+    const nombre = screen.getByLabelText('Nombre')
+    enfocarOtro(nombre)
+    const antes = vigilar.desplazados.length
+    fireEvent.change(nombre, { target: { value: 'Luis' } })
+    fireEvent.change(clave, { target: { value: 'Otra-clave-larga-2026' } })
+    expect(document.activeElement).toBe(nombre)
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

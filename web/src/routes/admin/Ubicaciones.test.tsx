@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { crearCatalogo, ub } from '@/test/catalogo'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, llamadas, simularSesion } from '@/test/sesion'
 
 // Spec 003, T5 (R2, R4, R5; plan §5): administrar sede > sala > box. Tipo y padre los
@@ -189,5 +190,43 @@ describe('/admin/ubicaciones', () => {
   it('el contador no entra', async () => {
     abrir(undefined, 'contador')
     expect(await screen.findByRole('heading', { level: 1, name: 'No tienes permiso para ver esto' })).toBeTruthy()
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Nombre vacío: «ya cumple», lo valida el navegador (`required`
+// sin `noValidate`) y él lleva al campo. El error del servidor en el nombre sí usa la pieza
+// del kit: el foco vuelve al Nombre. Sin la espera real de 700 ms.
+describe('/admin/ubicaciones: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  it('ya cumple: con el nombre vacío el navegador no envía y el primer no válido es el Nombre', async () => {
+    const { f } = abrir()
+    await titulo()
+    await screen.findByRole('listitem', { name: 'Sede Norte' })
+    await accion('Sede Norte', 'Agregar sala')
+    const dialogo = await screen.findByRole('dialog')
+    const nombre = within(dialogo).getByLabelText('Nombre')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Crear' }))
+    expect(primerNoValido(nombre.closest('form')!)).toBe(nombre)
+    expect(llamadas(f, '/api/ubicaciones').filter(([, i]) => i?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('un nombre repetido del servidor devuelve el foco al Nombre', async () => {
+    const { catalogo } = abrir()
+    catalogo.fallar('POST /api/ubicaciones', () => errorApi(409, 'nombre_duplicado', 'Ya existe uno con ese nombre en el mismo lugar.'))
+    await titulo()
+    await screen.findByRole('listitem', { name: 'Sede Norte' })
+    await accion('Sede Norte', 'Agregar sala')
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText('Nombre'), { target: { value: 'consultorios' } })
+    const crear = within(dialogo).getByRole('button', { name: 'Crear' })
+    enfocarOtro(crear)
+    fireEvent.click(crear)
+    expect(await within(dialogo).findByText('Ya existe uno con ese nombre en el mismo lugar.')).toBeTruthy()
+    await vigilar.enfocado(within(dialogo).getByLabelText('Nombre'))
   })
 })

@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { InputSugerido } from '@/components/app/InputSugerido'
-import { Aviso, Boton, Campo, Dialogo, MarcoCampo } from '@/components/kit'
+import { Aviso, Boton, Campo, Dialogo, MarcoCampo, useIrAlPrimerError } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import type { Rol } from '@/lib/api/cliente'
 import { type CampoEdicion, camposDe, ETIQUETAS, useEdicionActivo } from '@/lib/cambiosActivo'
@@ -158,6 +158,10 @@ function Edicion({
 function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdicionActivo>; conPrecio: boolean }) {
   const categorias = useCategorias()
   const { campos, errores, conflicto } = edicion
+  const formulario = useRef<HTMLFormElement>(null)
+  // Spec 022, T2 (D5): al guardar con errores (de la web o el 400 del precio), al primero
+  // en el orden visual. Depende del intento, no de los errores: escribir no mueve el foco.
+  useIrAlPrimerError(formulario, edicion.intento)
   const otro = (campo: CampoEdicion) =>
     conflicto?.cambiados.includes(campo) ? `Otra persona lo cambió a «${valorVisible(conflicto.vigente, campo)}»` : undefined
   const ayuda = (campo: CampoEdicion, normal?: string) => otro(campo) ?? normal
@@ -166,6 +170,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
   return (
     <form
       id={FORMULARIO}
+      ref={formulario}
       noValidate
       className="flex flex-col gap-4"
       onSubmit={(evento) => {

@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 
 import { CampoContrasena, POLITICA_CONTRASENA } from '@/components/app/CampoContrasena'
 import { MarcoAcceso } from '@/components/app/MarcoAcceso'
-import { Aviso, Boton, Campo } from '@/components/kit'
+import { Aviso, Boton, Campo, useIrAlPrimerError } from '@/components/kit'
 import { api, ErrorApi } from '@/lib/api/cliente'
 import { textoEspera } from '@/lib/espera'
 import { destinoTrasLogin, useApiAutenticada, useCerrarSesion, useSesion } from '@/lib/sesion'
@@ -22,6 +22,9 @@ import { destinoTrasLogin, useApiAutenticada, useCerrarSesion, useSesion } from 
 //   adelanta el aviso de confirmación distinta o nueva igual a la actual.
 // - Al guardar, el servidor responde una sesión nueva (las demás quedan cerradas): se toma
 //   y se sigue a donde iba.
+// - Spec 022, T2 (D5): los vacíos los valida el navegador (`required`). La validación propia
+//   y lo que el servidor rechaza en un campo van a ese campo con la pieza del kit
+//   (`useIrAlPrimerError`), con lo escrito seleccionado; un error general, al aviso.
 
 const RUTA = '/cambiar-contrasena'
 const NO_COINCIDEN = 'Las contraseñas no coinciden. Escribe la misma en los dos campos.'
@@ -64,19 +67,31 @@ export default function CambiarContrasena() {
   const [actualVisible, setActualVisible] = useState(false)
   const enCurso = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
-  const actualRef = useRef<HTMLInputElement>(null)
-  const nuevaRef = useRef<HTMLInputElement>(null)
-  const confirmarRef = useRef<HTMLInputElement>(null)
   const avisoRef = useRef<HTMLDivElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formRef, intento)
 
-  // Foco al error: el lector lo anuncia y el teclado sigue desde el campo que falla. Lo
-  // escrito queda seleccionado para reescribirlo sin borrarlo a mano.
+  // Foco al error: el lector lo anuncia y el teclado sigue desde el campo que falla. Un
+  // error general va al aviso; uno de campo lo lleva `useIrAlPrimerError` (arriba).
   useEffect(() => {
-    if (!error) return
-    const destino = { actual: actualRef, nueva: nuevaRef, confirmar: confirmarRef, general: avisoRef }[error.campo]
-    destino.current?.focus()
-    if (destino.current instanceof HTMLInputElement) destino.current.select()
+    if (error?.campo === 'general') avisoRef.current?.focus()
   }, [error])
+  // Lo escrito en el campo con error queda seleccionado para reescribirlo sin borrarlo a
+  // mano: en cuanto el campo recibe el foco (al terminar de desplazarse, si hace falta).
+  useEffect(() => {
+    if (intento === 0) return
+    const campo = formRef.current?.querySelector('input[aria-invalid="true"]')
+    if (!(campo instanceof HTMLInputElement)) return
+    const seleccionar = () => campo.select()
+    if (document.activeElement === campo) return seleccionar()
+    campo.addEventListener('focus', seleccionar, { once: true })
+    return () => campo.removeEventListener('focus', seleccionar)
+  }, [intento])
+
+  function fallar(e: ErrorPantalla) {
+    setError(e)
+    if (e.campo !== 'general') setIntento((n) => n + 1)
+  }
 
   async function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -86,11 +101,11 @@ export default function CambiarContrasena() {
     const nueva = String(datos.get('nueva') ?? '')
     const confirmacion = String(datos.get('confirmacion') ?? '')
     if (nueva !== confirmacion) {
-      setError({ campo: 'confirmar', mensaje: NO_COINCIDEN })
+      fallar({ campo: 'confirmar', mensaje: NO_COINCIDEN })
       return
     }
     if (nueva === actual) {
-      setError({ campo: 'nueva', mensaje: REPETIDA })
+      fallar({ campo: 'nueva', mensaje: REPETIDA })
       return
     }
     enCurso.current = true
@@ -105,7 +120,7 @@ export default function CambiarContrasena() {
     } catch (e) {
       enCurso.current = false
       setEnviando(false)
-      setError(errorDe(e))
+      fallar(errorDe(e))
     }
   }
 
@@ -136,7 +151,6 @@ export default function CambiarContrasena() {
           className="sr-only"
         />
         <Campo
-          ref={actualRef}
           id="cambiar-actual"
           etiqueta="Contraseña actual"
           name="actual"
@@ -163,7 +177,6 @@ export default function CambiarContrasena() {
           }
         />
         <CampoContrasena
-          ref={nuevaRef}
           id="cambiar-nueva"
           etiqueta="Contraseña nueva"
           name="nueva"
@@ -172,7 +185,6 @@ export default function CambiarContrasena() {
           error={error?.campo === 'nueva' ? error.mensaje : undefined}
         />
         <CampoContrasena
-          ref={confirmarRef}
           id="cambiar-confirmar"
           etiqueta="Confirma la contraseña nueva"
           name="confirmacion"

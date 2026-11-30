@@ -205,6 +205,9 @@ export function useEdicionActivo(
   const [errores, setErrores] = useState<ErroresEdicion>({})
   const [conflicto, setConflicto] = useState<{ vigente: Activo; cambiados: CampoEdicion[] } | null>(null)
   const [errorGeneral, setErrorGeneral] = useState<{ mensaje: string; reintentable: boolean } | null>(null)
+  // Spec 022, T2 (D5): sube con cada intento de guardar que deja errores por campo (de la
+  // web o del servidor); el formulario lo pasa a `useIrAlPrimerError` del kit.
+  const [intento, setIntento] = useState(0)
 
   function cambiar(campo: CampoEdicion, valor: string) {
     setCampos((actual) => ({ ...actual, [campo]: valor }))
@@ -214,7 +217,10 @@ export function useEdicionActivo(
     const { errores: e, cuerpo } = cuerpoDeEdicion(base, campos, rol)
     setErrores(e)
     setErrorGeneral(null)
-    if (!cuerpo) return
+    if (!cuerpo) {
+      setIntento((n) => n + 1)
+      return
+    }
     if (Object.keys(cuerpo).length === 0) {
       alGuardar(conflicto?.vigente ?? base, true)
       return
@@ -241,6 +247,7 @@ export function useEdicionActivo(
           } else if (error.code === 'precio_invalido') {
             mensaje = error.message
             setErrores({ precio: error.message })
+            setIntento((n) => n + 1)
           } else if (error.status === 404) {
             mensaje = 'La categoría elegida ya no existe. Elige otra.'
             setErrorGeneral({ mensaje, reintentable: false })
@@ -264,5 +271,5 @@ export function useEdicionActivo(
     setErrores({})
   }
 
-  return { campos, cambiar, errores, guardar, descartar, conflicto, errorGeneral, guardando: editar.isPending }
+  return { campos, cambiar, errores, intento, guardar, descartar, conflicto, errorGeneral, guardando: editar.isPending }
 }

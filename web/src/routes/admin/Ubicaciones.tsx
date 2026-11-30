@@ -1,9 +1,9 @@
 import { Building2, DoorOpen, EllipsisVertical, MapPin, Plus, SquareDashed } from 'lucide-react'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Campo, Confirmar, Dialogo, EncabezadoPagina, Esqueleto, Estado, Insignia, Interruptor, Menu, type OpcionMenu } from '@/components/kit'
+import { Aviso, Boton, Campo, Confirmar, Dialogo, EncabezadoPagina, Esqueleto, Estado, Insignia, Interruptor, Menu, type OpcionMenu, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi, mensajeDeError, type TipoUbicacion, type Ubicacion } from '@/lib/api/cliente'
 import {
   construirArbol,
@@ -21,6 +21,8 @@ import { rutaApp } from '@/lib/rutas'
 // Spec 016, T9 (R2, R3, R5): presentación con el kit. Árbol de tarjetas con el Menu del
 // kit por fila, Interruptor para ver las inactivas, Dialogo con Campo para el nombre y
 // Confirmar de peligro para desactivar (baja lógica: nada se borra).
+// Spec 022, T2 (D5): el nombre vacío lo valida el navegador (`required`), que ya lleva al
+// campo; el error del servidor en el nombre vuelve a él con `useIrAlPrimerError` del kit.
 
 const NOMBRE_MAX = 120
 const HIJA: Record<TipoUbicacion, TipoUbicacion | null> = { sede: 'sala', sala: 'box', box: null }
@@ -52,11 +54,14 @@ function DialogoNombre({ edicion, onCerrar }: { edicion: Edicion; onCerrar: () =
         ? `Revisa el nombre: usa letras o números, hasta ${NOMBRE_MAX} caracteres.`
         : null
   const errorGeneral = mutacion.isError && !errorCampo ? mensajeDeError(mutacion.error) : null
+  const form = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(form, intento)
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     const nombre = String(new FormData(evento.currentTarget).get('nombre') ?? '').trim()
-    const listo = { onSuccess: onCerrar }
+    const listo = { onSuccess: onCerrar, onError: () => setIntento((n) => n + 1) }
     if (edicion.modo === 'crear') {
       crear.mutate(
         { nombre, tipo: edicion.tipo, ...(edicion.padre ? { padre_id: edicion.padre.id } : {}) },
@@ -88,7 +93,7 @@ function DialogoNombre({ edicion, onCerrar }: { edicion: Edicion; onCerrar: () =
         </>
       }
     >
-      <form id={formulario} onSubmit={alEnviar} className="flex flex-col gap-4">
+      <form id={formulario} ref={form} onSubmit={alEnviar} className="flex flex-col gap-4">
         {errorGeneral && <Aviso tono="error" titulo={errorGeneral} />}
         <Campo
           id={`${id}-nombre`}

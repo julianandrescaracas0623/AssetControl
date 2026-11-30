@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { guardarSala } from '@/lib/conteo'
@@ -8,6 +8,7 @@ import { routes } from '@/router'
 import { catalogoDemo, sesionDe } from '@/test/catalogo'
 import { lectorFalso } from '@/test/lector'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, simularSesion } from '@/test/sesion'
 
 // Spec 016, T5 (R3, R4, R7, R8): el flujo de conteo en el teléfono con el kit.
@@ -239,5 +240,52 @@ describe('diseño del conteo con el kit (T5)', () => {
     await screen.findByRole('heading', { level: 1 })
     const estado = within(screen.getByRole('banner')).getByRole('status')
     expect(estado.getAttribute('data-kit')).toBe('insignia')
+  })
+})
+
+// Spec 022, T2 (req. 3, D5): «Escribir código» (375 px) lleva al código al pulsar
+// «Buscar» con el campo vacío o con un texto que no es código; la barra fija no lo tapa
+// (`scroll-margin`). Escribir no mueve el foco. Sin la espera real de 700 ms.
+describe('Escribir: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const buscar = () => {
+    const boton = screen.getByRole('button', { name: 'Buscar' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  for (const reducido of [false, true]) {
+    it(`${reducido ? 'movimiento reducido' : 'desplazamiento suave'}: vacío o con un texto que no es código, va al código`, async () => {
+      const { router } = abrir('/contar/escribir')
+      simularAncho({ movil: true, movimientoReducido: reducido })
+      const campo = await screen.findByRole('textbox', { name: 'Código del sticker' })
+      buscar()
+      await vigilar.enfocado(campo, { reducido })
+      expect(campo.getAttribute('aria-describedby')).toBe('codigo-error')
+
+      fireEvent.change(campo, { target: { value: 'á b' } })
+      buscar()
+      expect(await screen.findByText(/Ese texto no es un código/)).toBeTruthy()
+      await vigilar.enfocado(campo, { reducido })
+      expect(router.state.location.pathname).toBe('/contar/escribir')
+    })
+  }
+
+  it('escribir en el campo con error no mueve el foco', async () => {
+    abrir('/contar/escribir')
+    const campo = await screen.findByRole('textbox', { name: 'Código del sticker' })
+    buscar()
+    await vigilar.enfocado(campo)
+    const boton = screen.getByRole('button', { name: 'Buscar' })
+    enfocarOtro(boton)
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campo, { target: { value: '00' } })
+    expect(document.activeElement).toBe(boton)
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

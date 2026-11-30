@@ -1,5 +1,5 @@
 import { ArrowLeftRight, ChevronRight, ClipboardList, FileText, Lock, Plus, ScanBarcode } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
@@ -16,6 +16,7 @@ import {
   Panel,
   Progreso,
   TablaDatos,
+  useIrAlPrimerError,
 } from '@/components/kit'
 import { useEsEscritorio } from '@/hooks/use-escritorio'
 import { ErrorApi, mensajeDeError } from '@/lib/api/cliente'
@@ -37,6 +38,8 @@ import { useRol } from '@/lib/sesion'
 // Spec 020, T6 (R9): el contador ve lo mismo en solo lectura: sin abrir ni cerrar, sin
 // enlaces al informe (ni Excel ni PDF) y sin cifras de valor (la vista no trae ninguna).
 // El servidor responde 403 a esas acciones; ocultarlas aquí es solo presentación.
+// Spec 022, T2 (D5): al abrir con un campo con error (de la web o el 400 del nombre), el
+// diálogo va al primero (`useIrAlPrimerError` del kit); escribir no mueve el foco.
 
 const fecha = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' })
 const FORMULARIO_ABRIR = 'abrir-sesion'
@@ -46,13 +49,16 @@ function AbrirSesion({ abierto, onAbierto }: { abierto: boolean; onAbierto: (v: 
   const [nombre, setNombre] = useState(nombreSugerido)
   const [corte, setCorte] = useState(hoyISO)
   const [errores, setErrores] = useState<{ nombre?: string; corte?: string; general?: string }>({})
+  const formulario = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formulario, intento)
 
   function confirmar() {
     const e: typeof errores = {}
     if (!nombre.trim()) e.nombre = 'Escribe el nombre'
     if (!corte) e.corte = 'Elige la fecha de corte'
     setErrores(e)
-    if (Object.keys(e).length > 0) return
+    if (Object.keys(e).length > 0) return setIntento((n) => n + 1)
     abrir.mutate(
       { nombre: nombre.trim(), fecha_corte: corte },
       {
@@ -60,8 +66,12 @@ function AbrirSesion({ abierto, onAbierto }: { abierto: boolean; onAbierto: (v: 
           toast.success(`«${sesion.nombre}» está abierta: ya se puede contar`)
           onAbierto(false)
         },
-        onError: (error) =>
-          setErrores(error instanceof ErrorApi && error.code === 'solicitud_invalida' ? { nombre: error.message } : { general: mensajeDeError(error) }),
+        onError: (error) => {
+          if (error instanceof ErrorApi && error.code === 'solicitud_invalida') {
+            setErrores({ nombre: error.message })
+            setIntento((n) => n + 1)
+          } else setErrores({ general: mensajeDeError(error) })
+        },
       },
     )
   }
@@ -90,6 +100,7 @@ function AbrirSesion({ abierto, onAbierto }: { abierto: boolean; onAbierto: (v: 
     >
       <form
         id={FORMULARIO_ABRIR}
+        ref={formulario}
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(evento) => {
