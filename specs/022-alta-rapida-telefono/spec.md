@@ -1,6 +1,6 @@
 # Spec 022 — Alta rápida en el teléfono
 
-**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1 HECHA y aprobada por el reviewer el 2026-11-29 (detalle en `tasks.md`); sigue T2.
+**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1–T9 HECHAS (código y docs completos, 95274e8); Cambio C1 (T10–T15) aprobado por el humano el 2026-11-30.
 
 La spec cambia comportamiento ya documentado: el significado de `subtipo` (docs/03, P8 de docs/05), lo que copia «Copiar de un parecido» (CU-CAT-03, docs/08 §7.3) y lo que conserva «Guardar y registrar otro» (spec 015, Q9 = A). Por eso las compuertas las aprobó el humano y no el coordinator. Las dos preguntas de producto y dominio (P-022-1 y P-022-2) las cerró el humano el 2026-11-29 (ver «Decisiones del humano»). Sin migraciones y sin dependencias nuevas. El único cambio de backend es el texto «No aplica» en el Excel de la lista de activos.
 
@@ -228,3 +228,150 @@ Precisiones, no preguntas:
 
 - **Cita de CU-CAT-01.** La regla «el contador escribe el precio» está en CU-CAT-02 (alta), no en CU-CAT-01 (escanear). T9 actualiza CU-CAT-02, 03, 04 y 05. CU-CAT-01 no cambia.
 - **Teclado numérico.** El precio ya tiene `inputMode="decimal"` (`Campo.tsx:130`), que abre el teclado numérico con separador. D7 se cumple conservándolo y con la comprobación del humano en un teléfono real.
+
+## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 del conteo (2026-11-30)
+
+**Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10 HECHA; sigue T11. Tareas T10–T15 en `tasks.md`; diseño en `plan.md`, sección «Cambio C1».
+
+**Origen.** Decisión del humano del 2026-11-30 sobre dos pendientes de esta spec:
+
+1. La pregunta abierta de T6 (a) y la deuda T6 (b) (`tasks.md`, «Deuda de T6»): «Reintentar» del alta reenvía el cuerpo del intento que falló, no el formulario tal como esté ahora, con el mismo `id`.
+2. Los hallazgos H1, H2 y H3 de la revisión del conteo (T8, req. 23). H4 a H8 quedan fuera.
+
+**Lo que hace hoy el servidor con un `id` repetido** (comprobado en `backend/app/activos/service.py`, `_existente` y `guardar`, y en `routes.py:114`):
+
+- Mismo `id` y mismo código: devuelve el activo **ya guardado** con `200` (no `201`), sin mirar el resto del cuerpo. Un nombre, un precio o una marca distintos se ignoran sin error.
+- Mismo `id` y otro código: `400 solicitud_invalida`, «Ese identificador ya se usó para otro activo.». La misma respuesta sale si el `id` choca con una fila de otro tenant (invisible por RLS), para no revelar nada.
+- El contrato (`backend/openapi.yaml`, `POST /activos`) ya declara `200` y `201`. Hoy la web no los distingue (`api.crearActivo` devuelve solo el cuerpo).
+
+**Cómo se busca un código hoy** (para H1):
+
+- El código es texto de 1 a 40 caracteres `[A-Z0-9._/-]`, en mayúsculas, único por tenant e inmutable (docs/03:100 y :115). `normalizarCodigo` (web, `lib/activos.ts:18`) y `normalizar_codigo` (backend, `activos/dominio.py:14`) solo recortan y pasan a mayúsculas: no quitan ceros. «123» y «000123» son dos códigos distintos.
+- `GET /activos/por-codigo` busca el código exacto. `GET /activos?q=` busca «contiene» en código, nombre **y serial**, paginado de 25. Ninguno sirve para H1 sin cambios: el primero no encuentra parecidos y el segundo mezcla el serial (que no sirve para deduplicar) y el nombre, y puede dejar el parecido en otra página. Hace falta un endpoint de lectura nuevo (`plan.md`).
+
+### Alcance del cambio
+
+**Incluye:**
+
+- «Reintentar» del alta reenvía el intento guardado: cuerpo, opciones (`alCrear`) y foto del intento que falló (decisión 1, T6 (a) y (b)).
+- Qué pasa si el formulario cambia después del fallo, incluido el caso en que el primer `POST` sí llegó (recomendación del humano, adoptada).
+- H2: foco y mayúsculas en «Escribir código».
+- H3: «Confirmar» activo sin sala, que lleva al selector con su error (pieza de T1).
+- H1: «¿Es alguno de estos?» con códigos parecidos antes de ofrecer crear, con un endpoint de lectura nuevo.
+
+**No incluye:**
+
+- H4 a H8.
+- Cambiar el formato del código, `normalizar_codigo`, `normalizarCodigo` ni la unicidad. Tratar «123» y «000123» como el mismo código.
+- Avisar de parecidos en el campo del código de las altas (`/contar/nuevo`, `/app/activos/nuevo`) o en el conteo de escritorio (`routes/contar/Escritorio.tsx`). Quedan como deuda.
+- Bloquear el alta cuando hay parecidos.
+- Cambiar el servidor del alta (`datos_de_alta`, `guardar`, `_existente`) o sus códigos de error.
+- «Está en otra ubicación» sin sala: sigue deshabilitado, como hoy.
+- Migraciones, cambios de esquema y dependencias nuevas.
+- `docs/adr/`.
+
+### Requisitos (EARS) del cambio
+
+#### «Reintentar» con el intento que falló (decisión 1)
+
+24. Cuando el alta falla por red o con un 5xx, la web debe guardar ese **intento**: el cuerpo exacto que envió (con su `id`), las opciones con que se envió (`alCrear`: «Guardar activo», «Guardar y registrar otro» o «Varias unidades iguales») y la foto elegida en ese momento. «Reintentar» del aviso debe reenviar ese cuerpo con esas opciones y esa foto:
+    - sin volver a validar ni leer el formulario actual;
+    - con el mismo `id`, así que no duplica;
+    - al crearse, sigue el camino de éxito de las opciones guardadas (deuda T6 (b): `ultimoEnvio` conserva el `alCrear` del intento, ahora a propósito y con prueba). Como cambiar «Varias unidades iguales» cierra el aviso (req. 25), «Reintentar» nunca aplica unas opciones viejas sobre un formulario distinto;
+    - la guarda contra el doble envío (`enVuelo`) sigue valiendo para «Reintentar».
+25. Cuando el usuario cambia el formulario después de un fallo con «Reintentar» (cualquier campo que va en el cuerpo, la casilla «coincide con el sticker», «Varias unidades iguales» o la foto), la web debe cerrar ese aviso y olvidar el intento guardado para «Reintentar». El siguiente «Guardar» valida y envía el formulario actual **con el mismo `id`**. Cambiar el foco o desplazarse no cuenta como cambio.
+26. Cuando un envío con un `id` que ya falló antes por red o 5xx responde `200` (el servidor ya tenía un activo con ese `id` y ese código) y el cuerpo enviado difiere en algún campo de alguno de los cuerpos que fallaron con ese `id`, la web debe:
+    - seguir el camino de éxito con el activo **que devolvió el servidor** (lo guardado), no con los valores del formulario;
+    - mostrar un `toast` de advertencia que no se cierra solo: «Ya se había guardado tu primer intento: <nombre> · <código>. No se guardaron tus cambios en: <campos>.», donde <campos> son los rótulos de los campos que difieren («Nombre», «Precio», «Categoría», «Ubicación», «Marca», «Modelo», «Serial», «Subtipo», «Fecha de compra»), sin valores;
+    - el precio se nombra («Precio») sin cifra, para los dos roles (P13): la comparación se hace entre cuerpos que envió la propia web, sin leer precio del servidor;
+    - la advertencia ofrece «Ver activo», que abre la ficha del activo guardado, donde cada rol corrige con «Editar» los campos que puede editar (CU-CAT-05);
+    - si el envío responde `200` y el cuerpo es igual al de los intentos que fallaron (un reintento puro), no hay advertencia: es el éxito normal.
+    - La web distingue `201` de `200` por el estado HTTP que ya declara el contrato, no comparando campos de la respuesta.
+27. Cuando un envío con un `id` que ya falló antes por red o 5xx responde `400 solicitud_invalida` y alguno de los intentos fallidos con ese `id` llevaba otro código, la web debe pedir `GET /activos/{id}`:
+    - si responde el activo, el primer intento sí se guardó con el otro código: la web sigue el camino de éxito con ese activo y muestra la advertencia del req. 26, con «Código» entre los campos y la frase «El código de un activo no se puede cambiar.»;
+    - si da 404: se muestra el error como cualquier 400 de validación (con su «Revisa los datos opcionales.»), sin «Reintentar», con el mismo `id` y conservando los cuerpos fallidos; nunca se rota el `id` por un 404 (decisión del humano, 2026-11-30: si el primer intento se guarda después, el siguiente «Guardar» llega al aviso del req. 26/27; si nunca llegó, crea con el mismo `id`);
+    - si la consulta falla por red o 5xx, la web muestra «No se pudo comprobar si el primer intento se guardó.» con «Reintentar», que repite el envío con el mismo `id` y el mismo cuerpo.
+28. La web no debe cambiar el `id` del alta mientras un intento con ese `id` pudo haber llegado al servidor. El `id` solo cambia en «Guardar y registrar otro», «Registrar otro» y «Varias unidades iguales» tras un éxito (en el código: `otro`, `registrarOtro` y `siguienteUnidad`; R4 de la spec 004).
+
+#### H2 — «Escribir código» (`/contar/escribir`)
+
+29. Cuando se abre «Escribir código», la web debe poner el foco en el campo del código (en el teléfono abre el teclado), también con la cámara denegada (`?estado=error`). El campo lleva `autocapitalize="characters"` y `autocorrect="off"` (el `spellCheck={false}` de `Campo tipo="codigo"` sigue). La validación, los mensajes y «Buscar» no cambian.
+
+#### H3 — «Confirmar» sin sala en Verificar (`/contar/activo/:codigo`)
+
+30. Cuando el usuario toca «Confirmar» sin haber elegido dónde está contando, la web no debe enviar la verificación y debe llevarlo al selector «¿Dónde estás contando?» con la pieza del kit de ir al primer error (`useIrAlPrimerError`, `kit/primerError.ts`, T1):
+    - «Confirmar» deja de estar deshabilitado por falta de sala; mientras envía, sigue con «Confirmando…»;
+    - el selector (`LocationPicker`) queda con `aria-invalid="true"` y el error «Elige dónde estás contando para confirmar» junto al campo, unido con `aria-describedby`;
+    - la pantalla lo desplaza fuera de la barra fija y pone el foco en su disparador; con `prefers-reduced-motion`, sin animación;
+    - elegir la sala quita el error; elegirla no mueve el foco a otro campo ni envía;
+    - con un activo dado de baja, la pantalla no cambia.
+
+#### H1 — Código incompleto en «No encontramos ese código» (`/contar/activo/:codigo`)
+
+31. Cuando la web pide `GET /activos/codigos-parecidos?codigo=<texto>`, el servidor debe responder hasta 5 activos **de la clínica de quien pide** cuyo código se parece al texto normalizado (`normalizar_codigo`), por una de dos reglas:
+    - **sin ceros a la izquierda:** el código sin ceros a la izquierda es igual al texto sin ceros a la izquierda («123» encuentra «000123» y «0123»; «000123» encuentra «123»). La regla no se aplica si el texto es solo ceros;
+    - **termina en lo escrito:** el código termina en el texto («123» encuentra «A-0123» y «000123»).
+    - Orden: primero los de la primera regla, después los de la segunda; dentro de cada grupo, el código más corto primero y después en orden alfabético. Sin repetidos.
+    - Cada fila lleva `id`, `codigo`, `nombre`, `estado` y `ubicacion` (`id` y `ruta`). **Ninguna lleva precio, para ningún rol** (P13). No se busca por serial ni por nombre.
+    - Incluye activos de cualquier estado, también `dado_de_baja`.
+    - Texto que no es un código: `400 codigo_invalido`. Sin sesión: `401`. Lo piden el admin y el contador.
+32. Cuando el código escaneado o escrito no existe en la clínica, la pantalla «No encontramos ese código» debe pedir los parecidos (req. 31) antes de ofrecer crear:
+    - mientras llegan, sigue el estado de carga «Buscando el código»; «Crear activo con este código» no se muestra todavía;
+    - **con parecidos:** la pantalla pregunta «¿Es alguno de estos?» y muestra una fila tocable por parecido, con el código (monoespaciado), el nombre y la ruta de la ubicación, y «Dado de baja» si lo está. Tocarla abre ese activo (`/contar/activo/<codigo>`: verificación o consulta, como un escaneo). Las filas van antes que crear, en el orden visual y en el de Tab. «Crear activo con este código» sigue disponible, pero **no** es la acción principal (variante secundaria o fantasma); el designer decide cuál es la principal y dónde va «Escribir otro»;
+    - **sin parecidos, o si la consulta falla:** la pantalla queda como hoy, con «Crear activo con este código» como principal. Un fallo de la consulta no bloquea crear ni muestra un error aparte;
+    - ningún texto ni fila lleva precio.
+33. Un parecido es una **sugerencia**, no una regla: no cambia el código escrito, no bloquea crear, no cambia la unicidad ni el formato del código, y crear con «123» cuando existe «000123» sigue siendo válido. El serial no se usa para buscar parecidos ni para deduplicar.
+
+### Criterios de aceptación del cambio
+
+**«Reintentar» (req. 24–28):**
+
+- Fallo de red al crear; el usuario no toca nada; «Reintentar»: el segundo `POST` lleva el mismo `id` y un cuerpo idéntico al primero.
+- Fallo de red; el usuario cambia el Nombre: el aviso con «Reintentar» se cierra (desaparece del DOM). «Guardar» envía el nombre nuevo con el mismo `id`.
+- Fallo de red con «Varias unidades iguales» encendido; sin tocar nada, «Reintentar» crea y aplica `siguienteUnidad` (el comportamiento del intento). Fallo con «Varias» apagado y después se enciende: el aviso se cierra.
+- Fallo de red con una foto elegida; «Reintentar» crea y sube esa foto aunque el formulario ya no la tenga en pantalla. Cambiar la foto tras el fallo cierra el aviso.
+- Mock: el primer `POST` llega al servidor pero la web recibe un fallo de red; el usuario cambia nombre y precio; «Guardar» recibe `200` con lo guardado. La web muestra «Activo creado» con el nombre **guardado** y la advertencia persistente con «Nombre» y «Precio», sin ninguna cifra. Para el contador, el DOM no tiene precio.
+- Mismo caso sin cambios (reintento puro con `200`): éxito normal, sin advertencia.
+- Mock: el primer `POST` llega pero falla en la web; el usuario cambia el código; «Guardar» recibe `400 solicitud_invalida`; `GET /activos/{id}` devuelve el activo: advertencia con «Código» y «El código de un activo no se puede cambiar.». Con `GET` en `404`: error con «Revisa los datos opcionales.», sin «Reintentar», y el siguiente `POST` lleva el mismo `id` (decisión del humano, 2026-11-30).
+- Doble toque a «Reintentar»: un solo `POST`.
+
+**H2 (req. 29):** al montar «Escribir código», `document.activeElement` es el campo `#codigo`, que tiene `autocapitalize="characters"` y `autocorrect="off"`. Igual con `?estado=error`.
+
+**H3 (req. 30):** sin sala, «Confirmar» no está deshabilitado; tocarlo no hace `POST` de verificación, deja el disparador del selector con `aria-invalid="true"` y el foco, y llama a `scrollIntoView` sobre él. Elegir la sala quita el error; «Confirmar» envía con esa sala. Con sala elegida, el comportamiento de hoy no cambia (las pruebas de `Verificar.test.tsx` y `conteoKit.test.tsx` siguen verdes o se ajustan a propósito donde comprobaban el botón deshabilitado).
+
+**H1 (req. 31–33):**
+
+- Backend: con «000123», «0123», «A-0123», «1234» y «X123Y» en el tenant A, `codigo=123` devuelve en este orden «0123», «000123», «A-0123» (el código más corto primero dentro de cada grupo; «0123» y «000123» por la primera regla) y no devuelve «1234» ni «X123Y». `codigo=000123` con «123» guardado lo devuelve. `codigo=000` no aplica la regla de ceros. Más de 5 coincidencias: 5.
+- Aislamiento: un «000123» del tenant B no aparece para el tenant A, ni para el admin ni para el contador.
+- Ninguna fila tiene la clave `precio_compra`, para el admin ni para el contador.
+- Un activo con serial «123» y código «ZZZ» no aparece. Un activo llamado «Silla 123» con código «ZZZ» no aparece.
+- `codigo=` con espacio interior o tilde: `400 codigo_invalido`. Sin token: `401`.
+- Web: escribir «123» sin activo «123» y con «000123» en el mock muestra «¿Es alguno de estos?» con «000123 · <nombre>»; tocarla navega a `/contar/activo/000123`. «Crear activo con este código» está y no es la principal. Sin parecidos o con la consulta en error: la pantalla de hoy, con «Crear» principal.
+- Capturas a 375 px de la pantalla con parecidos y sin ellos.
+
+**Comunes:** `npm test`, `npm run lint`, `npm run typecheck`; en T13, `pytest` de los archivos tocados, `ruff check` y `ruff format --check`. Capturas en navegador real (skill `browser-qa`) con datos de prueba en las tareas de UI.
+
+### Reglas de dominio del cambio
+
+- **Idempotencia (R4 de la 004).** El `id` del alta no cambia mientras un intento pudo llegar, sin excepciones: el `404` del req. 27 tampoco lo rota (decisión del humano, 2026-11-30). Un `200` es lo guardado: la web nunca presenta como guardado lo que no se guardó.
+- **Código inmutable.** Si el primer intento se guardó con un código equivocado, el activo existe con ese código. La web lo dice. Lo que haga después la clínica (dar de baja, registrar el código correcto) usa las operaciones que ya existen.
+- **El código no se normaliza más.** «123» y «000123» siguen siendo códigos distintos. Los parecidos son una ayuda de presentación.
+- **El serial no deduplica.** Los parecidos se buscan solo por código.
+- **Precio (P13).** Ni los parecidos ni la advertencia del req. 26 llevan cifras de precio.
+- **Tenant.** El endpoint de parecidos lee `activo` en la sesión del tenant (RLS y filtro central), como `GET /activos`.
+
+### Riesgos del cambio
+
+- **Detección por cuerpos de la web.** El req. 26 compara lo que envió la web, no lo guardado. Si fallaron dos intentos con cuerpos distintos, la lista de campos es la unión de diferencias: puede nombrar un campo que sí quedó como el usuario lo quería. Se prefiere avisar de más a perder un cambio en silencio.
+- **Ruido con códigos cortos.** Con «1», la regla «termina en» encuentra muchos códigos y solo se muestran 5. «Crear» pasa a secundaria aunque el parecido real no esté entre los 5. Se acepta: con un código de un carácter, lo probable es que esté incompleto.
+- **Sufijo sin índice.** «Termina en» recorre los códigos del tenant (sin índice). Con los volúmenes de una clínica (miles) basta. Si crece, se estudia un índice en otra spec.
+- **Una consulta más al no encontrar.** Solo se hace cuando el código no existe. Un escaneo de un código nuevo y completo espera esa respuesta antes de ofrecer crear.
+- **Advertencia persistente en la cabecera.** Como la deuda T6 (c), un `toast` que no se cierra solo tapa la cabecera de `/app` en el teléfono hasta cerrarlo.
+
+### Preguntas abiertas del cambio
+
+Ninguna de producto, dominio o precios. H1 no exige una regla nueva de dominio: los parecidos no cambian el código ni la unicidad (req. 33). Decisiones del planner dentro de lo que pidió el humano, revisables al aprobar el cambio:
+
+- Req. 26: tras un `200` con cambios, se sigue el camino de éxito con lo guardado y se nombran los campos no guardados. Descartado: dejar al usuario en el formulario con sus cambios, porque el `id` ya está usado y cada «Guardar» volvería a devolver lo mismo.
+- Req. 30 (H3): «Confirmar» activo que lleva al selector, en lugar de una nota en la barra. Motivos: reutiliza la pieza de T1 y cumple el req. 3 (mismo comportamiento que cualquier formulario con obligatorios); un botón deshabilitado no explica nada al lector de pantalla ni recibe el foco; y a 375 px la barra no tiene sitio para una nota sin crecer, y aun con la nota el usuario tendría que subir a buscar el selector.
+- Req. 31: los parecidos incluyen activos dados de baja (marcados), porque un sticker de un activo dado de baja que reaparece también es «ese activo».

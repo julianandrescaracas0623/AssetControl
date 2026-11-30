@@ -290,7 +290,17 @@ export default function RegistrarActivo() {
             )}
             {/* Con varias unidades se conservan nombre y precio: la nota no aplica. */}
             {!conVarias && <NotaRegistrarOtro />}
-            {esAdmin && <VariasUnidades activo={varias} onCambio={setVarias} />}
+            {/* Spec 022, T10 (req. 25): cambiarlo tras un fallo cierra el aviso con «Reintentar»,
+                así «Reintentar» nunca aplica las opciones de otro formulario. */}
+            {esAdmin && (
+              <VariasUnidades
+                activo={varias}
+                onCambio={(valor) => {
+                  alta.formularioCambio()
+                  setVarias(valor)
+                }}
+              />
+            )}
           </Resumen>
         </aside>
       </div>

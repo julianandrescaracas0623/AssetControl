@@ -1291,6 +1291,354 @@ describe('avisos al guardar (022-T6)', () => {
   })
 })
 
+// Spec 022, Cambio C1, T10 (req. 24–28): «Reintentar» reenvía el intento que falló (cuerpo,
+// opciones y foto) con el mismo `id`; cambiar el formulario cierra el aviso y olvida el
+// intento; un `200` con cambios avisa de lo que no se guardó (sin cifras); un `400
+// solicitud_invalida` con otro código consulta `GET /activos/{id}`.
+describe('«Reintentar» con el intento que falló (022-T10)', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  const POST = 'POST /api/activos'
+  const avisoFlotante = async (texto: string | RegExp) => (await screen.findByText(texto)).closest('[data-sonner-toast]') as HTMLElement
+  const textoDeLosAvisos = () => [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent ?? '').join(' | ')
+  const red = () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Response
+  const sinAvisoDeError = () => waitFor(() => expect(screen.queryByText(/^No se guardó: /)).toBeNull())
+  const advertencia = /^Ya se había guardado tu primer intento/
+  const fotoSubida = (f: ReturnType<typeof simularSesion>) =>
+    f.mock.calls.filter(([url, init]) => /\/api\/activos\/[^/]+\/foto$/.test(String(url)) && init?.method === 'PUT')
+  const gets = (f: ReturnType<typeof simularSesion>, id: unknown) =>
+    llamadas(f, `/api/activos/${String(id)}`).filter(([, init]) => (init?.method ?? 'GET') === 'GET')
+
+  async function fallarYEsperar(boton = 'Guardar activo') {
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    return avisoFlotante(/^No se guardó: /)
+  }
+
+  async function soltarFoto() {
+    const zona = screen.getByText(/Arrastra una foto aquí/).closest('[data-zona-foto]') as HTMLElement
+    const archivo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], 'IMG_0003.jpg', { type: 'image/jpeg' })
+    fireEvent.drop(zona, { dataTransfer: { files: [archivo], types: ['Files'] } })
+    await screen.findByRole('img', { name: 'Vista previa de la foto' })
+  }
+
+  it('reintento puro: el segundo POST lleva el mismo id y un cuerpo idéntico, sin advertencia', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-70')
+    catalogo.fallar(POST, red)
+    const aviso = await fallarYEsperar()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-70')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(segundo).toEqual(primero)
+    expect(textoDeLosAvisos()).not.toMatch(advertencia)
+  })
+
+  it('cambiar el Nombre tras el fallo cierra el aviso; «Guardar» envía el nombre nuevo con el mismo id', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-71')
+    catalogo.fallar(POST, red)
+    await fallarYEsperar()
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Silla auxiliar gris' } })
+    await sinAvisoDeError()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar gris · NUEVO-71')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(segundo.nombre).toBe('Silla auxiliar gris')
+  })
+
+  it.each([
+    ['desmarcar «coincide con el sticker»', () => fireEvent.click(screen.getByRole('checkbox', { name: /Revisé que coincide/ }))],
+    ['encender «Varias unidades iguales»', () => fireEvent.click(screen.getByRole('switch', { name: /Varias unidades iguales/ }))],
+    ['elegir una foto', soltarFoto],
+  ])('%s tras el fallo cierra el aviso', async (_, cambio) => {
+    const { catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-72')
+    catalogo.fallar(POST, red)
+    await fallarYEsperar()
+    await cambio()
+    await sinAvisoDeError()
+  })
+
+  it('con «Varias unidades iguales» encendido, «Reintentar» aplica la siguiente unidad del intento', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-73')
+    fireEvent.click(screen.getByRole('switch', { name: /Varias unidades iguales/ }))
+    catalogo.fallar(POST, red)
+    const aviso = await fallarYEsperar()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    await screen.findByText(/Ahora escanea el siguiente sticker/)
+    expect(valor(/Código del sticker/)).toBe('')
+    expect(valor(/Nombre/, 'combobox')).toBe('Silla auxiliar')
+    expect(valor(/Precio de compra/)).toBe('1.250.000')
+    const [primero, segundo] = posts(f)
+    expect(segundo).toEqual(primero)
+  })
+
+  it('«Reintentar» sube la foto elegida en el intento', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-74')
+    await soltarFoto()
+    catalogo.fallar(POST, red)
+    const aviso = await fallarYEsperar()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante(/^Foto guardada: Silla auxiliar · NUEVO-74/)).toBeTruthy()
+    const [primero] = posts(f)
+    expect(fotoSubida(f).map(([url]) => String(url))).toEqual([expect.stringContaining(`/api/activos/${String(primero.id)}/foto`)])
+  })
+
+  it('doble toque a «Reintentar»: un solo POST más', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-75')
+    catalogo.fallar(POST, red)
+    const aviso = await fallarYEsperar()
+    const reintentar = within(aviso).getByRole('button', { name: 'Reintentar' })
+    fireEvent.click(reintentar)
+    fireEvent.click(reintentar)
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-75')).toBeTruthy()
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(posts(f)).toHaveLength(2)
+  })
+
+  it('el primer POST llegó: tras cambiar nombre y precio, el 200 sigue con lo guardado y avisa sin cifras, con «Ver activo»', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-76')
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Silla de espera' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '2.400.000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(advertencia)
+    expect(aviso.textContent).toContain('Ya se había guardado tu primer intento: Silla auxiliar · NUEVO-76. No se guardaron tus cambios en: Nombre, Precio.')
+    expect(aviso.textContent).not.toMatch(/1\.250|1250|2\.400|2400|\$|COP/)
+    // Camino de éxito con lo guardado, no con lo del formulario.
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(document.body.textContent).toContain('Silla auxiliar · NUEVO-76 quedó registrado')
+    expect(document.body.textContent).not.toContain('Silla de espera ·')
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    // Persistente: sigue ahí pasado el tiempo de un aviso normal.
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(screen.getByText(advertencia)).toBeTruthy()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Ver activo' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /Silla auxiliar/ })).toBeTruthy()
+  })
+
+  it('el contador (teléfono, /contar/nuevo) recibe la misma advertencia y el DOM no tiene el precio (P13)', async () => {
+    const { f, catalogo } = abrir('/contar/nuevo?codigo=NUEVO-77', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor curvo' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '800.000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(advertencia)
+    // El subtipo sin tocar sigue al nombre (D2): también se envió distinto y se nombra.
+    expect(aviso.textContent).toContain('Ya se había guardado tu primer intento: Monitor · NUEVO-77. No se guardaron tus cambios en: Nombre, Precio, Subtipo.')
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/700|800|\$|COP/)
+    expect(posts(f)).toHaveLength(2)
+  })
+
+  it('el primer POST llegó y se reintenta sin cambios: 200 es el éxito normal, sin advertencia', async () => {
+    const { catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-78')
+    catalogo.perderRespuesta(POST)
+    const aviso = await fallarYEsperar()
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-78')).toBeTruthy()
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(textoDeLosAvisos()).not.toMatch(advertencia)
+  })
+
+  async function cambiarCodigo(codigo: string) {
+    fireEvent.change(screen.getByRole('textbox', { name: /Código del sticker/ }), { target: { value: codigo } })
+    const casilla = screen.getByRole('checkbox', { name: /Revisé que coincide/ })
+    if (casilla.getAttribute('aria-checked') !== 'true') fireEvent.click(casilla)
+  }
+
+  it('el primer POST llegó y se cambió el código: el 400 consulta GET /activos/{id} y sigue con lo guardado, con «Código»', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-79')
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    await cambiarCodigo('NUEVO-790')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(advertencia)
+    expect(aviso.textContent).toContain('Ya se había guardado tu primer intento: Silla auxiliar · NUEVO-79. No se guardaron tus cambios en: Código.')
+    expect(aviso.textContent).toContain('El código de un activo no se puede cambiar.')
+    expect(aviso.textContent).not.toMatch(/1\.250|1250|\$|COP/)
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    expect(document.body.textContent).toContain('Silla auxiliar · NUEVO-79 quedó registrado')
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(gets(f, primero.id)).toHaveLength(1)
+    await waitFor(() => expect(textoDeLosAvisos()).not.toMatch(/No se guardó:/))
+  })
+
+  // Ajuste del req. 27 (decisión del humano, 2026-11-30, «No reiniciar el alta»): antes el 404
+  // rotaba el `id`; ahora es un error de validación más y el `id` se conserva.
+  it('400 con otro código y GET /activos/{id} en 404: error de validación sin «Reintentar» y el siguiente POST lleva el mismo id', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-80')
+    catalogo.fallar(POST, () => new Response('<html></html>', { status: 502 }))
+    await fallarYEsperar()
+    await cambiarCodigo('NUEVO-800')
+    catalogo.fallar(POST, () => errorApi(400, 'solicitud_invalida', 'Ese identificador ya se usó para otro activo.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante('No se guardó: Ese identificador ya se usó para otro activo. Revisa los datos opcionales.')
+    expect(within(aviso).queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await avisoFlotante('Activo creado: Silla auxiliar · NUEVO-800')).toBeTruthy()
+    const [primero, segundo, tercero] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(gets(f, primero.id)).toHaveLength(1)
+    expect(tercero.id).toBe(primero.id)
+    expect(tercero.codigo).toBe('NUEVO-800')
+  })
+
+  it('el primer intento se guarda después del 404: el siguiente «Guardar» llega al aviso con «Código» y no crea un segundo activo', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-82')
+    // El primer POST llega (queda guardado) pero la web recibe un error de red.
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    const id = String(posts(f)[0].id)
+    await cambiarCodigo('NUEVO-820')
+    // Un 400 de validación y un GET 404 antes del COMMIT del primer intento.
+    catalogo.fallar(POST, () => errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.'))
+    catalogo.fallar(`GET /api/activos/${id}`, () => errorApi(404, 'no_encontrado', 'El recurso no existe.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const error = await avisoFlotante('No se guardó: La solicitud no es válida. Revisa los datos opcionales.')
+    expect(within(error).queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    // El siguiente «Guardar» (mismo id) recibe el 400 de identificador usado y el GET trae el activo.
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(advertencia)
+    expect(aviso.textContent).toContain('Ya se había guardado tu primer intento: Silla auxiliar · NUEVO-82. No se guardaron tus cambios en: Código.')
+    expect(aviso.textContent).toContain('El código de un activo no se puede cambiar.')
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    const enviados = posts(f)
+    expect(enviados).toHaveLength(3)
+    expect(enviados.map((c) => c.id)).toEqual([id, id, id])
+    expect(gets(f, id)).toHaveLength(2)
+    expect(catalogo.activos.filter((a) => a.id === id)).toHaveLength(1)
+    expect(catalogo.activos.some((a) => a.codigo === 'NUEVO-820')).toBe(false)
+  })
+
+  it('en /contar/nuevo (contador), el 404 tampoco rota el id', async () => {
+    const { f, catalogo } = abrir('/contar/nuevo', 'contador')
+    fireEvent.change(await screen.findByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'NUEVO-83' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /coincide/i }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+    catalogo.fallar(POST, () => new Response('<html></html>', { status: 502 }))
+    await fallarYEsperar()
+    fireEvent.change(screen.getByRole('textbox', { name: /Código del sticker/ }), { target: { value: 'NUEVO-830' } })
+    const casilla = screen.getByRole('checkbox', { name: /coincide/i })
+    if (casilla.getAttribute('aria-checked') !== 'true') fireEvent.click(casilla)
+    catalogo.fallar(POST, () => errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante('No se guardó: La solicitud no es válida. Revisa los datos opcionales.')
+    expect(within(aviso).queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await avisoFlotante('Activo creado: Monitor · NUEVO-830')).toBeTruthy()
+    const [primero, segundo, tercero] = posts(f)
+    expect(gets(f, primero.id)).toHaveLength(1)
+    expect([segundo.id, tercero.id]).toEqual([primero.id, primero.id])
+    expect(tercero.codigo).toBe('NUEVO-830')
+  })
+
+  it.each([
+    [
+      '«Copiar de un parecido»',
+      async () => {
+        fireEvent.click(screen.getByRole('combobox', { name: /Copiar de un parecido/ }))
+        fireEvent.change(await screen.findByRole('combobox', { name: 'Buscar activo parecido' }), { target: { value: 'silla' } })
+        fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
+      },
+    ],
+    ['elegir otra Categoría', () => elegirSelect(/Categoría/, 'Electrónica')],
+    ['elegir otra Ubicación', () => elegir(/Ubicación/, 'Administración')],
+  ])('%s tras el fallo cierra el aviso y «Guardar» conserva el id', async (_, cambio) => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-84')
+    catalogo.fallar(POST, red)
+    await fallarYEsperar()
+    await cambio()
+    await focoDevuelto()
+    await sinAvisoDeError()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(segundo).not.toEqual(primero)
+  })
+
+  it('«Quitar foto» tras el fallo cierra el aviso y «Guardar» conserva el id, sin subir la foto', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-85')
+    await soltarFoto()
+    catalogo.fallar(POST, red)
+    await fallarYEsperar()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar foto' }))
+    await sinAvisoDeError()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    expect(await screen.findByText('Activo creado')).toBeTruthy()
+    const [primero, segundo] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(fotoSubida(f)).toHaveLength(0)
+  })
+
+  it('«Ver activo» de la advertencia, pulsado por el contador desde /contar/nuevo, abre la ficha sin precio en el DOM (P13)', async () => {
+    const { catalogo } = abrir('/contar/nuevo?codigo=NUEVO-86', 'contador', catalogoDemo('contador', { filtraPrecio: false }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Coincide' }))
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Precio de compra/ }), { target: { value: '700.000' } })
+    await elegirSelect(/Categoría/, 'Electrónica')
+    await elegir(/Ubicación/, 'Administración')
+    await focoDevuelto()
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    fireEvent.change(screen.getByRole('combobox', { name: /Nombre/ }), { target: { value: 'Monitor curvo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante(advertencia)
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Ver activo' }))
+    expect(await screen.findByRole('heading', { level: 1, name: /Monitor/ })).toBeTruthy()
+    await act(() => new Promise((listo) => setTimeout(listo, 50)))
+    expect(document.body.textContent).not.toMatch(/700|\$|COP|Precio de compra/)
+  })
+
+  it('400 con otro código y GET /activos/{id} que falla: «No se pudo comprobar…» con «Reintentar» del mismo cuerpo', async () => {
+    const { f, catalogo } = abrir('/admin/activos/nuevo')
+    await llenarAdmin('NUEVO-81')
+    catalogo.perderRespuesta(POST)
+    await fallarYEsperar()
+    await cambiarCodigo('NUEVO-810')
+    const id = String(posts(f)[0].id)
+    catalogo.fallar(`GET /api/activos/${id}`, () => new Response('<html></html>', { status: 503 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
+    const aviso = await avisoFlotante('No se pudo comprobar si el primer intento se guardó.')
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    const advertido = await avisoFlotante(advertencia)
+    expect(advertido.textContent).toContain('No se guardaron tus cambios en: Código.')
+    const [primero, segundo, tercero] = posts(f)
+    expect(segundo.id).toBe(primero.id)
+    expect(tercero).toEqual(segundo)
+    expect(gets(f, id)).toHaveLength(2)
+  })
+})
+
 // Spec 022, T8 (D7, req. 19–21): en la versión de teléfono de las dos altas, Enter pasa al
 // siguiente campo del recorrido (código → Nombre → Precio → Categoría si está vacía →
 // Ubicación si está vacía; en «Más datos», cada campo al siguiente) y nunca guarda; en el

@@ -1,6 +1,6 @@
 # Plan 022 — Alta rápida en el teléfono
 
-**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1 HECHA y aprobada por el reviewer el 2026-11-29 (detalle en `tasks.md`); sigue T2. P-022-1 = (a) y P-022-2 = (a) (ver `spec.md`). Sin migraciones y sin dependencias nuevas. Casi todo es web. El único cambio de backend es el texto «No aplica» en el Excel de la lista de activos (`backend/app/activos/exportar.py`).
+**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1–T9 HECHAS (código y docs completos, 95274e8); Cambio C1 (T10–T15) aprobado por el humano el 2026-11-30. P-022-1 = (a) y P-022-2 = (a) (ver `spec.md`). Sin migraciones y sin dependencias nuevas. Casi todo es web. El único cambio de backend es el texto «No aplica» en el Excel de la lista de activos (`backend/app/activos/exportar.py`).
 
 Parte de `spec.md`. El servidor sigue siendo la autoridad del alta: valida el cuerpo, convierte los opcionales vacíos en `NULL` (`_texto_opcional`) y decide quién ve el precio. La web solo cambia qué se prellena, qué se conserva, cómo se avisa y cómo se llega al error.
 
@@ -152,3 +152,159 @@ Los de `spec.md`. Dos más de implementación:
 - **Mostrar «No aplica» en el informe congelado.** Cambia el sentido de los `NULL` de sesiones ya cerradas y el archivo de una sesión cerrada al volver a descargarlo (`spec.md`, «Reglas de dominio»).
 - **Ir al primer error con la validación nativa del navegador** (`required` sin `noValidate`). No cubre los selectores de Radix ni el `LocationPicker`, no abre «Más datos» y sus globos no siguen el diseño ni el idioma de los mensajes del kit. Se conserva solo donde ya funciona (formularios de acceso).
 - **Un formulario propio para el teléfono.** Duplicaría reglas de rol, de precio y de idempotencia que ya están en `useAltaActivo`. Las dos pantallas siguen compartiendo el hook y `FormularioAlta.tsx`.
+
+## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
+
+**Estado:** G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10 HECHA; sigue T11.
+
+Requisitos 24–33 en `spec.md`, sección «Cambio C1». Tareas T10–T15.
+
+### Arquitectura
+
+#### «Reintentar» (T10, req. 24–28)
+
+Todo en la web. El servidor del alta no cambia.
+
+- **Intento guardado.** `useAltaActivo` (`web/src/lib/altaActivo.ts`) guarda, al fallar por red o 5xx, un `intento` con el `cuerpo` enviado, las `opciones` (`alCrear`) y el `archivo` de foto de ese momento. «Reintentar» llama a una función que envía ese `intento` tal cual, en lugar de `enviar(ultimoEnvio.current)`, que hoy revalida y relee los campos (`altaActivo.ts:208-212`). `enVuelo` vale para los dos caminos.
+- **Cuerpos fallidos por `id`.** Además, el hook guarda la lista de cuerpos que fallaron por red o 5xx con el `id` actual. Se vacía cuando el `id` cambia (solo en `otro`, `registrarOtro` y `siguienteUnidad`); el `404` del req. 27 no la vacía ni rota el `id` (decisión del humano, 2026-11-30). La comparación de campos del req. 26 sale de esa lista y del cuerpo enviado.
+- **Cambio del formulario.** `cambiar`, `copiar`, la casilla «coincide con el sticker» y la foto cierran el aviso y olvidan el `intento` (no la lista de cuerpos fallidos). «Varias unidades iguales» vive en `RegistrarActivo.tsx`: su cambio llama a una función del hook (por ejemplo `alta.formularioCambio()`) que hace lo mismo.
+- **`201` frente a `200`.** `api.crearActivo` (`web/src/lib/api/cliente.ts:351`) devuelve hoy solo el JSON. Se añade el estado: `crearActivo` devuelve `{ activo, creado }` con `creado = status === 201` (o una variante de `pedir` que exponga el estado; lo elige el implementer sin tocar las demás llamadas). `useCrearActivo` (`lib/activos.ts:154`) pasa `creado` a `onSuccess`. Sin cambios en `openapi.yaml`: ya declara `200` y `201`.
+- **Advertencia (req. 26).** En `onSuccess`, si `!creado` y el cuerpo enviado difiere de alguno de los cuerpos fallidos, se calcula la lista de rótulos (unión de diferencias, campo a campo, sobre las claves de `CrearActivoBody` salvo `id`) y se muestra un `toast.warning` persistente con «Ver activo». Después sigue el camino de éxito normal con el `activo` de la respuesta.
+- **`400 solicitud_invalida` con otro código (req. 27).** En `onError`, si el código es `solicitud_invalida` y algún cuerpo fallido llevaba otro `codigo`, se pide la ficha por `id` (`api.activo` / `GET /activos/{id}`, la que ya usa `useActivo`). Con el activo: camino de éxito con advertencia. Con `404`: el error de cualquier `400` de validación (con «Revisa los datos opcionales.»), sin «Reintentar», con el mismo `id` y conservando los cuerpos fallidos (decisión del humano, 2026-11-30: nunca se rota el `id` por un `404`). Con fallo de red o 5xx: aviso «No se pudo comprobar…» con «Reintentar» del mismo intento.
+- **«Ver activo».** Abre la ficha del activo con la ruta que ya usa cada pantalla para su rol (la de `rutaActivo` en `/app`; en `/contar/nuevo`, la misma que «Activo creado» usa hoy para abrir el activo). El implementer la confirma al empezar; no se crea una ruta nueva.
+
+#### H2 (T11, req. 29)
+
+`web/src/routes/contar/Escribir.tsx`: `autoFocus` (o un efecto con `ref`) en el `Campo` del código, `autoCapitalize="characters"` y `autoCorrect="off"`. Si el designer prefiere ponerlos por defecto en `Campo tipo="codigo"` del kit, lo hace con su prueba y comprobando los otros usos del tipo.
+
+#### H3 (T12, req. 30)
+
+`web/src/routes/contar/Verificar.tsx`, `Verificando`:
+
+- El botón «Confirmar» pierde `disabled={!encontrada}`. `enviar()` sin ubicación marca un error de sala y sube un contador `intento`.
+- El bloque de la sala va dentro de un contenedor con `ref`, y `useIrAlPrimerError(ref, intento)` lleva al primer `aria-invalid`.
+- `MarcoCampo` recibe `error`; `LocationPicker` recibe `aria-invalid` (ya lo acepta, `LocationPicker.tsx:45`) y el `aria-describedby` del error.
+- `elegir` (de `useSalaDeTrabajo`) limpia el error.
+
+#### H1 (T13 backend, T14 web; req. 31–33)
+
+**Backend.** Una función de servicio en `backend/app/activos/service.py` (por ejemplo `codigos_parecidos(session, codigo)`) y una ruta en `routes.py`:
+
+- normaliza con `normalizar_codigo`; `None` → `CodigoInvalido`;
+- consulta ORM sobre `Activo` en la `tenant_session` (RLS y `with_loader_criteria`), sin SQL de texto:
+  - regla de ceros: `func.ltrim(Activo.codigo, "0") == codigo.lstrip("0")`, solo si `codigo.lstrip("0")` no es vacío;
+  - regla del sufijo: `Activo.codigo.endswith(codigo, autoescape=True)` (el `_` es válido en un código y sería comodín en `LIKE`);
+  - orden: grupo (0 para la regla de ceros, 1 para el sufijo) con `case`, `func.length(Activo.codigo)`, `Activo.codigo`; `limit(5)`;
+- arma cada fila con `id`, `codigo`, `nombre`, `estado` y `ubicacion` (`id`, `ruta` con `_ruta`), nunca con `vista` (que puede llevar precio).
+
+**Contrato** (`backend/openapi.yaml`, junto a `/activos/por-codigo`):
+
+```yaml
+  /activos/codigos-parecidos:
+    get:
+      tags: [activos]
+      operationId: codigosParecidos
+      summary: >-
+        Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el
+        texto (sugerencia; sin precio)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: codigo
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: >-
+            Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y
+            después los que terminan en el texto; dentro de cada grupo, el más corto
+            primero. Sin precio para ningún rol. No busca por serial ni por nombre.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodigosParecidos" }
+        "400":
+          description: El texto no tiene el formato de un código.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [codigo_invalido]
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+
+# components.schemas
+    CodigosParecidos:
+      type: object
+      required: [parecidos]
+      additionalProperties: false
+      properties:
+        parecidos:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/CodigoParecido" }
+    CodigoParecido:
+      type: object
+      required: [id, codigo, nombre, estado, ubicacion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoActivo" }
+        ubicacion:
+          type: object
+          required: [id, ruta]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            ruta: { type: string }
+```
+
+Los nombres de las respuestas comunes (`NoAutenticado`, `Error`, `EstadoActivo`) son los que ya usa el archivo. Si el contrato tiene una prueba de rutas contra `openapi.yaml`, se actualiza con la ruta nueva.
+
+**Web.** `useCodigosParecidos(codigo, habilitado)` en `web/src/lib/activos.ts` (`retry: false`), `api.codigosParecidos` en `cliente.ts` y tipos con `npm run api:types`. En `PantallaVerificar` (`routes/contar/Verificar.tsx:460-484`), cuando `consulta.data` es `null`, la pantalla espera los parecidos con el mismo `Estado.Cargando`; con parecidos, «¿Es alguno de estos?» con filas (enlaces a `/contar/activo/<codigo>`) y «Crear activo con este código» como acción secundaria; sin parecidos o con error, la pantalla de hoy. El mock `web/src/test/catalogo.ts` atiende la ruta nueva.
+
+## Tablas afectadas (C1)
+
+Ninguna cambia de esquema. T13 lee `activo` y `ubicacion` en la sesión del tenant.
+
+## Endpoints y permisos (C1)
+
+| Endpoint | Rol | Cambio |
+|---|---|---|
+| `POST /activos` | admin y contador | Ninguno en el servidor. La web lee el estado (`201` creado, `200` ya existía) para el req. 26. |
+| `GET /activos/{id}` | admin y contador | Ninguno. La web lo pide en el req. 27. Precio solo para el admin, como hoy; la advertencia no lo muestra. |
+| `GET /activos/codigos-parecidos?codigo=` | admin y contador (`require_auth`, como `GET /activos/por-codigo`) | **Nuevo**, solo lectura, filtrado por tenant (RLS y filtro central), sin precio para ningún rol. |
+| `POST /sesiones/{id}/verificaciones` | admin y contador | Ninguno. H3 solo cambia cuándo la web lo llama. |
+
+## Migraciones (C1)
+
+Ninguna.
+
+## Dependencias (C1)
+
+Ninguna nueva.
+
+## Estrategia de pruebas (C1)
+
+Tests primero en cada tarea; la prueba nueva falla antes del cambio.
+
+- **T10:** en `AltaActivo.test.tsx`, con el mock de `catalogo.ts` ampliado para simular «el `POST` llegó pero la respuesta se perdió» (guarda el activo y responde error de red) y para responder `200` a un `id` repetido con el mismo código y `400 solicitud_invalida` con otro: reintento puro con cuerpo idéntico; aviso cerrado al cambiar un campo, la casilla, la foto o «Varias»; «Varias» del intento aplicado; foto del intento subida; advertencia con rótulos sin cifras (admin y contador); sin advertencia en reintento puro; camino del `400` con `GET` en `200`, `404` (el mismo `id` en el siguiente `POST`) y fallo; doble toque con un solo `POST`. Siguen verdes las pruebas de T6.
+- **T11:** en `conteoKit.test.tsx` (o el archivo de pruebas de `Escribir`): foco al montar y atributos.
+- **T12:** en `Verificar.test.tsx`: sin sala, «Confirmar» habilitado, sin `POST`, foco y `aria-invalid` en el disparador, `scrollIntoView` llamado; elegir sala quita el error. Se ajustan a propósito las pruebas que esperaban el botón deshabilitado.
+- **T13:** `backend/tests/test_activos_busqueda.py` (o un archivo nuevo `test_activos_parecidos.py`): reglas, orden, tope, sin serial ni nombre, `400`, `401`, aislamiento entre dos tenants para admin y contador, ninguna clave `precio_compra`, `_` del código sin comodín (un «A_1» no debe encontrar «AB1» con `codigo=_1`).
+- **T14:** en `Verificar.test.tsx`: con parecidos, filas, navegación y «Crear» no principal; sin parecidos y con error, la pantalla de hoy; contador sin precio en el DOM.
+
+## Riesgos (C1)
+
+Los de `spec.md`, «Riesgos del cambio». Uno más de implementación:
+
+- `useAltaActivo` ya tiene varias referencias (`ultimoEnvio`, `reintentar`, `enVuelo`, `avisoError`). El `intento` sustituye a `ultimoEnvio`; no conviven dos fuentes de «qué reintentar».
+
+## Alternativas descartadas (C1)
+
+- **Reutilizar `GET /activos?q=` para H1 y filtrar en la web.** Busca «contiene» también en el nombre y el serial (el serial no sirve para deduplicar) y pagina de 25: el parecido real puede quedar en otra página. Tampoco encuentra «123» guardado al escribir «000123».
+- **Normalizar el código quitando ceros a la izquierda.** Cambia la regla de dominio del código (docs/03:115) y la unicidad. El humano pidió sugerencia, no regla.
+- **`id` nuevo cuando el usuario cambia el código tras un fallo.** Si el primer intento sí llegó, quedarían dos activos. Se mantiene el `id` y se resuelve con `GET /activos/{id}` (req. 27).
+- **Nota en la barra para H3** («Elige dónde estás contando para confirmar»). No reutiliza la pieza de T1, ocupa sitio en la barra a 375 px y no lleva al selector.
+- **Un código de error nuevo en el servidor para «`id` usado con otro código».** Pediría cambiar el contrato del alta; el req. 27 lo resuelve con una lectura que ya existe.

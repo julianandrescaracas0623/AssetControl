@@ -291,11 +291,11 @@ El aviso general (y el logo que no cabe en Nueva empresa) siguen recibiendo el f
 5. La región se llama «Avisos» y el botón «Cerrar aviso».
 
 **Deuda de T6:**
-- (a) **PREGUNTA ABIERTA AL HUMANO.** «Reintentar» del alta (`altaActivo.ts:211` y `235`) revalida y envía el formulario tal como está, no el cuerpo del intento que falló. Siempre usa el mismo id, así que no duplica; era igual con el botón en línea de antes. Efectos:
+- (a) **RESUELTA en T10 (Cambio C1, 2026-11-30): «Reintentar» reenvía el cuerpo del intento que falló.** Antes: «Reintentar» del alta (`altaActivo.ts:211` y `235`) revalida y envía el formulario tal como está, no el cuerpo del intento que falló. Siempre usa el mismo id, así que no duplica; era igual con el botón en línea de antes. Efectos:
   - Si el primer POST sí llegó y el usuario cambió nombre o precio sin tocar el código, el servidor devuelve lo guardado y la edición se pierde sin aviso.
   - Si cambió el código, todos los reintentos fallan con «Ese identificador ya se usó para otro activo.» hasta salir de la pantalla.
   - Falta decidir si reenvía el cuerpo original.
-- (b) `RegistrarActivo.tsx:117-121`: `ultimoEnvio` conserva el `alCrear` del primer intento. Si se cambia «Varias unidades» entre el fallo y «Reintentar», se aplica el comportamiento anterior.
+- (b) **RESUELTA en T10 (Cambio C1, 2026-11-30).** `RegistrarActivo.tsx:117-121`: `ultimoEnvio` conserva el `alCrear` del primer intento. Si se cambia «Varias unidades» entre el fallo y «Reintentar», se aplica el comportamiento anterior.
 - (c) `AppShell.tsx:393`: en el teléfono, un aviso persistente tapa el menú y el avatar de la cabecera de /app hasta que se cierra. La X de sonner mide unos 20 px.
 - (d) `altaActivo.ts:92`: el `Map` `avisosDeFoto` guarda una entrada por cada foto fallida que nunca se reintentó.
 - (e) `altaActivo.ts:316`: `reintentarFoto`/`subirFoto` no tienen guarda `enVuelo`; alcanza con la idempotencia del servidor.
@@ -479,3 +479,105 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - `POST /activos` con `copiar_de` (`datos_de_duplicado`) queda sin quien lo llame en la web. Hay que decidir en otra spec si se usa (por ejemplo, un «Duplicar» en la ficha, como describe CU-CAT-03) o se retira con su contrato.
 - `web/src/test/catalogo.ts` sigue atendiendo `copiar_de` en el mock.
 - Las sugerencias de subtipo mezclan valores viejos y nuevos hasta que el catálogo se renueve.
+
+## Cambio C1 — «Reintentar» con el intento que falló y hallazgos H1–H3 (2026-11-30)
+
+> **Estado:** escrito por el planner el 2026-11-30. G1–G3 del cambio aprobadas por el humano el 2026-11-30; T10 HECHA; sigue T11. Requisitos 24–33 en `spec.md`; diseño en `plan.md`, sección «Cambio C1». Una tarea por frente. Las tareas suben de 9 a 15: el tope de 10 vale por entrega y este cambio trae 6 (como el Cambio C1 de la spec 017, T12–T16).
+>
+> **Orden sugerido:** T10, T11 y T12 no dependen entre sí ni de T13. T14 espera a T13. T15 al final.
+
+### T10 — «Reintentar» reenvía el intento que falló (req. 24–28) — HECHA (aprobada por el reviewer y el domain-guardian, 2026-11-30)
+
+> **Estado (2026-11-30):** HECHA y aprobada por el reviewer (la tarea y el ajuste del req. 27) y por el domain-guardian; su observación sobre el `404` la decidió el humano («No reiniciar el alta»). Web: 106 archivos / 1770 pruebas en verde; lint y typecheck limpios. `backend/` sin cambios. El inventario final está al pie de esta tarea.
+
+- **Resultado:**
+  - «Reintentar» reenvía el cuerpo, las opciones (`alCrear`) y la foto del intento que falló, con el mismo `id`, sin leer el formulario.
+  - Cambiar el formulario tras el fallo cierra el aviso; el siguiente «Guardar» envía lo nuevo con el mismo `id`.
+  - `200` con cambios: camino de éxito con lo guardado y advertencia persistente con los rótulos de los campos no guardados, sin cifras.
+  - `400 solicitud_invalida` con otro código: `GET /activos/{id}` y advertencia, error de validación con el mismo `id` (`404`) o aviso de comprobación con «Reintentar».
+  - Cierra la pregunta T6 (a) y la deuda T6 (b) y (g) («Reintentar» después de editar y doble toque).
+- **Archivos probables:** `web/src/lib/altaActivo.ts`, `web/src/lib/activos.ts` (`useCrearActivo` con `creado`), `web/src/lib/api/cliente.ts` (`crearActivo` con el estado), `web/src/routes/admin/RegistrarActivo.tsx` («Varias unidades» avisa del cambio), `web/src/routes/contar/Alta.tsx` (solo si hace falta pasar la ruta de «Ver activo»), `web/src/test/catalogo.ts` (simular «llegó pero se perdió la respuesta», `200` por `id` repetido, `400` con otro código, `GET /activos/{id}`), `web/src/routes/AltaActivo.test.tsx`.
+- **Pruebas primero (fallan antes del cambio):**
+  - Fallo de red, cambiar el Nombre y tocar «Reintentar» del aviso: hoy el segundo `POST` lleva el nombre nuevo; la prueba exige el cuerpo idéntico al primero (o, con el req. 25, que el aviso ya no esté).
+  - Cambiar un campo tras el fallo: hoy el aviso sigue; la prueba exige que se cierre.
+  - `200` con cambios: hoy no hay advertencia y «Activo creado» llega sin aviso; la prueba exige la advertencia con «Nombre» y «Precio» y ninguna cifra, para el admin y el contador.
+  - `400 solicitud_invalida` tras cambiar el código: hoy se repite el error sin fin; la prueba exige el `GET /activos/{id}` y la advertencia con «Código», y con `404` el mismo `id` en el siguiente «Guardar».
+- **Ajuste del req. 27 (decisión del humano, 2026-11-30, `/sdd-change` sobre el req. 27):** «No reiniciar el alta». El domain-guardian encontró que la web no distingue el `400` de «Ese identificador ya se usó para otro activo.» de un `400` de validación de `datos_de_alta` (los dos son `solicitud_invalida`): si el primer `POST` venció en el cliente pero seguía en el servidor, un `400` de validación seguido de un `GET` `404` antes del COMMIT rotaba el `id` y podían quedar dos activos para una sola unidad física. Ahora, en el `404`, la web muestra el error como cualquier `400` de validación (con «Revisa los datos opcionales.»), sin «Reintentar», con el mismo `id` y conservando los cuerpos fallidos. El `id` solo cambia en `otro`, `registrarOtro` y `siguienteUnidad` (req. 28 sin excepción).
+  - «Varias unidades» del intento aplicada en «Reintentar»; foto del intento subida en «Reintentar»; doble toque con un solo `POST`; reintento puro sin advertencia.
+- **Criterio de terminado:** criterios «“Reintentar” (req. 24–28)» de `spec.md` en verde; siguen verdes las pruebas de T6 (`AltaActivo`, `FotosActivo`, `Notificaciones`, `altaEscritorioKit`) y `resumenAlta.test.tsx`.
+- **Verificación:** `cd web && npm test -- AltaActivo FotosActivo Notificaciones altaEscritorioKit resumenAlta`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** ninguna (T1–T9 hechas).
+- **Agente y revisión:** implementer (lógica del hook y del cliente; los textos están en la spec); reviewer + domain-guardian (idempotencia, `id` que no cambia, nada presentado como guardado que no se guardó, precio sin cifras).
+
+**Inventario final de T10:**
+- **Archivos:** `web/src/lib/altaActivo.ts`, `web/src/lib/api/cliente.ts`, `web/src/routes/admin/RegistrarActivo.tsx`, `web/src/test/catalogo.ts`, `web/src/routes/AltaActivo.test.tsx`.
+- **Decisión del humano (req. 27, 2026-11-30):** «No reiniciar el alta». Con `404` en el `GET /activos/{id}` se muestra el error como cualquier `400` de validación, sin «Reintentar», con el mismo `id` y los cuerpos fallidos; el `id` solo cambia en `otro`, `registrarOtro` y `siguienteUnidad`.
+- **Pendiente del humano:** en un teléfono real, perder la respuesta de un `POST` (cortar la red tras enviar) con los dos roles; «Ver activo» del contador a 375 px; comprobar en un navegador real que Radix y el autocompletado no cierren el aviso sin tocar nada.
+- **Deuda:** la carrera del `404` solo está simulada; el doble toque se prueba sin aislar `enVuelo`; la advertencia puede avisar de más (unión de diferencias, req. 26; falla hacia lo seguro); el aviso persistente tapa la cabecera de /app en el teléfono (T6 c); T5 (a): `CuerpoAlta` aún admite `DuplicarActivoBody`.
+- **Cierra:** la pregunta T6 (a) y la deuda T6 (b).
+
+### T11 — H2: foco y mayúsculas en «Escribir código» (req. 29)
+
+- **Resultado:** al abrir `/contar/escribir` el foco queda en el código, con `autocapitalize="characters"` y `autocorrect="off"`, también con `?estado=error`.
+- **Archivos probables:** `web/src/routes/contar/Escribir.tsx`; `web/src/components/kit/Campo.tsx` solo si el designer lo pone por defecto en `tipo="codigo"`; `web/src/routes/contar/conteoKit.test.tsx` (o el archivo de pruebas que cubre `Escribir`).
+- **Pruebas primero:** al montar, `document.activeElement` es `#codigo` (hoy es `body`); el campo tiene `autocapitalize="characters"` y `autocorrect="off"` (hoy no los tiene). Igual con `?estado=error`.
+- **Criterio de terminado:** criterio H2 de `spec.md` en verde; captura a 375 px en navegador real con el teclado o el foco visible; si cambia `Campo`, las pruebas del kit siguen verdes.
+- **Verificación:** `cd web && npm test -- conteoKit Campo`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** ninguna.
+- **Agente y revisión:** designer; reviewer.
+
+### T12 — H3: «Confirmar» sin sala lleva al selector (req. 30)
+
+- **Resultado:** «Confirmar» activo sin sala; al tocarlo, sin `POST`, la pantalla lleva al selector «¿Dónde estás contando?» con su error (`useIrAlPrimerError`); elegir la sala quita el error.
+- **Archivos probables:** `web/src/routes/contar/Verificar.tsx` (`Verificando`), `web/src/components/app/LocationPicker.tsx` (solo si falta pasar `aria-describedby`), `web/src/routes/contar/Verificar.test.tsx`, `web/src/routes/contar/conteoKit.test.tsx`.
+- **Pruebas primero:** sin sala, «Confirmar» no está deshabilitado (hoy lo está); tocarlo no hace `POST`, deja el disparador con `aria-invalid="true"` y el foco, y llama a `scrollIntoView` (hoy no se puede tocar); elegir la sala quita el error y «Confirmar» envía con ella. Se ajustan a propósito las pruebas que esperaban el botón deshabilitado.
+- **Criterio de terminado:** criterio H3 de `spec.md` en verde; con sala elegida y con un activo dado de baja, la pantalla no cambia; captura a 375 px del error junto al selector con la barra a la vista.
+- **Verificación:** `cd web && npm test -- Verificar conteoKit primerError`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** ninguna.
+- **Agente y revisión:** designer; reviewer.
+
+### T13 — H1 backend: `GET /activos/codigos-parecidos` (req. 31, 33)
+
+- **Resultado:** ruta de solo lectura, filtrada por tenant, hasta 5 parecidos por las reglas de ceros y de sufijo, en el orden de la spec, sin precio para ningún rol, sin serial ni nombre. Contrato en `backend/openapi.yaml` como en `plan.md`.
+- **Archivos probables:** `backend/app/activos/service.py`, `backend/app/activos/routes.py`, `backend/openapi.yaml`, `backend/tests/test_activos_parecidos.py` (nuevo) o `backend/tests/test_activos_busqueda.py`; la prueba de contrato de rutas contra `openapi.yaml`, si existe; `web/src/lib/api/` (tipos regenerados con `npm run api:types`).
+- **Pruebas primero:** hoy la ruta no existe (`404`/`405`), así que todas fallan: reglas y orden («0123», «000123», «A-0123» para `codigo=123`; ni «1234» ni «X123Y»); `codigo=000123` encuentra «123»; `codigo=000` sin regla de ceros; tope de 5; `_` literal (`codigo=_1` encuentra «A_1» y no «AB1»); serial «123» y nombre «Silla 123» no aparecen; `400 codigo_invalido`; `401`; aislamiento entre dos tenants para admin y contador; ninguna fila con `precio_compra`.
+- **Criterio de terminado:** criterios H1 de backend de `spec.md` en verde; sin SQL de texto (ORM en la `tenant_session`); sin migración.
+- **Verificación:** `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_parecidos.py tests/test_activos_api.py tests/test_activos_busqueda.py`, `uv run ruff check .`, `uv run ruff format --check .`; `cd web && npm run api:types && npm run typecheck`.
+- **Dependencia:** ninguna.
+- **Agente y revisión:** implementer; reviewer + domain-guardian (sugerencia y no regla, sin serial, código sin normalizar más) + security-reviewer (endpoint y SQL nuevos: tenant, rol, sin precio, escape del `_`).
+
+### T14 — H1 web: «¿Es alguno de estos?» antes de crear (req. 32, 33)
+
+- **Resultado:** cuando el código no existe, la pantalla espera los parecidos; con parecidos, filas tocables que abren el activo y «Crear activo con este código» como acción secundaria; sin parecidos o con error, la pantalla de hoy.
+- **Archivos probables:** `web/src/routes/contar/Verificar.tsx` (`PantallaVerificar`), `web/src/lib/activos.ts` (`useCodigosParecidos`), `web/src/lib/api/cliente.ts` (`codigosParecidos`), `web/src/test/catalogo.ts` (mock de la ruta), `web/src/routes/contar/Verificar.test.tsx`.
+- **Pruebas primero:** con «000123» en el mock, `/contar/activo/123` muestra «¿Es alguno de estos?» y la fila «000123» (hoy muestra solo «Crear» como principal); tocarla navega a `/contar/activo/000123`; «Crear activo con este código» existe y no tiene la variante principal; mientras cargan los parecidos no aparece «Crear»; sin parecidos y con error de la consulta, la pantalla de hoy; para el contador, el DOM no tiene precio.
+- **Criterio de terminado:** criterios H1 de web de `spec.md` en verde; capturas a 375 px con parecidos (uno de ellos dado de baja) y sin ellos, en navegador real, con la barra a la vista.
+- **Verificación:** `cd web && npm test -- Verificar conteoKit maquetas`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** T13.
+- **Agente y revisión:** designer; reviewer + domain-guardian («Crear» sigue disponible y nada bloquea; sin serial; sin precio).
+
+### T15 — Docs del cambio (después de T10–T14)
+
+- **Resultado:**
+  - **`docs/07-casos-de-uso-y-modulos.md`:** CU-CAT-01, paso 3b (no existe → primero «¿Es alguno de estos?» con códigos parecidos; «Crear» secundaria si los hay); CU-VER-05, paso 3 (igual); CU-VER-01 (sin sala, «Confirmar» lleva al selector); CU-CAT-02, alternos (fallo de red: «Reintentar» reenvía el intento; cambio tras el fallo; advertencia si ya se había guardado).
+  - **`docs/08-diseno-visual.md`:** §7.1 (Escribir con foco y mayúsculas; «No encontramos ese código» con parecidos), §7.2 (Verificar: «Confirmar» activo que lleva al selector; añadir Verificar a la lista de «Ir al primer error» de §8) y §8, avisos (advertencia persistente del req. 26 con «Ver activo»; «Reintentar» reenvía el intento).
+  - `docs/03` no cambia (sin esquema). `docs/02` solo si enumera los endpoints de activos.
+- **No hace:** no edita `docs/adr/` ni `docs/01-alcance-mvp.md`; no escribe `MEMORY.md` como si el cambio estuviera cerrado.
+- **Archivos probables:** `docs/07-casos-de-uso-y-modulos.md`, `docs/08-diseno-visual.md`.
+- **Criterio de terminado:** el reviewer comprueba que cada texto dice lo que hace el código y la spec; que no queda «Crear activo con este código» como única salida en CU-CAT-01 ni en CU-VER-05; que ningún texto dice que «123» y «000123» son el mismo código; que el diff no toca `docs/adr/`.
+- **Verificación:** lectura del diff contra `spec.md`; `rg -n "codigos-parecidos|¿Es alguno de estos\?" docs` encuentra las entradas nuevas. Sin comando de pruebas: no hay código.
+- **Dependencia:** T10–T14.
+- **Agente y revisión:** implementer; reviewer.
+
+### Pendiente del humano (C1)
+
+- Aprobar G1–G3 del cambio.
+- En un teléfono real: «Escribir código» abre el teclado en mayúsculas (iOS y Android); la advertencia persistente del req. 26 se ve y se cierra; «¿Es alguno de estos?» con un sticker real incompleto.
+- Lector de pantalla real en «Confirmar» sin sala y en la advertencia.
+
+### Deuda conocida del cambio C1
+
+- Parecidos en el campo del código de las altas (`/contar/nuevo`, `/app/activos/nuevo`) y en el conteo de escritorio (`routes/contar/Escritorio.tsx`): fuera de este cambio.
+- H4 a H8: siguen como propuestas en «Hallazgos de la revisión del conteo».
+- El sufijo no usa índice (ver «Riesgos del cambio» en `spec.md`).
+- Deuda T6 (c), (d), (e), (f), (h) e (i): sin cambio.

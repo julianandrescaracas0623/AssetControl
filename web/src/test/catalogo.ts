@@ -46,6 +46,9 @@ export function crearCatalogo(
     return sala ? `${sala.nombre} › ${u.nombre}` : u.nombre
   }
   const fallos = new Map<string, () => Response>()
+  // Spec 022, T10: peticiones que el servidor atiende pero cuya respuesta se pierde (la web
+  // recibe un error de red; lo guardado queda guardado).
+  const perdidas = new Set<string>()
   const eventos: { seq: number; tipo: string; datos: Record<string, unknown>; activo: string; foto_id?: string }[] = []
   let siguiente = 1
   const nuevoId = () => `00000000-0000-4000-8000-${String(siguiente++).padStart(12, '0')}`
@@ -278,6 +281,10 @@ export function crearCatalogo(
     if (forzado) {
       fallos.delete(`${metodo} ${url}`)
       return forzado()
+    }
+    if (perdidas.delete(`${metodo} ${url}`)) {
+      manejador(url, init)
+      return Promise.reject(new TypeError('Failed to fetch')) as unknown as Response
     }
     if (url === '/api/ubicaciones' && metodo === 'GET') return json(200, { ubicaciones })
     if (url === '/api/ubicaciones' && metodo === 'POST') {
@@ -691,7 +698,10 @@ export function crearCatalogo(
     if (ruta0 === '/api/activos' && metodo === 'POST') {
       const b = cuerpo(init)
       const codigo = String(b.codigo ?? '').trim().toUpperCase()
+      // Como `_existente` del servidor: mismo id y mismo código → 200 con lo guardado (sin
+      // mirar el resto del cuerpo); mismo id y otro código → 400 solicitud_invalida.
       const previo = activos.find((x) => x.id === b.id)
+      if (previo && previo.codigo !== codigo) return errorApi(400, 'solicitud_invalida', 'Ese identificador ya se usó para otro activo.')
       if (previo) return json(200, { activo: sinPrecio(previo) })
       const otro = activos.find((x) => x.codigo === codigo)
       if (otro) {
@@ -758,6 +768,10 @@ export function crearCatalogo(
     manejador,
     fallar(clave: string, respuesta: () => Response) {
       fallos.set(clave, respuesta)
+    },
+    /** La siguiente petición `clave` llega y se atiende, pero la web recibe un error de red. */
+    perderRespuesta(clave: string) {
+      perdidas.add(clave)
     },
     fotos,
     principales,

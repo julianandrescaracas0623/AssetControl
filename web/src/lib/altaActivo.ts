@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { type Activo, aPrecioCanonico, CLAVE_ACTIVOS, type CuerpoAlta, normalizarCodigo, useCrearActivo } from '@/lib/activos'
 import { api, ErrorApi, mensajeDeError } from '@/lib/api/cliente'
 import { type EstadoSubida, useFotoPendiente } from '@/lib/fotos'
+import { rutaActivo } from '@/lib/rutas'
 import { useApiAutenticada } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +42,15 @@ import { cn } from '@/lib/utils'
 //   creado» y en segundo plano): «Foto guardada: …» o «La foto de … no se subió. <motivo>»,
 //   persistente y con «Reintentar» (mismo `id` de foto). Cada subida guarda su archivo y su
 //   `id`, así que el aviso puede reintentar aunque el formulario ya siga con otro activo.
+// - Spec 022, Cambio C1, T10 (req. 24–28): al fallar por red o 5xx se guarda el `intento`
+//   (cuerpo enviado con su `id`, opciones `alCrear` y foto de ese momento) y «Reintentar» lo
+//   reenvía tal cual, sin leer ni validar el formulario. Cambiar el formulario (un campo,
+//   copiar, la casilla, la foto o «Varias unidades iguales» con `formularioCambio`) cierra
+//   ese aviso y olvida el intento; el siguiente «Guardar» envía lo nuevo con el mismo `id`.
+//   Los cuerpos que fallaron con el `id` vigente se recuerdan: un `200` (ya existía) con un
+//   cuerpo distinto sigue con lo guardado y avisa qué campos no se guardaron, por su rótulo y
+//   sin valores (P13); un `400 solicitud_invalida` con otro código consulta `GET
+//   /activos/{id}`. El `id` solo cambia con un activo nuevo; el `404` de esa consulta no lo rota.
 
 export type CampoAlta =
   | 'codigo'
@@ -80,7 +91,33 @@ const opcional = (texto: string) => texto.trim() || null
 const DURA_ERROR = 8000
 
 type OpcionesEnvio = { confirmarCodigo?: boolean; alCrear?: (activo: Activo) => void }
+/** Lo que se envió en un intento de alta: lo que «Reintentar» vuelve a mandar tal cual. */
+type Intento = { cuerpo: CuerpoAlta; opciones: OpcionesEnvio; archivo: Blob | null }
 type EstadoFotoCreado = { estado: EstadoSubida; error: string | null }
+
+/** Rótulos de los campos del cuerpo del alta, en el orden del formulario (req. 26). */
+const ROTULOS: ReadonlyArray<readonly [string, string]> = [
+  ['codigo', 'Código'],
+  ['nombre', 'Nombre'],
+  ['precio_compra', 'Precio'],
+  ['categoria_id', 'Categoría'],
+  ['ubicacion_id', 'Ubicación'],
+  ['marca', 'Marca'],
+  ['modelo', 'Modelo'],
+  ['serial', 'Serial'],
+  ['subtipo', 'Subtipo'],
+  ['fecha_compra', 'Fecha de compra'],
+]
+
+/**
+ * Spec 022, T10 (req. 26): rótulos de los campos en que `enviado` difiere de alguno de los
+ * cuerpos que fallaron con el mismo `id` (unión de diferencias). Compara solo lo que envió la
+ * propia web: nunca lee el precio del servidor y nunca devuelve valores.
+ */
+export function camposNoGuardados(enviado: CuerpoAlta, fallidos: readonly CuerpoAlta[]): string[] {
+  const valor = (cuerpo: CuerpoAlta, clave: string) => (cuerpo as Record<string, unknown>)[clave] ?? null
+  return ROTULOS.filter(([clave]) => fallidos.some((previo) => valor(previo, clave) !== valor(enviado, clave))).map(([, rotulo]) => rotulo)
+}
 const SIN_FOTO: EstadoFotoCreado = { estado: 'sin_foto', error: null }
 type IdAviso = string | number
 
@@ -148,13 +185,49 @@ export function useAltaActivo({
   // ver `avisosDeFoto`) y su «Reintentar», que llama al `enviar` del último render con las
   // opciones del intento.
   const avisoError = useRef<IdAviso | null>(null)
-  const ultimoEnvio = useRef<OpcionesEnvio>({})
+  // T10 (req. 24): el intento que «Reintentar» reenvía tal cual (null si no hay o si el
+  // formulario cambió después) y los cuerpos que fallaron por red o 5xx con el `id` vigente.
+  const intentoFallido = useRef<Intento | null>(null)
+  const fallidos = useRef<{ id: string; cuerpos: CuerpoAlta[] }>({ id: id.current, cuerpos: [] })
   const reintentar = useRef(() => {})
   // Guarda síncrona: `isPending` llega en el siguiente render; esto evita un segundo envío
-  // en el mismo instante (Enter sostenido, envío implícito del formulario).
+  // en el mismo instante (Enter sostenido, envío implícito del formulario, doble toque a
+  // «Reintentar»). Sigue puesta mientras se comprueba el primer intento (req. 27).
   const enVuelo = useRef(false)
+  const [comprobando, setComprobando] = useState(false)
+  const navegar = useNavigate()
+
+  const cuerposFallidos = (activoId: string) => (fallidos.current.id === activoId ? fallidos.current.cuerpos : [])
+
+  /** Un activo nuevo (`otro`, `registrarOtro`, `siguienteUnidad`): otro `id` y sin intentos pendientes. */
+  function nuevoId() {
+    id.current = crypto.randomUUID()
+    fallidos.current = { id: id.current, cuerpos: [] }
+    intentoFallido.current = null
+  }
+
+  /**
+   * Req. 25: el formulario cambió después de un fallo con «Reintentar»: se cierra ese aviso y
+   * se olvida el intento (no los cuerpos fallidos). El siguiente «Guardar» usa el mismo `id`.
+   */
+  function formularioCambio() {
+    if (!intentoFallido.current) return
+    intentoFallido.current = null
+    cerrarAvisoError(avisoError)
+  }
+
+  function confirmar(valor: boolean) {
+    formularioCambio()
+    setConfirmado(valor)
+  }
+
+  async function elegirFoto(archivo: File | null) {
+    formularioCambio()
+    return foto.elegir(archivo)
+  }
 
   function cambiar(campo: CampoAlta, valor: string) {
+    formularioCambio()
     setCampos((actual) => ({ ...actual, [campo]: valor }))
     if (campo === 'subtipo') setSubtipoTocado(true)
     if (campo === 'codigo') setExistente(null)
@@ -167,6 +240,7 @@ export function useAltaActivo({
    * si no se tocó, se deriva del nombre al pintar; si se tocó, se respeta.
    */
   function copiar(activo: Activo) {
+    formularioCambio()
     setCopiado(activo)
     setCampos((actual) => ({ ...actual, nombre: activo.nombre, categoria: activo.categoria.id }))
     // La categoría ya no es la que conservó «registrar otro»: deja de resaltarse.
@@ -205,16 +279,19 @@ export function useAltaActivo({
     }
   }
 
-  // «Reintentar» del aviso usa siempre el `enviar` vigente (lee los campos de ahora, con el
-  // mismo `id`). Al salir de la pantalla, el aviso de error se cierra: ya no hay formulario.
+  // «Reintentar» del aviso reenvía el intento guardado tal cual (req. 24), con el `mandar`
+  // del último render. Al salir de la pantalla, el aviso de error se cierra: ya no hay
+  // formulario.
   useEffect(() => {
-    reintentar.current = () => enviar(ultimoEnvio.current)
+    reintentar.current = () => {
+      if (intentoFallido.current) mandar(intentoFallido.current)
+    }
   })
   useEffect(() => () => cerrarAvisoError(avisoError), [])
 
-  function avisarError(mensaje: string, reintentable: boolean) {
+  function avisarError(mensaje: string, reintentable: boolean, { prefijo = true } = {}) {
     cerrarAvisoError(avisoError)
-    avisoError.current = toast.error(`No se guardó: ${mensaje}`, {
+    avisoError.current = toast.error(prefijo ? `No se guardó: ${mensaje}` : mensaje, {
       // Con «Reintentar» queda hasta que se use o se cierre; sin él, un rato para leerlo.
       duration: reintentable ? Infinity : DURA_ERROR,
       closeButton: reintentable,
@@ -224,7 +301,7 @@ export function useAltaActivo({
 
   function enviar(opciones: OpcionesEnvio = {}) {
     if (enVuelo.current) return
-    const { confirmarCodigo = true, alCrear } = opciones
+    const { confirmarCodigo = true } = opciones
     const { errores: e, cuerpo } = validar(confirmarCodigo)
     setErrores(e)
     if (!cuerpo) {
@@ -232,33 +309,103 @@ export function useAltaActivo({
       setIntento((n) => n + 1)
       return
     }
-    ultimoEnvio.current = opciones
+    mandar({ cuerpo, opciones, archivo: foto.archivo })
+  }
+
+  /** Req. 24: el fallo por red o 5xx guarda el intento para «Reintentar» y su cuerpo. */
+  function registrarFallo(intento: Intento) {
+    intentoFallido.current = intento
+    if (fallidos.current.id !== intento.cuerpo.id) fallidos.current = { id: intento.cuerpo.id, cuerpos: [] }
+    fallidos.current.cuerpos.push(intento.cuerpo)
+  }
+
+  /**
+   * Camino de éxito con el activo **guardado** (el que devolvió el servidor). Si el cuerpo
+   * difería de lo que ya estaba guardado, avisa qué campos no se guardaron (req. 26 y 27).
+   */
+  function exito(activo: Activo, { opciones, archivo }: Intento, noGuardados: string[], codigoCambiado = false) {
+    const titulo = `Activo creado: ${activo.nombre} · ${activo.codigo}`
+    if (opciones.alCrear) {
+      toast.success(titulo, { description: 'El formulario está listo para el siguiente sticker.' })
+      opciones.alCrear(activo)
+      if (archivo) void subirFoto(activo, archivo, crypto.randomUUID())
+    } else {
+      toast.success(titulo)
+      idCreado.current = activo.id
+      setCreado(activo)
+      if (archivo) {
+        const pendiente = { activo, archivo, fotoId: crypto.randomUUID() }
+        fotoDelCreado.current = pendiente
+        void subirFoto(pendiente.activo, pendiente.archivo, pendiente.fotoId)
+      }
+    }
+    if (noGuardados.length > 0) advertirNoGuardado(activo, noGuardados, codigoCambiado)
+  }
+
+  /** Req. 26: advertencia persistente con los rótulos de lo que no se guardó, sin valores. */
+  function advertirNoGuardado(activo: Activo, noGuardados: string[], codigoCambiado: boolean) {
+    const cierre = codigoCambiado ? ' El código de un activo no se puede cambiar.' : ''
+    toast.warning(`Ya se había guardado tu primer intento: ${activo.nombre} · ${activo.codigo}. No se guardaron tus cambios en: ${noGuardados.join(', ')}.${cierre}`, {
+      duration: Infinity,
+      closeButton: true,
+      action: { label: 'Ver activo', onClick: () => void navegar(rutaActivo(activo.codigo)) },
+    })
+  }
+
+  /**
+   * Req. 27: el `400 solicitud_invalida` llegó con un `id` que antes falló con otro código.
+   * `GET /activos/{id}` dice si el primer intento se guardó: con el activo, éxito con lo
+   * guardado y advertencia; con `404`, el error de validación con el mismo `id` (nunca se rota);
+   * si la consulta falla, «Reintentar» repite el mismo envío.
+   */
+  async function comprobarPrimerIntento(intento: Intento, rechazo: ErrorApi) {
+    setComprobando(true)
+    try {
+      const { activo } = await conToken((t) => api.fichaActivo(t, intento.cuerpo.id))
+      void cliente.invalidateQueries({ queryKey: CLAVE_ACTIVOS })
+      exito(activo, intento, camposNoGuardados(intento.cuerpo, cuerposFallidos(intento.cuerpo.id)), true)
+    } catch (error) {
+      if (error instanceof ErrorApi && error.status === 404) {
+        // Decisión del humano (2026-11-30): el `id` no rota. El `404` puede llegar antes del
+        // COMMIT de un primer intento que sigue en el servidor; con el mismo `id` y los cuerpos
+        // fallidos, el siguiente «Guardar» llega al aviso del req. 26/27 o crea si nunca llegó.
+        avisarError(`${rechazo.message} Revisa los datos opcionales.`, false)
+      } else {
+        intentoFallido.current = intento
+        avisarError('No se pudo comprobar si el primer intento se guardó.', true, { prefijo: false })
+      }
+    } finally {
+      enVuelo.current = false
+      setComprobando(false)
+    }
+  }
+
+  /** Envía un intento tal cual (lo arma `enviar` o lo reenvía «Reintentar»). */
+  function mandar(intento: Intento) {
+    if (enVuelo.current) return
+    const { cuerpo } = intento
+    intentoFallido.current = null
     cerrarAvisoError(avisoError)
-    const archivo = foto.archivo
     enVuelo.current = true
     crear.mutate(cuerpo, {
-      onSettled: () => {
+      onSuccess: ({ activo, creado: nuevo }) => {
         enVuelo.current = false
-      },
-      onSuccess: ({ activo }) => {
-        const titulo = `Activo creado: ${activo.nombre} · ${activo.codigo}`
-        if (alCrear) {
-          toast.success(titulo, { description: 'El formulario está listo para el siguiente sticker.' })
-          alCrear(activo)
-          if (archivo) void subirFoto(activo, archivo, crypto.randomUUID())
-          return
-        }
-        toast.success(titulo)
-        idCreado.current = activo.id
-        setCreado(activo)
-        if (archivo) {
-          const pendiente = { activo, archivo, fotoId: crypto.randomUUID() }
-          fotoDelCreado.current = pendiente
-          void subirFoto(pendiente.activo, pendiente.archivo, pendiente.fotoId)
-        }
+        // Req. 26: `200` (ya existía) es lo guardado; si se envió algo distinto, se avisa.
+        exito(activo, intento, nuevo ? [] : camposNoGuardados(cuerpo, cuerposFallidos(cuerpo.id)))
       },
       onError: (error) => {
+        if (
+          error instanceof ErrorApi &&
+          error.code === 'solicitud_invalida' &&
+          cuerposFallidos(cuerpo.id).some((previo) => previo.codigo !== cuerpo.codigo)
+        ) {
+          // Req. 27: `enVuelo` sigue puesto hasta terminar la comprobación.
+          void comprobarPrimerIntento(intento, error)
+          return
+        }
+        enVuelo.current = false
         if (!(error instanceof ErrorApi)) {
+          registrarFallo(intento)
           avisarError('Ocurrió un error inesperado. Intenta de nuevo.', true)
           return
         }
@@ -276,7 +423,9 @@ export function useAltaActivo({
         } else if (error.code === 'solicitud_invalida') {
           avisarError(`${error.message} Revisa los datos opcionales.`, false)
         } else {
-          avisarError(error.message, error.status === 0 || error.status >= 500)
+          const reintentable = error.status === 0 || error.status >= 500
+          if (reintentable) registrarFallo(intento)
+          avisarError(error.message, reintentable)
         }
       },
     })
@@ -319,7 +468,7 @@ export function useAltaActivo({
   }
 
   function otro({ conservarUbicacion = true }: { conservarUbicacion?: boolean } = {}) {
-    id.current = crypto.randomUUID()
+    nuevoId()
     foto.limpiar()
     // Si la foto de «Activo creado» falló, sigue en su aviso (con su «Reintentar»).
     idCreado.current = null
@@ -344,7 +493,7 @@ export function useAltaActivo({
    * del estado actual (se llama tras la respuesta del servidor).
    */
   function registrarOtro() {
-    id.current = crypto.randomUUID()
+    nuevoId()
     foto.limpiar()
     setCampos((actual) => ({ ...VACIO, categoria: actual.categoria, ubicacion: actual.ubicacion || ubicacionPorDefecto || '' }))
     setSubtipoTocado(false)
@@ -363,7 +512,7 @@ export function useAltaActivo({
    * (nuevo `id`). El subtipo sigue como estaba: copiado del nombre o tocado.
    */
   function siguienteUnidad() {
-    id.current = crypto.randomUUID()
+    nuevoId()
     foto.limpiar()
     setCampos((actual) => ({ ...actual, ubicacion: actual.ubicacion || ubicacionPorDefecto || '', codigo: '', serial: '' }))
     setRonda((r) => r + 1)
@@ -374,7 +523,8 @@ export function useAltaActivo({
   }
 
   return {
-    foto,
+    // Elegir o quitar la foto también es cambiar el formulario (req. 25).
+    foto: { ...foto, elegir: elegirFoto },
     fotoCreado,
     reintentarFoto,
     siguienteUnidad,
@@ -384,13 +534,14 @@ export function useAltaActivo({
     campos,
     cambiar,
     confirmado,
-    setConfirmado,
+    setConfirmado: confirmar,
     copiado,
     copiar,
     errores,
     intento,
     enviar,
-    guardando: crear.isPending,
+    formularioCambio,
+    guardando: crear.isPending || comprobando,
     creado,
     existente,
     otro,
