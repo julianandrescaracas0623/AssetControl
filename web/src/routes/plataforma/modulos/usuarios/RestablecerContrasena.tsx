@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { CampoContrasena, POLITICA_CONTRASENA } from '@/components/app/CampoContrasena'
-import { Aviso, Boton, Confirmar, Dialogo } from '@/components/kit'
+import { Aviso, Boton, Confirmar, Dialogo, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi } from '@/lib/api/cliente'
 import { apiPlataforma } from '@/lib/api/plataforma'
 
@@ -36,6 +36,9 @@ import {
 // - No es idempotente: ningún reintento automático ante 503/429; el botón espera `Retry-After`
 //   y la persona vuelve a escribirla. Mientras se envía, todo queda deshabilitado.
 // Esconder o deshabilitar no es seguridad: el servidor responde 409/404 igual.
+// Spec 022, T3 (D5): un error de campo (de la web o del servidor) lleva a ese campo con la
+// pieza del kit (`useIrAlPrimerError`), ya vuelto a montar y vacío; uno general, a su aviso.
+// Solo mueve el foco: los textos y lo que se vacía no cambian.
 
 type Props = {
   empresa: { id: string; nombre: string }
@@ -78,7 +81,9 @@ export function RestablecerContrasena({ empresa, usuario, onCerrar }: Props) {
   const [vaciados, setVaciados] = useState(false)
   const [confirmando, setConfirmando] = useState(false)
   const [espera, setEspera] = useState(0)
-  const [foco, setFoco] = useState<{ a: CampoClave | 'aviso'; n: number } | null>(null)
+  const [avisoFoco, setAvisoFoco] = useState(0)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formRef, intento)
 
   const bloqueado = fallo?.bloquea === true
 
@@ -108,10 +113,8 @@ export function RestablecerContrasena({ empresa, usuario, onCerrar }: Props) {
   }, [])
 
   useEffect(() => {
-    if (!foco) return
-    if (foco.a === 'aviso') avisoRef.current?.focus()
-    else document.getElementById(foco.a === 'password' ? idClave : idConfirmar)?.focus()
-  }, [foco, idClave, idConfirmar])
+    if (avisoFoco > 0) avisoRef.current?.focus()
+  }, [avisoFoco])
 
   // Espera de `Retry-After` (503/429): cuenta atrás en el botón; no se reintenta sola.
   useEffect(() => {
@@ -130,7 +133,7 @@ export function RestablecerContrasena({ empresa, usuario, onCerrar }: Props) {
     vaciarCampos(formRef.current)
     setVaciados(true)
     setErrores({ [campo]: mensaje })
-    setFoco({ a: campo, n: Date.now() })
+    setIntento((n) => n + 1)
   }
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
@@ -173,7 +176,7 @@ export function RestablecerContrasena({ empresa, usuario, onCerrar }: Props) {
       if (e instanceof ErrorApi && e.status === 401) {
         setErrores({})
         setFallo(SESION_EXPIRADA)
-        setFoco({ a: 'aviso', n: Date.now() })
+        setAvisoFoco((n) => n + 1)
         return
       }
       if (e instanceof ErrorApi && e.code === 'empresa_inactiva') void cliente.invalidateQueries({ queryKey: CLAVE_EMPRESAS })
@@ -181,12 +184,12 @@ export function RestablecerContrasena({ empresa, usuario, onCerrar }: Props) {
       const error = errorDeContrasena(e, empresa.nombre)
       if (error.tipo === 'campo') {
         setErrores({ [error.campo]: error.mensaje })
-        setFoco({ a: error.campo, n: Date.now() })
+        setIntento((n) => n + 1)
       } else {
         setErrores({})
         setFallo(error)
         if (error.esperar) setEspera(Math.ceil(error.esperar))
-        setFoco({ a: 'aviso', n: Date.now() })
+        setAvisoFoco((n) => n + 1)
       }
     }
   }

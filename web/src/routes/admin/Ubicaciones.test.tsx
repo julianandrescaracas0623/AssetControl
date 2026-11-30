@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { crearCatalogo, ub } from '@/test/catalogo'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, llamadas, simularSesion } from '@/test/sesion'
 
 // Spec 003, T5 (R2, R4, R5; plan §5): administrar sede > sala > box. Tipo y padre los
@@ -131,7 +132,7 @@ describe('/admin/ubicaciones', () => {
   })
 
   it('con activos dentro, el aviso lleva a la lista filtrada por esa ubicación (spec 005, R10)', async () => {
-    const { catalogo } = abrir()
+    const { catalogo, f } = abrir()
     catalogo.fallar('PATCH /api/ubicaciones/b', () =>
       errorApi(409, 'tiene_activos', 'Tiene 2 activos: muévelos antes de desactivarla.'),
     )
@@ -142,7 +143,11 @@ describe('/admin/ubicaciones', () => {
     expect(await screen.findByText('Tiene 2 activos: muévelos antes de desactivarla.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ver activos' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Activos' })).toBeTruthy()
-    expect(await screen.findByRole('button', { name: /Quitar el filtro de ubicación Consultorios › Box 2/ })).toBeTruthy()
+    // Spec 021, C1: el filtro de ubicación vive en el encabezado de la columna; sin filas
+    // de ese box (este catálogo no tiene activos), la lista dice que nada coincide.
+    await waitFor(() => expect(f.mock.calls.some(([url]) => String(url).startsWith('/api/activos?') && String(url).includes('ubicacion_id=b'))).toBe(true))
+    expect(await screen.findByText('Nada coincide')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeTruthy()
   })
 
   it('desactiva un box y lo puede reactivar', async () => {
@@ -185,5 +190,43 @@ describe('/admin/ubicaciones', () => {
   it('el contador no entra', async () => {
     abrir(undefined, 'contador')
     expect(await screen.findByRole('heading', { level: 1, name: 'No tienes permiso para ver esto' })).toBeTruthy()
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Nombre vacío: «ya cumple», lo valida el navegador (`required`
+// sin `noValidate`) y él lleva al campo. El error del servidor en el nombre sí usa la pieza
+// del kit: el foco vuelve al Nombre. Sin la espera real de 700 ms.
+describe('/admin/ubicaciones: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  it('ya cumple: con el nombre vacío el navegador no envía y el primer no válido es el Nombre', async () => {
+    const { f } = abrir()
+    await titulo()
+    await screen.findByRole('listitem', { name: 'Sede Norte' })
+    await accion('Sede Norte', 'Agregar sala')
+    const dialogo = await screen.findByRole('dialog')
+    const nombre = within(dialogo).getByLabelText('Nombre')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Crear' }))
+    expect(primerNoValido(nombre.closest('form')!)).toBe(nombre)
+    expect(llamadas(f, '/api/ubicaciones').filter(([, i]) => i?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('un nombre repetido del servidor devuelve el foco al Nombre', async () => {
+    const { catalogo } = abrir()
+    catalogo.fallar('POST /api/ubicaciones', () => errorApi(409, 'nombre_duplicado', 'Ya existe uno con ese nombre en el mismo lugar.'))
+    await titulo()
+    await screen.findByRole('listitem', { name: 'Sede Norte' })
+    await accion('Sede Norte', 'Agregar sala')
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText('Nombre'), { target: { value: 'consultorios' } })
+    const crear = within(dialogo).getByRole('button', { name: 'Crear' })
+    enfocarOtro(crear)
+    fireEvent.click(crear)
+    expect(await within(dialogo).findByText('Ya existe uno con ese nombre en el mismo lugar.')).toBeTruthy()
+    await vigilar.enfocado(within(dialogo).getByLabelText('Nombre'))
   })
 })

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Esquemas } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { simularAncho } from '@/test/matchMedia'
+import { primerNoValido } from '@/test/primerError'
 import { errorApi, json, sesionDe } from '@/test/sesion'
 
 // Spec 017, T8 (R11–R14, R38; A1, A14; CU-01, CU-02, CU-09): login, guard, shell y
@@ -451,5 +452,40 @@ describe('separación de la sesión del tenant', () => {
     for (const [, init] of f.mock.calls) {
       expect(new Headers(init?.headers).get('Authorization') ?? '').not.toContain('jwt.plataforma')
     }
+  })
+})
+
+// Spec 022, T3 (req. 3, D5): /plataforma/entrar «ya cumple». Delega en el navegador
+// (`required` sin `noValidate`): con un campo vacío no envía y lleva al primero no válido en
+// su orden. Los errores del servidor son genéricos (no dicen qué campo falló): van al aviso y
+// ningún campo queda marcado, así no se revela nada nuevo.
+describe('Entrar: ir al primer error (022-T3)', () => {
+  it('ya cumple: con todo vacío el primero no válido es el correo; con el correo, la contraseña', async () => {
+    const { f } = abrir('/plataforma/entrar', { sesion: null })
+    await h1('Iniciar sesión')
+    const correo = screen.getByLabelText('Correo')
+    const clave = screen.getByLabelText('Contraseña')
+    const form = correo.closest('form')!
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(correo)
+    fireEvent.change(correo, { target: { value: 'dev@ejemplo.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(clave)
+    expect(llamadas(f, '/api/plataforma/auth/login')).toHaveLength(0)
+  })
+
+  it('un 401 va al aviso genérico y no marca ningún campo', async () => {
+    abrir('/plataforma/entrar', {
+      sesion: null,
+      extra: (url) => (url === '/api/plataforma/auth/login' ? errorApi(401, 'credenciales_invalidas', 'Texto del servidor') : undefined),
+    })
+    await h1('Iniciar sesión')
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'dev@ejemplo.test' } })
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'mala' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    const aviso = await screen.findByText('Correo o contraseña incorrectos.')
+    await waitFor(() => expect(aviso.closest('[tabindex="-1"]')).toBe(document.activeElement))
+    const form = screen.getByRole('button', { name: 'Entrar' }).closest('form')!
+    expect(form.querySelector('[aria-invalid="true"]')).toBeNull()
   })
 })

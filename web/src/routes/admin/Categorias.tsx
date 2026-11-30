@@ -1,10 +1,10 @@
 import { ListPlus, Pencil, Plus, Tags } from 'lucide-react'
-import { type FormEvent, useDeferredValue, useId, useMemo, useState } from 'react'
+import { type FormEvent, useDeferredValue, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Campo, type ColumnaTabla, Dialogo, EncabezadoPagina, Esqueleto, Estado, TablaDatos } from '@/components/kit'
+import { Aviso, Boton, Campo, type ColumnaTabla, Dialogo, EncabezadoPagina, Esqueleto, Estado, TablaDatos, useIrAlPrimerError } from '@/components/kit'
 import { type Categoria, ErrorApi, mensajeDeError } from '@/lib/api/cliente'
 import {
   CLAVE_CATEGORIAS,
@@ -23,6 +23,8 @@ import { formatEntero } from '@/lib/format'
 // Spec 016, T9 (R2, R3, R5): presentación con el kit. TablaDatos con su búsqueda y su
 // paginación (que también devuelve el foco al otro botón al llegar a un extremo), filas
 // nombradas por la categoría, tarjetas en el teléfono y Dialogo con Campo.
+// Spec 022, T2 (D5): el nombre vacío lo valida el navegador (`required`), que ya lleva al
+// campo; el error del servidor en el nombre vuelve a él con `useIrAlPrimerError` del kit.
 
 const NOMBRE_MAX = 120
 const POR_PAGINA = 25
@@ -50,13 +52,17 @@ function DialogoCategoria({
         ? `Revisa el nombre: usa letras o números, hasta ${NOMBRE_MAX} caracteres.`
         : null
   const errorGeneral = mutacion.isError && !errorCampo ? mensajeDeError(mutacion.error) : null
+  const formulario = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formulario, intento)
+  const onError = () => setIntento((n) => n + 1)
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     const nombre = String(new FormData(evento.currentTarget).get('nombre') ?? '').trim()
-    if (categoria) renombrar.mutate({ id: categoria.id, nombre }, { onSuccess: onCerrar })
+    if (categoria) renombrar.mutate({ id: categoria.id, nombre }, { onSuccess: onCerrar, onError })
     // La lista ya se recargó (la mutación espera la invalidación) cuando llega onSuccess.
-    else crear.mutate(nombre, { onSuccess: ({ categoria: creada }) => onCreada(creada) })
+    else crear.mutate(nombre, { onSuccess: ({ categoria: creada }) => onCreada(creada), onError })
   }
 
   return (
@@ -76,7 +82,7 @@ function DialogoCategoria({
         </>
       }
     >
-      <form id={FORMULARIO} onSubmit={alEnviar} className="flex flex-col gap-4">
+      <form id={FORMULARIO} ref={formulario} onSubmit={alEnviar} className="flex flex-col gap-4">
         {errorGeneral && <Aviso tono="error" titulo={errorGeneral} />}
         <Campo
           id={`${id}-nombre`}

@@ -4,6 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { routes } from '@/router'
+import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento, terminarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, simularSesion } from '@/test/sesion'
 
 // Spec 014, T7 (R5, R9, R10, R11, R17; A16): «Nueva contraseña» en /restablecer#<token>.
@@ -227,6 +229,7 @@ describe('/restablecer: enviar', () => {
     const error = await screen.findByText('Las contraseñas no coinciden. Escribe la misma en los dos campos.')
     expect(campoConfirmar().getAttribute('aria-invalid')).toBe('true')
     expect(campoConfirmar().getAttribute('aria-describedby')).toContain(error.id)
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campoConfirmar()))
     expect(llamadas(f, URL_RESTABLECER)).toHaveLength(0)
   })
@@ -325,6 +328,7 @@ describe('/restablecer: enviar', () => {
     expect(campoNueva().getAttribute('aria-describedby')).toContain(error.id)
     // La política sigue a la vista junto al error.
     expect(campoNueva().getAttribute('aria-describedby')).toContain('restablecer-password-ayuda')
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campoNueva()))
     expect(screen.getByRole('heading', { level: 1, name: 'Crea una contraseña nueva' })).toBeTruthy()
   })
@@ -441,5 +445,70 @@ describe('/restablecer: enviar', () => {
         expect(texto).not.toContain(CLAVE)
       }
     }
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Vacíos: «ya cumple», los valida el navegador (`required` sin
+// `noValidate`). La validación propia (no coinciden) y lo que rechaza el servidor en la
+// contraseña usan la pieza del kit: desplaza y pone el foco. Sin la espera real de 700 ms.
+describe('/restablecer: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const enviar = () => {
+    const boton = screen.getByRole('button', { name: 'Guardar contraseña' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  it('ya cumple: con todo vacío el primero no válido es la nueva; con ella, la confirmación', async () => {
+    const { f } = abrir(`/restablecer#${TOKEN}`)
+    await h1('Crea una contraseña nueva')
+    const form = campoNueva().closest('form')!
+    enviar()
+    expect(primerNoValido(form)).toBe(campoNueva())
+    fireEvent.change(campoNueva(), { target: { value: CLAVE } })
+    enviar()
+    expect(primerNoValido(form)).toBe(campoConfirmar())
+    expect(llamadas(f, URL_RESTABLECER)).toHaveLength(0)
+  })
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador, desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: si no coinciden va a la confirmación; si el servidor rechaza la nueva, a la nueva`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      abrir(`/restablecer#${TOKEN}`, restablecerResponde(() => errorApi(400, 'contrasena_comun', 'Esa contraseña es demasiado común. Elige otra.')))
+      await h1('Crea una contraseña nueva')
+      fireEvent.change(campoNueva(), { target: { value: CLAVE } })
+      fireEvent.change(campoConfirmar(), { target: { value: `${CLAVE}x` } })
+      enviar()
+      expect(await screen.findByText(/Las contraseñas no coinciden/)).toBeTruthy()
+      await vigilar.enfocado(campoConfirmar(), { reducido })
+
+      fireEvent.change(campoConfirmar(), { target: { value: CLAVE } })
+      enviar()
+      expect(await screen.findByText('Esa contraseña es demasiado común. Elige otra.')).toBeTruthy()
+      await vigilar.enfocado(campoNueva(), { reducido })
+    })
+  }
+
+  it('escribir en el campo con error no mueve el foco', async () => {
+    abrir(`/restablecer#${TOKEN}`)
+    await h1('Crea una contraseña nueva')
+    fireEvent.change(campoNueva(), { target: { value: CLAVE } })
+    fireEvent.change(campoConfirmar(), { target: { value: `${CLAVE}x` } })
+    enviar()
+    await vigilar.enfocado(campoConfirmar())
+    enfocarOtro(campoNueva())
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campoNueva(), { target: { value: `${CLAVE}y` } })
+    fireEvent.change(campoConfirmar(), { target: { value: CLAVE } })
+    expect(document.activeElement).toBe(campoNueva())
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

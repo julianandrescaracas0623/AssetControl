@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { routes } from '@/router'
+import { primerNoValido } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, sesionDe, simularSesion } from '@/test/sesion'
 
 // Spec 002b, T3 (R2, R3, R5, R6; A18, A19): sesión real, guardas, login y cerrar sesión.
@@ -184,5 +185,24 @@ describe('cuenta y cerrar sesión', () => {
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Cerrar sesión' }))
     expect(await screen.findByText('No se pudo cerrar la sesión. Intenta de nuevo.')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/app')
+  })
+})
+
+// Spec 022, T2 (req. 3, D5): /login «ya cumple». Delega en el navegador (`required` sin
+// `noValidate`): con un campo vacío no envía y lleva al primero no válido en su orden. Los
+// errores del servidor (credenciales, 429) son generales, no de un campo: van en el aviso.
+describe('/login: ir al primer error (022-T2)', () => {
+  it('ya cumple: con todo vacío el primero no válido es el correo; con el correo, la contraseña', async () => {
+    const { f } = abrir('/login', null)
+    await h1('Iniciar sesión')
+    const correo = screen.getByLabelText('Correo')
+    const clave = screen.getByLabelText('Contraseña')
+    const form = correo.closest('form')!
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(correo)
+    fireEvent.change(correo, { target: { value: 'admin@ejemplo.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(clave)
+    expect(llamadas(f, '/api/auth/login')).toHaveLength(0)
   })
 })

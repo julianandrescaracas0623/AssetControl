@@ -141,6 +141,18 @@ export async function pedir<R extends Ruta, M extends MetodoDe<R>>(
   ruta: R,
   opciones: Opciones<CuerpoDe<Operacion<R, M>>> = {},
 ): Promise<ExitoDe<Operacion<R, M>>> {
+  return (await pedirConEstado(metodo, ruta, opciones)).datos
+}
+
+/**
+ * Como `pedir`, pero devuelve también el estado HTTP de la respuesta correcta (spec 022, T10:
+ * el alta distingue `201` creado de `200` ya existía).
+ */
+export async function pedirConEstado<R extends Ruta, M extends MetodoDe<R>>(
+  metodo: M,
+  ruta: R,
+  opciones: Opciones<CuerpoDe<Operacion<R, M>>> = {},
+): Promise<{ estado: number; datos: ExitoDe<Operacion<R, M>> }> {
   const headers = new Headers({ Accept: 'application/json' })
   if (opciones.cuerpo !== undefined) headers.set('Content-Type', 'application/json')
   if (opciones.token) headers.set('Authorization', `Bearer ${opciones.token}`)
@@ -177,8 +189,8 @@ export async function pedir<R extends Ruta, M extends MetodoDe<R>>(
     }
 
     if (!respuesta.ok) throw await aError(respuesta)
-    if (respuesta.status === 204) return undefined as ExitoDe<Operacion<R, M>>
-    return (await respuesta.json()) as ExitoDe<Operacion<R, M>>
+    if (respuesta.status === 204) return { estado: 204, datos: undefined as ExitoDe<Operacion<R, M>> }
+    return { estado: respuesta.status, datos: (await respuesta.json()) as ExitoDe<Operacion<R, M>> }
   } finally {
     clearTimeout(reloj)
   }
@@ -334,12 +346,26 @@ export const api = {
   resolverCodigo: (token: string, codigo: string) =>
     pedir('get', '/activos/por-codigo', { token, consulta: { codigo } }),
   fichaActivo: (token: string, id: string) => pedir('get', '/activos/{id}', { token, parametros: { id } }),
-  buscarActivos: (token: string, consulta: { q?: string; estado?: string; ubicacion_id?: string; pagina?: number }) =>
-    pedir('get', '/activos', { token, consulta }),
+  buscarActivos: (
+    token: string,
+    consulta: {
+      q?: string
+      estado?: string
+      ubicacion_id?: string
+      pagina?: number
+      categoria_id?: string
+      orden?: 'codigo' | 'nombre' | 'precio'
+      dir?: 'asc' | 'desc'
+    },
+  ) => pedir('get', '/activos', { token, consulta }),
   sugerenciasActivos: (token: string, campo: string, q: string) =>
     pedir('get', '/activos/sugerencias', { token, consulta: { campo, q } }),
-  crearActivo: (token: string, cuerpo: Esquemas['CrearActivoBody'] | Esquemas['DuplicarActivoBody']) =>
-    pedir('post', '/activos', { token, cuerpo }),
+  // Spec 022, T10 (req. 26): `creado` es `true` con `201` y `false` con `200` (el `id` ya
+  // tenía un activo con ese código: la respuesta es lo guardado, no lo enviado).
+  crearActivo: async (token: string, cuerpo: Esquemas['CrearActivoBody'] | Esquemas['DuplicarActivoBody']) => {
+    const { estado, datos } = await pedirConEstado('post', '/activos', { token, cuerpo })
+    return { activo: datos.activo, creado: estado === 201 }
+  },
   // Spec 005: cambios (solo admin, con If-Match) e historial (ambos roles).
   editarActivo: (token: string, id: string, version: number, cuerpo: Esquemas['EditarActivoBody']) =>
     pedir('patch', '/activos/{id}', { token, cuerpo, version, parametros: { id } }),

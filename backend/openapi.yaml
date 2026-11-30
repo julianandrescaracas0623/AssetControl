@@ -635,7 +635,9 @@ paths:
     get:
       tags: [activos]
       operationId: buscarActivos
-      summary: Buscar por código, nombre o serial; 25 por página, lo más reciente primero
+      summary: >-
+        Buscar por código, nombre o serial; 25 por página, lo más reciente primero
+        (orden opcional)
       security:
         - bearerAuth: []
       parameters:
@@ -646,6 +648,22 @@ paths:
           required: false
           description: Solo los activos de esa ubicación exacta (spec 005, R10).
           schema: { type: string, format: uuid }
+        - name: categoria_id
+          in: query
+          required: false
+          description: Solo los activos de esa categoría (UUID exacto). Sin filas, página vacía.
+          schema: { type: string, format: uuid }
+        - name: orden
+          in: query
+          required: false
+          description: >-
+            codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir.
+          schema: { type: string, enum: [codigo, nombre, precio] }
+        - name: dir
+          in: query
+          required: false
+          description: asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora.
+          schema: { type: string, enum: [asc, desc] }
         - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 1 } }
       responses:
         "200":
@@ -722,6 +740,23 @@ paths:
           required: false
           description: Solo los activos de esa ubicación exacta.
           schema: { type: string, format: uuid }
+        - name: categoria_id
+          in: query
+          required: false
+          description: Solo los activos de esa categoría (UUID exacto). Sin filas, solo el encabezado.
+          schema: { type: string, format: uuid }
+        - name: orden
+          in: query
+          required: false
+          description: >-
+            codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir.
+            El mismo orden que GET /activos.
+          schema: { type: string, enum: [codigo, nombre, precio] }
+        - name: dir
+          in: query
+          required: false
+          description: asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora.
+          schema: { type: string, enum: [asc, desc] }
       responses:
         "200":
           description: Archivo de la lista (adjunto).
@@ -803,6 +838,38 @@ paths:
           $ref: "#/components/responses/NoAutenticado"
         "404":
           $ref: "#/components/responses/NoEncontrado"
+
+  /activos/codigos-parecidos:
+    get:
+      tags: [activos]
+      operationId: codigosParecidos
+      summary: >-
+        Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el
+        texto (sugerencia; sin precio)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: codigo
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: >-
+            Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y
+            después los que terminan en el texto; dentro de cada grupo, el más corto
+            primero. Sin precio para ningún rol. No busca por serial ni por nombre.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodigosParecidos" }
+        "400":
+          description: El texto no tiene el formato de un código.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [codigo_invalido]
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
 
   /activos/{id}:
     get:
@@ -3537,6 +3604,31 @@ components:
         valores:
           type: array
           items: { type: string }
+    CodigosParecidos:
+      type: object
+      required: [parecidos]
+      additionalProperties: false
+      properties:
+        parecidos:
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/CodigoParecido" }
+    CodigoParecido:
+      type: object
+      required: [id, codigo, nombre, estado, ubicacion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoActivo" }
+        ubicacion:
+          type: object
+          required: [id, ruta]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            ruta: { type: string }
     ActivoRespuesta:
       type: object
       required: [activo]

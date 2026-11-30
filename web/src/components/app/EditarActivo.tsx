@@ -3,12 +3,12 @@ import { type RefObject, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { InputSugerido } from '@/components/app/InputSugerido'
-import { Aviso, Boton, Campo, Dialogo, MarcoCampo } from '@/components/kit'
+import { Aviso, Boton, Campo, Dialogo, MarcoCampo, useIrAlPrimerError } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import type { Rol } from '@/lib/api/cliente'
 import { type CampoEdicion, camposDe, ETIQUETAS, useEdicionActivo } from '@/lib/cambiosActivo'
 import { useCategorias } from '@/lib/catalogo'
-import { formatCOP } from '@/lib/format'
+import { formatCOP, NO_APLICA } from '@/lib/format'
 
 // Editar un activo desde su ficha (spec 005, T5; CU-CAT-05). Los mismos campos del
 // alta, sin el código (inmutable). Si otra persona lo cambió mientras tanto (412), se
@@ -33,6 +33,7 @@ export function EditarActivo({
   devolverFocoA,
   onCloseAutoFocus,
   rol,
+  desdeLista = false,
 }: {
   activo: Activo
   abierto: boolean
@@ -42,6 +43,11 @@ export function EditarActivo({
   /** A dónde vuelve el foco al cerrar (el botón que lo abrió). */
   devolverFocoA?: RefObject<HTMLElement | null>
   onCloseAutoFocus?: (evento: Event) => void
+  /**
+   * Abierto desde la lista (spec 021, C2): el éxito nombra el activo. Un error se dice una
+   * vez: dentro del formulario si sigue abierto; con un aviso si ya se cerró (H3).
+   */
+  desdeLista?: boolean
 }) {
   // Cada apertura empieza de cero (antes el formulario se desmontaba al cerrar).
   const [ronda, setRonda] = useState(0)
@@ -59,6 +65,7 @@ export function EditarActivo({
       devolverFocoA={devolverFocoA}
       onCloseAutoFocus={onCloseAutoFocus}
       rol={rol}
+      desdeLista={desdeLista}
     />
   )
 }
@@ -76,6 +83,7 @@ function Edicion({
   devolverFocoA,
   onCloseAutoFocus,
   rol,
+  desdeLista,
 }: {
   activo: Activo
   abierto: boolean
@@ -83,6 +91,7 @@ function Edicion({
   devolverFocoA?: RefObject<HTMLElement | null>
   onCloseAutoFocus?: (evento: Event) => void
   rol: Rol
+  desdeLista: boolean
 }) {
   const cerrar = () => onAbierto(false)
   // Spec 016, T10 (Deuda T8 a): la respuesta de un guardado solo cierra este diálogo si
@@ -92,10 +101,28 @@ function Edicion({
   useEffect(() => {
     sigueAbierto.current = abierto
   }, [abierto])
-  const edicion = useEdicionActivo(activo, (_guardado, sinCambios) => {
-    toast.success(sinCambios ? 'Sin cambios que guardar' : 'Cambios guardados')
-    if (sigueAbierto.current) cerrar()
-  }, rol)
+  const edicion = useEdicionActivo(
+    activo,
+    (guardado, sinCambios) => {
+      toast.success(sinCambios ? 'Sin cambios que guardar' : desdeLista ? `Se actualizó ${guardado.nombre}` : 'Cambios guardados')
+      if (sigueAbierto.current) cerrar()
+    },
+    rol,
+    // H3: con el formulario abierto, «No se guardó» (con «Reintentar») ya lo dice al lado de
+    // lo escrito y se queda a la vista; el aviso flotante solo lo repetiría y se iría solo.
+    desdeLista
+      ? (mensaje) => {
+          if (!sigueAbierto.current) toast.error(`No se actualizó: ${mensaje}`)
+        }
+      : undefined,
+    // Un 412 con el formulario ya cerrado: lo escrito no se puede revisar ahí, así que se
+    // avisa para que no se pierda en silencio. Texto fijo: nunca lleva el precio.
+    desdeLista
+      ? () => {
+          if (!sigueAbierto.current) toast.error('No se guardó: alguien cambió este activo')
+        }
+      : undefined,
+  )
   return (
     <Dialogo
       abierto={abierto}
@@ -131,6 +158,10 @@ function Edicion({
 function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdicionActivo>; conPrecio: boolean }) {
   const categorias = useCategorias()
   const { campos, errores, conflicto } = edicion
+  const formulario = useRef<HTMLFormElement>(null)
+  // Spec 022, T2 (D5): al guardar con errores (de la web o el 400 del precio), al primero
+  // en el orden visual. Depende del intento, no de los errores: escribir no mueve el foco.
+  useIrAlPrimerError(formulario, edicion.intento)
   const otro = (campo: CampoEdicion) =>
     conflicto?.cambiados.includes(campo) ? `Otra persona lo cambió a «${valorVisible(conflicto.vigente, campo)}»` : undefined
   const ayuda = (campo: CampoEdicion, normal?: string) => otro(campo) ?? normal
@@ -139,6 +170,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
   return (
     <form
       id={FORMULARIO}
+      ref={formulario}
       noValidate
       className="flex flex-col gap-4"
       onSubmit={(evento) => {
@@ -232,6 +264,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
           onChange={(e) => edicion.cambiar('serial', e.target.value)}
           maxLength={120}
           autoComplete="off"
+          placeholder={NO_APLICA}
         />
         {(['marca', 'modelo', 'subtipo'] as const).map((campo) => (
           <MarcoCampo key={campo} id={campo} etiqueta={ETIQUETAS[campo]} ayuda={ayuda(campo)}>
@@ -243,6 +276,7 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
               maxLength={120}
               autoComplete="off"
               aria-describedby={describir(campo)}
+              placeholder={campo === 'subtipo' ? undefined : NO_APLICA}
               className={CONTROL}
             />
           </MarcoCampo>

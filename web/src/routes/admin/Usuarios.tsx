@@ -3,7 +3,7 @@ import { Copy, MailPlus, Power, PowerOff, ShieldCheck, TriangleAlert, UserPlus, 
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Campo, Confirmar, Dialogo, EncabezadoPagina, Insignia, ListaDatos, TablaDatos, type ColumnaTabla } from '@/components/kit'
+import { Aviso, Boton, Campo, Confirmar, Dialogo, EncabezadoPagina, Insignia, ListaDatos, TablaDatos, type ColumnaTabla, useIrAlPrimerError } from '@/components/kit'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { api, ErrorApi, type InvitacionCreada, mensajeDeError, type Rol } from '@/lib/api/cliente'
 import { type UsuarioEmpresa, useCambiarUsuario, useUsuarios } from '@/lib/usuarios'
@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils'
 // cambiar el propio rol ni desactivarse, ni quitar al último admin activo.
 // Spec 016, T9 (R2, R5): presentación con el kit. El rol lo decide el servidor; el enlace
 // no se guarda ni se escribe en ningún registro.
+// Spec 022, T2 (D5): el correo vacío o sin @ lo valida el navegador (`required`, `email`),
+// que ya lleva al campo; el correo que rechaza el servidor vuelve a él con la pieza del kit.
 
 const ROLES: { valor: Rol; descripcion: string; icono: typeof Users }[] = [
   { valor: 'contador', descripcion: 'Cuenta y verifica activos. No ve precios.', icono: Users },
@@ -311,8 +313,13 @@ function DialogoInvitar({
   const [formulario, setFormulario] = useState(0)
   const idFormulario = useId()
 
+  const form = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(form, intento)
+
   const crear = useMutation({
     mutationFn: (cuerpo: { email: string; rol: Rol }) => conToken((token) => api.crearInvitacion(token, cuerpo)),
+    onError: () => setIntento((n) => n + 1),
   })
 
   const error = crear.error instanceof ErrorApi ? crear.error : null
@@ -364,7 +371,7 @@ function DialogoInvitar({
       {crear.isSuccess ? (
         <Resultado creada={crear.data} onOtra={otra} />
       ) : (
-        <form id={idFormulario} key={formulario} className="flex flex-col gap-5" onSubmit={alEnviar}>
+        <form id={idFormulario} ref={form} key={formulario} className="flex flex-col gap-5" onSubmit={alEnviar}>
           {errorGeneral && <Aviso tono="error" titulo={errorGeneral} />}
           <Campo
             id="invitar-email"

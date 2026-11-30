@@ -101,3 +101,11 @@ Diez tareas, cada una ≤ 1 día. «Humano» = cuentas, DNS, secretos, SSH o pan
 - TOTP para `/plataforma` antes de habilitarla en producción (P4) y proveedor SMTP con dominio verificado (P3): specs aparte.
 - Contraseñas largas y únicas para el panel de Coolify y las cuentas de desarrollador.
 - Plazo de parada del contenedor ≥ 25 s en Coolify (pruebas y producción); comprobar con `docker inspect` (StopTimeout).
+
+## Estado y pendientes (traído de MEMORY.md, 2026-11-30)
+
+- **Commits en `develop`:** T1 e5b63a6, T2 1e022d7, T10 127fb06 (la prueba de guarda también cuenta `window.`/`globalThis.`/`self.fetch(` fuera de `cliente.ts`/`health.ts`), docs de T9 3e57b16. T3–T8 hechas por el humano (2026-11-27; cookie y tope del logo comprobados). P10 = despliegue automático de pruebas desde `develop`; producción ← `main` a mano.
+- **Producción ya tiene datos reales de la clínica** (confirmado por el humano el 2026-11-29; docs/04 y docs/07 en 859dbef). No ir al piloto sin cerrar la 018.
+- **PR #35 (develop → main, head 041cc74, 2026-11-28):** CI 12/12 en verde, sin migraciones nuevas. Humano: fusionarlo sin borrar `develop`, desplegar producción a mano en Coolify (no hace falta migrar) y luego A3 (`curl -sI`) y R12 (DevTools) en producción.
+- **PR #22 (chore/despliegue-coolify):** no fusionar; trae dominios reales; rescatado en ef88936 (compose + `FORWARDED_ALLOW_IPS` sin definir, decisión del humano). Humano: quitar los dominios de su descripción y cerrarlo; añadir a `.env.example` las cinco variables `RATE_LIMIT_RECOVER_IP`, `RATE_LIMIT_RECOVER_ACCOUNT`, `RATE_LIMIT_RESET_IP`, `CORREO_CARPETA` y `FORWARDED_ALLOW_IPS`.
+- **Prueba de apagado real (T2, R13):** con un plazo de 10 s el SIGKILL corta la espera de 15 s de `Correo.esperar`; por eso el StopTimeout ≥ 25 s.

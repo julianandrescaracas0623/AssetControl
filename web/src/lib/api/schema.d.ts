@@ -351,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Buscar por código, nombre o serial; 25 por página, lo más reciente primero */
+        /** Buscar por código, nombre o serial; 25 por página, lo más reciente primero (orden opcional) */
         get: operations["buscarActivos"];
         put?: never;
         /** Dar de alta o duplicar un activo (admin y contador; idempotente por id) */
@@ -408,6 +408,23 @@ export interface paths {
         };
         /** El activo de un código de sticker (se normaliza a mayúsculas) */
         get: operations["resolverCodigo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/activos/codigos-parecidos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el texto (sugerencia; sin precio) */
+        get: operations["codigosParecidos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1678,6 +1695,21 @@ export interface components {
         };
         Sugerencias: {
             valores: string[];
+        };
+        CodigosParecidos: {
+            parecidos: components["schemas"]["CodigoParecido"][];
+        };
+        CodigoParecido: {
+            /** Format: uuid */
+            id: string;
+            codigo: string;
+            nombre: string;
+            estado: components["schemas"]["EstadoActivo"];
+            ubicacion: {
+                /** Format: uuid */
+                id: string;
+                ruta: string;
+            };
         };
         ActivoRespuesta: {
             activo: components["schemas"]["Activo"];
@@ -3057,6 +3089,12 @@ export interface operations {
                 estado?: components["schemas"]["EstadoActivo"];
                 /** @description Solo los activos de esa ubicación exacta (spec 005, R10). */
                 ubicacion_id?: string;
+                /** @description Solo los activos de esa categoría (UUID exacto). Sin filas, página vacía. */
+                categoria_id?: string;
+                /** @description codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir. */
+                orden?: "codigo" | "nombre" | "precio";
+                /** @description asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora. */
+                dir?: "asc" | "desc";
                 pagina?: number;
             };
             header?: never;
@@ -3139,6 +3177,12 @@ export interface operations {
                 estado?: components["schemas"]["EstadoActivo"];
                 /** @description Solo los activos de esa ubicación exacta. */
                 ubicacion_id?: string;
+                /** @description Solo los activos de esa categoría (UUID exacto). Sin filas, solo el encabezado. */
+                categoria_id?: string;
+                /** @description codigo, nombre o precio. Si se omite, lo más reciente primero y se ignora dir. El mismo orden que GET /activos. */
+                orden?: "codigo" | "nombre" | "precio";
+                /** @description asc o desc. Si hay orden y no hay dir, es asc. Sin orden se ignora. */
+                dir?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -3228,6 +3272,38 @@ export interface operations {
             };
             401: components["responses"]["NoAutenticado"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    codigosParecidos: {
+        parameters: {
+            query: {
+                codigo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. Sin precio para ningún rol. No busca por serial ni por nombre. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigosParecidos"];
+                };
+            };
+            /** @description El texto no tiene el formato de un código. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
         };
     };
     fichaActivo: {

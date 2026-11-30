@@ -190,7 +190,14 @@ export function cuerpoDeEdicion(
  * conserva lo escrito, se avisa qué cambió otra persona y se puede reaplicar.
  */
 // `rol` es obligatorio (spec 020, T4): sin defecto no hay forma de caer en el del admin.
-export function useEdicionActivo(activo: Activo, alGuardar: (activo: Activo, sinCambios: boolean) => void, rol: Rol) {
+export function useEdicionActivo(
+  activo: Activo,
+  alGuardar: (activo: Activo, sinCambios: boolean) => void,
+  rol: Rol,
+  alFallar?: (mensaje: string) => void,
+  /** Un 412: el formulario ya lo muestra; quien llama decide si además avisa (spec 021, C2). */
+  alConflicto?: () => void,
+) {
   const editar = useEditarActivo()
   const [base, setBase] = useState(activo)
   const [version, setVersion] = useState(activo.row_version)
@@ -198,6 +205,9 @@ export function useEdicionActivo(activo: Activo, alGuardar: (activo: Activo, sin
   const [errores, setErrores] = useState<ErroresEdicion>({})
   const [conflicto, setConflicto] = useState<{ vigente: Activo; cambiados: CampoEdicion[] } | null>(null)
   const [errorGeneral, setErrorGeneral] = useState<{ mensaje: string; reintentable: boolean } | null>(null)
+  // Spec 022, T2 (D5): sube con cada intento de guardar que deja errores por campo (de la
+  // web o del servidor); el formulario lo pasa a `useIrAlPrimerError` del kit.
+  const [intento, setIntento] = useState(0)
 
   function cambiar(campo: CampoEdicion, valor: string) {
     setCampos((actual) => ({ ...actual, [campo]: valor }))
@@ -207,7 +217,10 @@ export function useEdicionActivo(activo: Activo, alGuardar: (activo: Activo, sin
     const { errores: e, cuerpo } = cuerpoDeEdicion(base, campos, rol)
     setErrores(e)
     setErrorGeneral(null)
-    if (!cuerpo) return
+    if (!cuerpo) {
+      setIntento((n) => n + 1)
+      return
+    }
     if (Object.keys(cuerpo).length === 0) {
       alGuardar(conflicto?.vigente ?? base, true)
       return
@@ -224,16 +237,25 @@ export function useEdicionActivo(activo: Activo, alGuardar: (activo: Activo, sin
           if (vigente) {
             setConflicto({ vigente, cambiados: camposCambiados(base, vigente, rol) })
             setVersion(vigente.row_version)
+            alConflicto?.()
             return
           }
+          let mensaje: string
           if (!(error instanceof ErrorApi)) {
-            setErrorGeneral({ mensaje: 'Ocurrió un error inesperado. Intenta de nuevo.', reintentable: true })
-          } else if (error.code === 'precio_invalido') setErrores({ precio: error.message })
-          else if (error.status === 404) {
-            setErrorGeneral({ mensaje: 'La categoría elegida ya no existe. Elige otra.', reintentable: false })
+            mensaje = 'Ocurrió un error inesperado. Intenta de nuevo.'
+            setErrorGeneral({ mensaje, reintentable: true })
+          } else if (error.code === 'precio_invalido') {
+            mensaje = error.message
+            setErrores({ precio: error.message })
+            setIntento((n) => n + 1)
+          } else if (error.status === 404) {
+            mensaje = 'La categoría elegida ya no existe. Elige otra.'
+            setErrorGeneral({ mensaje, reintentable: false })
           } else {
-            setErrorGeneral({ mensaje: error.message, reintentable: error.status === 0 || error.status >= 500 })
+            mensaje = error.message
+            setErrorGeneral({ mensaje, reintentable: error.status === 0 || error.status >= 500 })
           }
+          alFallar?.(mensaje)
         },
       },
     )
@@ -249,5 +271,5 @@ export function useEdicionActivo(activo: Activo, alGuardar: (activo: Activo, sin
     setErrores({})
   }
 
-  return { campos, cambiar, errores, guardar, descartar, conflicto, errorGeneral, guardando: editar.isPending }
+  return { campos, cambiar, errores, intento, guardar, descartar, conflicto, errorGeneral, guardando: editar.isPending }
 }

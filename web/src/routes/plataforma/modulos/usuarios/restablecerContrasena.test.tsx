@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ErrorApi, type Esquemas } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json } from '@/test/sesion'
 
 import { CLAVE_SESION_PLATAFORMA } from '../../sesion'
@@ -550,5 +551,70 @@ describe('gestores de contraseñas (security-reviewer)', () => {
       expect(campo.getAttribute('data-form-type')).toBe('other')
       expect(campo.getAttribute('autocomplete')).toBe('new-password')
     }
+  })
+})
+
+// Spec 022, T3 (req. 3, D5): un error de campo (de la web o del servidor) lleva a ese campo
+// con la pieza del kit, ya vuelto a montar y vacío: desplaza y pone el foco. Solo se mueve el
+// foco: los textos y lo que se vacía no cambian. Escribir no mueve el foco. Sin la espera
+// real de 700 ms (`scrollend` emitido a mano).
+describe('Restablecer contraseña: ir al primer error (022-T3)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const pulsarDefinir = (d: HTMLElement) => {
+    const boton = definir(d)
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: vacía va a la contraseña; distinta, a la confirmación; nada se envía`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      const { f } = abrir(`/plataforma/usuarios?empresa=${ACTIVA}`)
+      const d = await abrirDialogo('Luis Pérez')
+      pulsarDefinir(d)
+      expect(await within(d).findByText(/Escribe la contraseña temporal/)).toBeTruthy()
+      await vigilar.enfocado(campoClave(d), { reducido })
+
+      escribir(d, CLAVE, OTRA)
+      pulsarDefinir(d)
+      expect(await within(d).findByText('Las contraseñas no coinciden. Escríbelas de nuevo.')).toBeTruthy()
+      await vigilar.enfocado(campoConfirmar(d), { reducido })
+      expect(llamadas(f, /\/contrasena$/)).toHaveLength(0)
+      sinRastro(CLAVE)
+    })
+  }
+
+  it('422 contrasenas_distintas del servidor lleva a la confirmación, con los campos vacíos', async () => {
+    abrir(`/plataforma/usuarios?empresa=${ACTIVA}`, {
+      extra: pidePost(() =>
+        json(422, { error: { code: 'contrasenas_distintas', message: 'Mensaje del servidor.', request_id: '00000000-0000-4000-8000-00000000e001', campo: 'password_confirmacion' } }),
+      ),
+    })
+    const d = await abrirDialogo('Luis Pérez')
+    await definirYConfirmar(d)
+    expect(await within(d).findByText('Las contraseñas no coinciden. Escríbelas de nuevo.')).toBeTruthy()
+    await vigilar.enfocado(campoConfirmar(d))
+    expect(campoClave(d).value).toBe('')
+    expect(campoConfirmar(d).value).toBe('')
+  })
+
+  it('escribir en el campo con error no mueve el foco', async () => {
+    abrir(`/plataforma/usuarios?empresa=${ACTIVA}`)
+    const d = await abrirDialogo('Luis Pérez')
+    escribir(d, 'corta')
+    pulsarDefinir(d)
+    await vigilar.enfocado(campoClave(d))
+    const antes = vigilar.desplazados.length
+    fireEvent.input(campoClave(d), { target: { value: 'c' } })
+    expect(document.activeElement).toBe(campoClave(d))
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

@@ -133,7 +133,7 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 | Móvil, acción rápida tras escanear (verificar, ubicación, "otra ubicación") | **Sheet inferior** |
 | Móvil, formulario corto (alta por escaneo) | Pantalla completa; botón principal fijo abajo |
 | Admin desde `md`, crear o editar corto (ubicación, invitación) | Diálogo |
-| Admin desde `md`, editar un activo desde la tabla | Sheet lateral derecho; la tabla sigue visible |
+| Admin y contador desde `md`, editar un activo desde la tabla de Activos | **Diálogo centrado** sobre la lista (`Dialogo` del kit con `forma="auto"`, el mismo formulario que la ficha); al cerrarlo la lista conserva página, pestaña, búsqueda, filtros y orden. Por debajo de `md`, **hoja inferior**. Spec 021, C2; aprobado por el humano el 2026-11-29 (antes decía «sheet lateral derecho») |
 | Admin por debajo de `md`, crear o editar | **Sheet inferior o pantalla completa, como en conteo** (D4 de la spec 001b, 2026-11-13) |
 | Confirmación destructiva o irreversible (cerrar sesión, dar de baja) | `alert-dialog` en ambos modos, con el efecto explícito |
 | Error que bloquea el flujo (sesión cerrada) | `alert` en pantalla, no toast |
@@ -200,8 +200,14 @@ Patrón para Activos, Ubicaciones (vista lista), Sesiones, Discrepancias, Usuari
 - **Barra de herramientas**: búsqueda por texto, filtros como botones `outline` con conteo de seleccionados (p. ej. Categoría, Ubicación, Estado), "Limpiar filtros"; a la derecha la acción principal. En Activos la principal es **"Registrar activo"** y "Exportar" queda como secundaria (decisión del humano, 2026-11-13).
 - **Tabla**: encabezados en 12–13 px `--muted-foreground`, filas de ~44 px, hover suave, cifras alineadas a la derecha con `tabular-nums`, códigos en `font-mono`, estados como `badge`. Orden al hacer clic en el encabezado.
 - **Acciones por fila**: menú `⋯` (`dropdown-menu`) con Ver, Editar, Mover, Historial, Dar de baja (destructiva, al final y con `alert-dialog`).
-- **Paginación** al pie: "1–25 de 200", tamaño de página y anterior/siguiente. Paginación, orden y filtro en cliente o en servidor `[PENDIENTE]`; con el volumen del primer cliente cabe en cliente, pero el contrato de la API se fija en la spec de cada módulo.
-- **Estados**: esqueleto de filas, vacío con acción y error con reintento (sección 8).
+- **Paginación** al pie: "1–25 de 200", tamaño de página y anterior/siguiente. En **Activos** (spec 021, 2026-11-29) la paginación, el orden y el filtro los resuelve el servidor: 25 filas, anterior/siguiente, orden por Código, Nombre y Precio de compra (esta columna solo admin) y filtros de búsqueda, estado, categoría y ubicación. En las demás pantallas de esta sección, si van en cliente o en servidor sigue `[PENDIENTE]`; el contrato de la API se fija en la spec de cada módulo.
+- **Filtros en el encabezado (Activos, spec 021, C1):** desde `md`, Categoría, Ubicación y Estado se filtran desde el encabezado de su columna (icono de filtro del mismo tamaño que la flecha de orden; tenue sin filtro, título oscuro con filtro) y la barra queda solo con la búsqueda y «Limpiar filtros». En el teléfono, sin encabezados, la barra lleva «Orden», Categoría y Ubicación, y el estado va en las pestañas. El resto de tablas de esta sección sigue con los filtros en la barra.
+- **Estados**: esqueleto de filas, vacío con acción y error con reintento (sección 8). Por defecto, `TablaDatos` sustituye la tabla entera (encabezados incluidos) por el estado. Con la opción **`encabezadoFijo`** (falsa por defecto; spec 021, C3, solo la usa Activos), desde `md` los encabezados, con su orden y sus filtros, siguen visibles y montados mientras carga, sin filas y con error: el esqueleto (filas fantasma ocultas al lector y «Cargando activos» en `role="status"`), el vacío o el error van dentro del cuerpo de la tabla. Las demás tablas siguen sustituyendo la tabla por el estado; por debajo de `md` las tarjetas no cambian.
+- **Piezas del kit para tablas (spec 021):**
+  - Utilidad **`sombra-desplazamiento`** (`index.css`): sombra arriba y abajo en una lista que se desplaza, para que se note que hay más.
+  - **`Filtro`**: prop `sinLimpiar` (quita el pie «Limpiar»; la usa el menú «Orden», que ya tiene «Más recientes»); «Limpiar» con el icono `FilterX`, como «Limpiar filtros» de la barra; lista de hasta 23 rem, limitada al alto disponible del panel; `collisionPadding` de 8 px. Con `apariencia="encabezado"` (el título de la columna es el disparador), elegir una opción o «Limpiar» cierra el panel y devuelve el foco al disparador.
+  - **`LocationPicker`** con `apariencia="encabezado"`: mientras cargan las ubicaciones, el combobox sigue llamándose «Ubicación» y lleva la descripción «Cargando ubicaciones…» (`aria-describedby`).
+  - **Subtítulo de carga** del encabezado de página: mientras carga, la cifra cede su sitio a una barra tenue del mismo alto (sin el total de otra consulta) y el lector oye «Cargando el total».
 - El patrón "data table" de shadcn/ui se apoya en **`@tanstack/react-table`**: es una **dependencia a aprobar**, no se da por instalada. Alternativa sin ella: `table` simple con orden y filtro propios (aceptable para pocas columnas).
 - **Por debajo de `md`**: lista de tarjetas o scroll horizontal con columnas prioritarias, según 4.4.
 
@@ -233,7 +239,7 @@ Mismo lenguaje visual que admin (tipografía, color, radios, íconos, badges), c
 
 - **Encabezado compacto** (~48 px, borde inferior): retroceso a la izquierda; al centro sesión y sala ("Conteo nov 2026 · Sala 2"); a la derecha `NetworkStatus` (chip "En línea", "Enviando…", "No confirmado"). Sin menús en la esquina superior.
 - **Contenido**: tarjeta con borde, sin sombra; datos en filas rótulo/valor; badges de estado iguales a los de admin.
-- **Barra de acción fija abajo**: fondo `--background`, borde superior, respeta el área segura del teléfono; contiene la acción principal a ancho completo y, si hace falta, una secundaria `outline` encima.
+- **Barra de acción fija abajo**: fondo `--background`, borde superior, respeta el área segura del teléfono; contiene la acción principal a ancho completo y, si hace falta, una secundaria `outline` encima. En el alta (`/contar/nuevo` y `/app/activos/nuevo` por debajo de `md`; spec 022, T8), la barra se vuelve invisible mientras el teclado está en pantalla, sin perder su lugar (7.3).
 - Sheets inferiores para elegir y confirmar; nada de diálogos centrados en móvil salvo `alert-dialog`.
 - **En computador** (desde `md`): columna centrada con ancho máximo de **480 px** (D5 de la spec 001b); mismo layout de una mano, verificado también a 1440 px.
 
@@ -249,7 +255,7 @@ Rutas **propuestas** (`[PENDIENTE]` de fijar en las specs 002–010). "Precios" 
 | `/contar` | Inicio del contador en el teléfono (4.2.1): sesión abierta, avance, pendientes por ubicación, actividad reciente, botón "Escanear". En el computador redirige a `/app` (P38) | SES-02, DSH-01, 02 | **Sin ningún precio para el contador** |
 | `/contar/escanear` | Escáner + "Escribir código" + cámara denegada | CAT-01, VER-05 | — |
 | `/contar/activo/:codigo` | Ficha / verificar con un toque; ubicación distinta; daño | VER-01..03 | **Admin ve precio de referencia; contador no** |
-| `/contar/nuevo?codigo=` | Alta por escaneo (nombre, precio, categoría, ubicación; copiar de un parecido) | CAT-02, 03 | **El contador escribe el precio y después no lo ve** |
+| `/contar/nuevo?codigo=` | Alta por escaneo: código, copiar de un parecido (nombre y categoría), nombre, precio, categoría, ubicación; «Más datos» plegado con marca, modelo y serial en «No aplica» y subtipo que sigue al nombre; «Guardar activo» fijo abajo (spec 022, 7.3) | CAT-02, 03 | **El contador escribe el precio y después no lo ve** |
 | `/contar/pendientes` | Activos sin verificar de la sesión | VER-04, SES-02 | — |
 | `/contar/activo/:codigo/historial` | Línea de tiempo del activo | HIS-01 | **Contador no ve eventos ni valores de precio** |
 | (estado en todas) | "No se pudo confirmar / Reintentar"; "La sesión se cerró" | VER-06, SES-04 | — |
@@ -264,7 +270,7 @@ Desde la spec 020 (P38) estas rutas viven en `/app/**`; `/admin/**` es alias que
 |---|---|---|---|---|
 | `/app` | Inicio / Resumen (4.2) del admin: indicadores, último informe, gráficas, evolución, actividad. Para el contador, su Inicio (4.2.1) | DSH-01..04 (reúne SES-02, INF-01, INF-02, DIS-01, HIS-01) | Ambos | Contador sin ningún precio |
 | `/app/activos` | Tabla de datos con búsqueda, estado y ubicación; ficha. Admin: editar, mover, estado, baja, exportar. Contador: consulta y corrige los siete datos descriptivos (P36) | CAT-04..08 | Ambos | Admin ve todo; contador sin columna ni campo de precio |
-| `/app/activos/nuevo` | Registrar activo desde el computador, la **misma pantalla para los dos roles** (spec 020, 7.7): código del sticker (escanear con la cámara o escribir y confirmar), copiar de un parecido, nombre, precio, categoría y ubicación obligatorios, opcionales colapsados; "Varias unidades iguales" solo para el admin | CAT-01..03 | Ambos | Admin escribe y ve el precio; el contador lo escribe y después no lo ve |
+| `/app/activos/nuevo` | Registrar activo desde el computador, la **misma pantalla para los dos roles** (spec 020, 7.7): código del sticker (escanear con la cámara o escribir y confirmar), copiar de un parecido (nombre y categoría, ambos roles), nombre, precio, categoría y ubicación obligatorios, «Más datos» con marca, modelo y serial en «No aplica» y subtipo que sigue al nombre; "Varias unidades iguales" solo para el admin. Por debajo de `md`, las acciones en la barra fija abajo, como en el conteo (spec 022) | CAT-01..03 | Ambos | Admin escribe y ve el precio; el contador lo escribe y después no lo ve |
 | `/app/ubicaciones` | Árbol sede > sala > box; crear, editar, desactivar | UBI-01..03 | Solo admin | — |
 | `/app/categorias` | Lista cerrada de categorías | CAT-09 | Solo admin | — |
 | `/app/sesiones` | Lista; detalle con avance (y `?ubicacion=` para los pendientes de una sala). Admin: abrir y cerrar. Contador: solo lectura, sin enlace al informe (P37) | SES-01..03, HIS-02 | Ambos | Sin cifras de valor para el contador |
@@ -339,24 +345,31 @@ Contador (sin precio)             Admin (con precio de referencia)
 │ ←  Nuevo activo        ●│
 ├─────────────────────────┤
 │ Código  000457 (fijo)   │
-│ ( Copiar de un parecido ⌄)│  ← command de búsqueda
+│ ( Copiar de un parecido ⌄)│  ← después del código; copia nombre y categoría
 │ Nombre                  │
 │ (Silla ergonómica…    ) │  ← autocompleta
 │ Precio (COP)            │
 │ ($ __________________ ) │  ← numérico
 │ Categoría [Mobiliario ⌄]│
 │ Ubicación [Sala 2     ⌄]│  ← última usada
-│ ▸ Más datos (serial,    │
-│   marca, modelo, fecha) │
+│ ▸ Más datos (marca,     │
+│   modelo, subtipo,      │
+│   serial, fecha)        │  ← marca, modelo, serial: [No aplica]
 ├─────────────────────────┤
-│ ▓[   Guardar activo  ]▓ │
+│ [Guardar y registrar otro]│
+│ ▓[   Guardar activo  ]▓ │  ← fija abajo; invisible con el teclado
 └─────────────────────────┘
 ```
 
 - Prellenados: código (inmutable), categoría y ubicación (última usada o de la sesión).
-- "Copiar de un parecido" rellena categoría, nombre, marca, modelo, subtipo, ubicación y precio. Para el contador el precio se copia en el servidor y el campo **no** aparece relleno (CU-CAT-03; editar al duplicar `[PENDIENTE]`).
-- Código por entrada manual: confirmar el código antes de guardar. Validación junto al campo y en el servidor.
-- Éxito: "Activo creado" + "Verificarlo ahora" (si hay sesión) / "Escanear otro". Meta: < 30 s (C4).
+- "Copiar de un parecido" (spec 022, D3) va después del código y antes de Nombre, en el orden visual y en el del teclado, en las dos altas. Rellena **solo** nombre y categoría, editables, para los dos roles; no toca marca, modelo, serial, fecha, precio ni ubicación, y los dos roles escriben el precio (CU-CAT-03). Disparador «Busca por nombre o código» y, tras copiar, «<nombre> · <código>»; encabezado y ayuda «Copia nombre y categoría». La búsqueda empieza en 2 caracteres («Escribe al menos 2 letras del nombre o del código»), muestra «Buscando…» sin resultados de la búsqueda anterior, «Sin activos con ese nombre o código» o «No se pudo buscar. Intenta de nuevo.». Filas de dos líneas: nombre y código (Geist Mono); debajo, categoría y ruta atenuadas; sin precio. Ya no hay aviso «Se copia de…» ni «Quitar la copia».
+- «No aplica» (spec 022, D1): marca, modelo y serial llevan junto al campo un botón «No aplica» (`aria-pressed`, nombre «Marca: no aplica»), encendido si y solo si el campo está vacío: escribir lo apaga, vaciar lo enciende, tocarlo apagado vacía el campo y tocarlo encendido pone el foco en el campo. Se envía `NULL`, nunca el texto. Las sugerencias de marca y modelo no ofrecen «No aplica». En escritorio, «Más datos» va a 2 columnas para que quepan el campo y su botón.
+- Subtipo (D2): empieza igual al nombre y lo sigue mientras no se edite; ayuda «Empieza igual al nombre; añade el detalle.».
+- «Guardar y registrar otro» (D4) conserva **solo** categoría y ubicación, con `id` nuevo; marca, modelo y serial vuelven a «No aplica». Sin la marca «se conserva»; la nota dice «Conserva categoría y ubicación. Lo demás vuelve a empezar.».
+- Código por entrada manual: confirmar el código antes de guardar. Validación junto al campo y en el servidor. Al guardar con un error, la pantalla va al primer campo con error (8, «Ir al primer error»).
+- Teléfono (D7): Enter pasa al siguiente campo del recorrido (código → Nombre → Precio → Categoría si está vacía → Ubicación si está vacía; dentro de «Más datos», cada campo al siguiente) y **nunca guarda**; en el último cierra el teclado. Cada campo de texto declara `enterkeyhint` (`next` o `done`). El precio conserva `inputmode="decimal"`. En escritorio el teclado de la spec 015 no cambia (Enter guarda, Ctrl+Enter guarda y registra otro).
+- Barra fija (D7): «Guardar activo» y «Guardar y registrar otro» van en la barra de acción fija abajo en las dos altas (`/contar/nuevo` y `/app/activos/nuevo` por debajo de `md`), a cualquier altura de desplazamiento; el último campo se desplaza por encima de ella. Con el teclado en pantalla la barra se vuelve **invisible** (conserva su lugar; `visualViewport`, umbral 150 px) y vuelve al cerrarlo; sin `visualViewport` nunca se oculta.
+- Éxito: "Activo creado" + "Verificarlo ahora" (si hay sesión) / "Escanear otro", y el `toast` del alta (8). Meta: < 30 s (C4).
 - **En el computador** (spec 020) esta alta no se usa: `/contar/nuevo` redirige a `/app/activos/nuevo`, la misma pantalla para los dos roles (7.7, "Registrar activo unificado").
 
 ### 7.4 (d) "No se pudo confirmar / Reintentar" (375 px)
@@ -450,24 +463,31 @@ Contador (sin precio)             Admin (con precio de referencia)
 │AssetControl│ ☰  Inventario / Activos            (Buscar activo ⌘K) (A)│
 │            ├─────────────────────────────────────────────────────────┤
 │ Inicio     │ Activos                                  ▓[Exportar]    │
-│ Activos  ◂ │ (Buscar código o nombre) [Categoría ⌄][Ubicación ⌄]     │
-│ Ubicaciones│ [Estado ⌄]  Limpiar                                     │
-│ Categorías │ Código↕ Nombre↕        Categoría  Ubicación  Estado   Precio ref.│
+│ Activos  ◂ │ Todos | Activos | En reparación | Dados de baja          │
+│ Ubicaciones│ (Buscar código, nombre o serial)  [⨯ Limpiar filtros]   │
+│ Categorías │ Código↕ Nombre↕   Categoría⏷ Ubicación⏷ Estado⏷ Precio de compra↕│
 │ Sesiones   │ 000123  Autoclave 18 L Biomédicos Sala2>Box1 [Activo]  4.200.000 ⋯│
 │ Valor      │ 000124  Silla ergonóm. Mobiliario Sala 2     [Activo]    350.000 ⋯│
 │ Usuarios   │ 000131  Compresor      Biomédicos Bodega   [En repar.] 2.900.000 ⋯│
 │            │ …                                                       │
-│ Ir a contar│ 1–25 de 200        Filas [25 ⌄]   [‹ Anterior][Siguiente ›]│
+│ Ir a contar│ 1–25 de 200                       [‹ Anterior][Siguiente ›]│
 └────────────┴─────────────────────────────────────────────────────────┘
 ```
 
-- `⋯` abre Ver, Editar (sheet lateral), Mover, Historial y Dar de baja (con `alert-dialog`). Precio alineado a la derecha, `tabular-nums`, en COP.
+- `↕` marca un encabezado ordenable y `⏷` el icono de filtro del encabezado (spec 021). La página es fija de 25 filas, sin selector de tamaño.
+- `⋯` abre Ver, Editar (diálogo centrado sobre la lista; spec 021, C2), Mover, Historial y Dar de baja (con `alert-dialog`). Precio alineado a la derecha, `tabular-nums`, en COP.
 - **Registrar activo** (decisión del humano, 2026-11-13): entrada propia en la barra lateral y acción principal de la tabla. Sigue R8: no hay alta sin código de sticker (se escanea o se escribe y se confirma, porque es inmutable). Obligatorios: nombre, precio, categoría y ubicación; solo se teclean nombre y precio. El vacío ofrece [Registrar activo] y [Ir a escanear]. Edición concurrente: `412` con aviso (sección 8).
-- **Activos del contador** (spec 020, T4): la misma tabla sin columna de precio, sin "Exportar" ni acciones de mover, estado o baja; la ficha permite corregir los siete datos descriptivos (P36). La lista no tiene filtro por categoría en esta entrega (mejora futura para los dos roles, decisión del humano en T4).
+- **Orden y filtros** (spec 021, 2026-11-29): el orden por defecto es el más reciente primero y no se anuncia con un texto. En escritorio se ordena al pulsar Código, Nombre o Precio de compra (solo admin): el primer clic es de menor a mayor y el segundo al revés. Categoría, Ubicación y Estado no se ordenan: cada una filtra desde su encabezado, con un icono de filtro del mismo tamaño que la flecha (Categoría y Estado con el `Filtro` del kit de una sola opción y su «Limpiar»; Ubicación con el `LocationPicker` y su buscador, y «Todas las ubicaciones» para quitarla). El nombre accesible empieza por el título de la columna y añade el valor elegido («Categoría, Mobiliario»). El filtro de Estado y las pestañas son la misma fuente (`estado` en la URL). La barra de escritorio queda solo con la búsqueda y «Limpiar filtros», que lleva icono. No se muestra el texto «Orden: más recientes primero». Por debajo de `md` la lista son tarjetas: la barra lleva «Orden», Categoría y Ubicación, porque no hay encabezados, y el estado va en las pestañas. «Orden» ofrece Más recientes, Código menor a mayor y mayor a menor, Nombre A–Z y Z–A y, solo admin, Precio menor a mayor y mayor a menor; no lleva el pie «Limpiar». La URL lleva `orden`, `dir`, `categoria`, `ubicacion` y `estado`; cambiar cualquiera vuelve a la página 1. Al cambiar de consulta se muestra el esqueleto y no las filas de la consulta anterior; la búsqueda espera 300 ms.
+- **Encabezado fijo** (spec 021, C3, aprobado por el humano el 2026-11-29): desde `md`, los encabezados de Activos, con su orden y sus filtros, siguen a la vista y montados mientras carga, sin filas y con error (`encabezadoFijo` de `TablaDatos`, 4.3). El esqueleto, el vacío y el error van dentro del cuerpo de la tabla. Con «Nada coincide», cada filtro de columna se cambia o se quita desde su encabezado. Al elegir en un filtro del encabezado, el foco vuelve a su disparador.
+- **Editar sobre la lista** (spec 021, C2, aprobado por el humano el 2026-11-29): «Editar», en el `⋯` de la fila y de la tarjeta, para el admin y el contador (este sin precio y solo con los siete descriptivos), abre el formulario sobre la lista sin cambiar de ruta: diálogo centrado desde `md` y hoja inferior por debajo de `md` (3.3). Al guardar avisa «Se actualizó <nombre>» y la fila se refresca desde el servidor. Un error al guardar se avisa **una sola vez**: dentro del formulario («No se guardó», con «Reintentar» si es de red o 5xx), conservando lo escrito; el aviso flotante «No se actualizó: …» solo sale si el formulario ya se cerró. Un `412` con el formulario abierto muestra «Alguien cambió este activo mientras editabas» con «Guardar mis cambios» y «Descartar los míos»; si el formulario ya se cerró, sale el aviso «No se guardó: alguien cambió este activo». Al cerrar, la lista conserva página, pestaña, búsqueda, filtros y orden, y el foco vuelve al `⋯` que lo abrió. Un dado de baja no ofrece «Editar». Las reglas de CU-CAT-05 (campos por rol, `If-Match`, `412`, P13) no cambian.
+- **«No aplica» al mostrar** (spec 022, T7): en la ficha (sección «Identificación»), Serial, Marca y Modelo vacíos dicen «No aplica», para los dos roles; Subtipo y Fecha vacíos siguen con «—»; el serial va en fuente de código solo con un valor real. En «Editar», los tres campos vacíos muestran «No aplica» como `placeholder` (sin el botón del alta) y el subtipo no sigue al nombre. El Excel de la lista pone «No aplica» en Serial, Marca y Modelo; el informe de sesión no cambia.
+- **Vacíos de la lista** (spec 021): sin búsqueda, ubicación ni categoría, la pestaña Activos dice «No hay activos en uso» y no ofrece «Limpiar filtros». En reparación y Dados de baja dicen «No hay activos en reparación» y «No hay activos dados de baja», y dejan «Limpiar filtros» activo en la barra para volver a Todos. Todos, con el catálogo vacío, conserva «Aún no hay activos». Con búsqueda, ubicación o categoría y cero filas: «Nada coincide» y «Limpiar filtros».
+- **Activos del contador** (spec 020, T4; el filtro de categoría llega con la spec 021): la misma tabla sin columna de precio, sin "Exportar", sin ordenar por precio y sin acciones de mover, estado o baja; la ficha y «Editar» de la lista permiten corregir los siete datos descriptivos (P36). Pedir el orden por precio lo rechaza el servidor, y el error sale sin precio. En un dado de baja, su menú solo tiene «Ver ficha».
 - **Registrar activo unificado** (spec 020, T5, textos aprobados por el humano el 2026-11-26): en el computador `/app/activos/nuevo` es la misma pantalla para los dos roles, y `/contar/nuevo` redirige ahí con su query (`?codigo=` del sticker no encontrado llega cargado); en el teléfono sigue el alta del conteo (7.3).
   - **Código**: llega cargado pero es editable, con la confirmación «Revisé que coincide con el sticker: no se puede cambiar después» (en el computador no hay código fijo).
   - **Ubicación por defecto, ambos roles**: la sala donde se está contando, si se eligió una en esa pestaña, con la ayuda «Viene de la sala donde estás contando.».
-  - **Contador**: la ayuda del precio dice «Después de guardar, solo lo verán los administradores.» (el admin conserva «Solo lo ven los administradores.»); el resumen no tiene fila de precio y lleva la nota «El precio no se muestra aquí; después de guardar, solo lo ven los administradores.»; al copiar de un parecido se muestra el aviso «Se copia de …» del alta del conteo y solo se eligen ubicación y serial; no ve el interruptor «Varias unidades iguales» (dejaría su precio a la vista tras guardar).
+  - **Contador**: la ayuda del precio dice «Después de guardar, solo lo verán los administradores.» (el admin conserva «Solo lo ven los administradores.»); el resumen no tiene fila de precio y lleva la nota «El precio no se muestra aquí; después de guardar, solo lo ven los administradores.»; al copiar de un parecido ve siempre Nombre, Precio y Categoría y escribe el precio, como el admin (spec 022, 7.3); no ve el interruptor «Varias unidades iguales» (dejaría su precio a la vista tras guardar).
+  - **Copiar de un parecido** (spec 022, T5): sale de la columna derecha y va primero en «Datos del activo», a todo el ancho y en todos los tamaños, para los dos roles (7.3).
   - **Desde el conteo** («Crear activo con este código»): el pie muestra «Volver al conteo» en lugar de «Cancelar», y «Activo creado» lo ofrece junto a «Registrar otro» y «Ver el activo».
 
 ## 8. Estados y mensajes
@@ -478,12 +498,12 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 |---|---|---|---|---|
 | Escáner | "Abriendo cámara…" | — | "No pudimos leer el código. Acércate o escríbelo." [Escribir código] · "Sin acceso a la cámara" [Reintentar cámara] | Ficha del activo; vibración/sonido `[PENDIENTE]` |
 | Ficha / verificar | Esqueleto de tarjeta | "No encontramos ese código." [Crear activo] [Escribir otro] | "No se pudo confirmar" [Reintentar] · "La sesión se cerró; esta verificación no se guardó" | "Verificado" (banda verde, 1 s) |
-| Alta por escaneo | "Guardando…" | — | "No se pudo guardar. Revisa la conexión." [Reintentar] · "Escribe el precio" · "Ese código ya existe" [Abrir activo] | "Activo creado" [Escanear otro] |
+| Alta por escaneo (las dos altas; spec 022, D6) | "Guardando…" | — | `toast` "No se guardó: <mensaje>" con [Reintentar] (mismo `id`) y la X si es de red o 5xx, sin cerrarse solo; un error de un campo lleva además a ese campo · "Escribe el precio" (junto al campo, sin `toast`) · "Ese código ya existe" [Abrir activo] · Foto: `toast` "La foto de <nombre> · <código> no se subió. <motivo>" con [Reintentar] (mismo `id` de foto), persistente | `toast` "Activo creado: <nombre> · <código>" (sin precio), más "El formulario está listo para el siguiente sticker." tras «Guardar y registrar otro» o «Varias unidades» · `toast` "Foto guardada: …" · "Activo creado" [Escanear otro] |
 | Pendientes | Esqueleto de lista | "No quedan activos por verificar" | "No se pudo cargar" [Reintentar] | — |
 | Inicio de conteo | Esqueleto | "No hay una sesión abierta. Pídele al administrador que abra una." | "No se pudo cargar" [Reintentar] | — |
 | Inicio admin | Esqueleto de tarjetas, gráficas y filas | "Aún no hay activos ni sesiones." [Ir a escanear] · Evolución: "Aún no hay conteos cerrados" · Último informe: "Todavía no hay un informe cerrado" | "No se pudo cargar" [Reintentar] (por tarjeta o gráfica, sin tumbar la página) | — |
 | Historial | Esqueleto de línea de tiempo | "Este activo aún no tiene movimientos" | "No se pudo cargar" [Reintentar] | — |
-| Activos (admin) | Esqueleto de filas | "Aún no hay activos. Escanea un sticker para crear el primero." [Ir a escanear] · Con filtros: "Nada coincide." [Limpiar filtros] | "No se pudo cargar" [Reintentar] · `412`: "Alguien cambió este activo. Recargamos; revisa tus cambios" · `412` del contador causado solo por un dato que no edita (p. ej. el precio): "Cambió un dato que no editas aquí. Tus datos siguen aquí." (sin nombrar el campo; spec 020, T4) | "Cambios guardados" (toast) |
+| Activos (admin y contador; spec 021) | Esqueleto de filas («Cargando activos»); al cambiar de consulta no se dejan las filas anteriores; desde `md`, dentro del cuerpo de la tabla con los encabezados a la vista (C3); el subtítulo cambia la cifra por una barra tenue y el lector oye «Cargando el total» | Todos, catálogo vacío: "Aún no hay activos. Escanea un sticker para crear el primero." [Registrar activo] [Ir a escanear] · Pestaña Activos: "No hay activos en uso." (sin "Limpiar filtros") · En reparación: "No hay activos en reparación." [Limpiar filtros] · Dados de baja: "No hay activos dados de baja." [Limpiar filtros] · Con búsqueda, ubicación o categoría: "Nada coincide. Prueba con otro código, nombre, serial, estado, categoría o ubicación." [Limpiar filtros] | "No se pudieron cargar los activos" [Reintentar] · `412`: "Alguien cambió este activo. Recargamos; revisa tus cambios" · `412` del contador causado solo por un dato que no edita (p. ej. el precio): "Cambió un dato que no editas aquí. Tus datos siguen aquí." (sin nombrar el campo; spec 020, T4) · Editar desde la lista (C2): el error se avisa una vez, dentro del formulario ("No se guardó" con el mensaje y [Reintentar] si es de red o 5xx); el toast "No se actualizó: …" solo si el formulario ya se cerró; `412` con el formulario cerrado: "No se guardó: alguien cambió este activo" | Ficha: "Cambios guardados" (toast) · Lista: "Se actualizó <nombre>" (toast, sin precio) · Sin cambios: "Sin cambios que guardar" |
 | Ubicaciones | Esqueleto de árbol | "Crea la primera sede." [Crear ubicación] | "No se pudo guardar" [Reintentar] | "Ubicación creada" |
 | Sesiones | Esqueleto de filas | "No hay sesiones. Abre la primera." [Abrir sesión] | "No se pudo cargar" [Reintentar] | "Sesión abierta" |
 | Sesiones (contador, solo lectura; spec 020, T6) | Esqueleto de filas | Sin sesiones: "Cuando el administrador abra la primera sesión, aparecerá aquí." · Sin sesión abierta: "Cuando el administrador abra una, el botón «Contar» aparece aquí y en su detalle. Mientras tanto puedes consultar y registrar activos." · Sesión cerrada: "El … por …. Ya no se puede seguir contando en ella." (sin "Ver informe"; el nombre de una cerrada abre su detalle, no el informe) | "No se pudo cargar" [Reintentar] | — |
@@ -497,6 +517,20 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 | Buscador global | "Buscando…" | "Sin resultados para «…»" | "No se pudo buscar" [Reintentar] | Salta a la ficha |
 | Login / invitación | "Entrando…" | — | "Correo o contraseña incorrectos" (genérico) · "Enlace vencido o ya usado. Pide uno nuevo." | Redirección según rol |
 | Sin permiso | — | — | "No tienes permiso para ver esto." [Volver] | — |
+
+**Avisos del alta con `toast`** (spec 022, D6, T6):
+
+- El resultado de guardar (creado, «No se guardó», foto) se avisa con el `toast` de sonner (`Notificaciones` del kit), en la pantalla «Activo creado» y en segundo plano. Las altas ya no muestran el `Aviso` en línea «No se guardó».
+- En el teléfono los avisos de `/app/**` van **arriba al centro**, como en `/contar/**`; en escritorio, los de `/app/**` siguen abajo a la derecha. A 375 px se ven enteros y no tapan «Guardar activo» de forma permanente.
+- Un error con «Reintentar» o una foto fallida no se cierran solos; un error sin «Reintentar» dura 8 s; los de éxito, 4 s (por defecto de sonner). Cada intento abre un aviso propio y cierra el del intento anterior.
+- Un mismo resultado no se anuncia dos veces: solo anuncia la región de sonner («Avisos», con el botón «Cerrar aviso»); `AvisoRegistrado`, «Activo creado», el estado de la foto y «Ese código ya está registrado» se ven sin anunciarse. «Subiendo la foto…» sí se anuncia. `Aviso` y `EstadoFoto` aceptan `anunciar={false}`.
+
+**Ir al primer error** (spec 022, D5; pieza del kit `primerError.ts`, `useIrAlPrimerError`):
+
+- Al intentar guardar con un obligatorio vacío o inválido, o con un error de un campo devuelto por el servidor, la pantalla va al **primer** campo con error en el orden visual: lo desplaza sin que lo tapen la cabecera ni la barra fija (los campos inválidos llevan `scroll-margin` de 5rem arriba y 11rem abajo), pone el foco al terminar el desplazamiento (`scrollend`, o 700 ms si el navegador no lo emite) y abre «Más datos» si estaba plegado (`Panel` con `montarCerrado`). Con `prefers-reduced-motion`, el desplazamiento es inmediato.
+- Mientras se escribe el foco no salta; un `focusin` o `pointerdown` dentro del formulario cancela el foco pendiente.
+- Vale para las dos altas, los formularios de la clínica y de acceso (Editar activo, Mover, Dar de baja, Reactivar, Abrir sesión, Empresa, Nueva y Cambiar contraseña), «Escribir el código» del conteo (`routes/contar/Escribir.tsx`) y los de la consola `/plataforma` (Nueva y Editar empresa, Editar usuario, Restablecer contraseña). Los que validan los vacíos con el navegador (`required` sin `noValidate`: Login, Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar, Entrar de la consola) ya cumplen; los errores de campo del servidor, donde los hay, usan la pieza.
+- En Dar de baja y Reactivar, el aviso «Con «Otro», escribe una nota» sale bajo la Nota.
 
 ## 9. Accesibilidad y móvil
 
@@ -530,14 +564,14 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 4. Modo oscuro: dentro o fuera del MVP.
 5. Dependencias: `lucide-react` (ya instalada en la fundación), `react-router`, `cmdk`, `sonner` y las fuentes Geist **aprobadas en la spec 001b (D1)**. Siguen pendientes `@tanstack/react-table` (tablas, con la primera pantalla con datos) y `recharts` (gráficos del Inicio, spec 010).
 6. Alcance del buscador global (recomendación: activos y navegación).
-7. Paginación, orden y filtro en cliente o en servidor.
+7. ~~Paginación, orden y filtro de Activos~~: en el servidor (spec 021, 2026-11-29): 25 filas, anterior/siguiente, orden por Código, Nombre y Precio de compra (solo admin), filtros de búsqueda, estado, categoría y ubicación. En el resto de tablas de la sección 4.3 sigue abierto si van en cliente o en servidor.
 8. "Actividad reciente": ¿pantalla de actividad global o solo historial por activo? ~~Discrepancias: ¿entrada propia en la barra lateral?~~ Sí, entrada propia para los dos roles (spec 020, 4.1).
 9. ~~Acción principal de la tabla de Activos~~: "Registrar activo" (2026-11-13). Pendiente: ancho máximo del contenido (el lienzo usa ~1320 px).
 10. Admin por debajo de `md` (resuelto el 2026-11-11: responsive, sección 4.4): falta el criterio por pantalla (tarjetas o scroll horizontal con columnas prioritarias) y el patrón de crear o editar.
 11. Vibración y sonido al verificar, y si el usuario puede apagarlos.
 12. Rutas definitivas (sección 6) y `inputmode` del campo de código (P9).
 13. Nombre y logo del producto (T9); hasta entonces, texto "AssetControl". El lienzo trae un logo provisional de barras, no aprobado como marca.
-14. ~~Contador: ¿ve discrepancias de su conteo? (CU-DIS-01), ¿sesiones pasadas? (CU-HIS-02), ¿qué ve en su Inicio? (P25)~~: resuelta (2026-11-25): ve sesiones y discrepancias en solo lectura y sin cifras de valor (P37); su Inicio, en P25 y P38. Sigue abierta: ¿puede editar el precio al duplicar sin verlo? (CU-CAT-03, P13).
+14. ~~Contador: ¿ve discrepancias de su conteo? (CU-DIS-01), ¿sesiones pasadas? (CU-HIS-02), ¿qué ve en su Inicio? (P25)~~: resuelta (2026-11-25): ve sesiones y discrepancias en solo lectura y sin cifras de valor (P37); su Inicio, en P25 y P38. ~~¿Puede editar el precio al duplicar sin verlo? (CU-CAT-03, P13)~~: resuelta (spec 022, 2026-11-29): «Copiar de un parecido» ya no copia el precio; el contador lo escribe, como el admin, y después no lo ve.
 15. Vista previa "no definitiva" del informe con sesión abierta; "buscado y no hallado" frente a "sin verificar" (P16); umbral de "Poca luz".
 16. ~~Nombre y número de la spec de sistema de diseño y app shell~~: `specs/001b-sistema-de-diseno/` (decisión del humano, 2026-11-13), implementada el 2026-11-14.
 17. Inicio de admin: fuente por defecto de las gráficas por categoría y ubicación (P23), cuántos conteos muestra la evolución (P22) y base del % encontrado (P24).

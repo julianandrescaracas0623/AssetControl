@@ -179,8 +179,9 @@ describe('alta por escaneo', () => {
     const campo = await screen.findByRole('combobox', { name: 'Buscar activo parecido' })
     fireEvent.change(campo, { target: { value: 'silla' } })
     fireEvent.click(await screen.findByRole('option', { name: /Silla ergonómica/ }))
-    expect(screen.queryByRole('textbox', { name: /Precio/ })).toBeNull()
-    expect(screen.getByText(/El precio solo lo ven los administradores/)).toBeTruthy()
+    // 022-T5 (D3): el contador escribe el precio; copiar no lo trae ni lo muestra.
+    expect((screen.getByRole('textbox', { name: /Precio/ }) as HTMLInputElement).value).toBe('')
+    expect(screen.getByText('Después de guardar, solo lo verán los administradores.')).toBeTruthy()
     expect(container.textContent).not.toContain('389')
   })
 

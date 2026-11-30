@@ -21,6 +21,12 @@ Reglas (R1a): todo texto va con ``write_string`` y el libro se abre con
 ``strings_to_formulas=False`` (un nombre como ``=1+1`` queda como texto); el precio va
 con ``write_number`` desde el ``Decimal`` exacto (un ``float`` se rechaza), con formato
 COP; las fechas son fechas de Excel. Nada se registra en los logs.
+
+«No aplica» (spec 022, T7, req. 16): Serial, Marca y Modelo nulos o solo de espacios se
+escriben como el texto literal ``NO_APLICA`` (con ``write_string``, empieza por letra: no
+abre una fórmula). Es solo presentación: en la base siguen ``NULL``. Subtipo y Fecha de
+compra vacías siguen como celda vacía. El informe congelado de la sesión
+(``app.conteo.exportar``) no usa esto (req. 17).
 """
 
 import io
@@ -38,6 +44,7 @@ from app.conteo.exportar import HORA_COLOMBIA, XLSX
 __all__ = ["HORA_COLOMBIA", "XLSX", "a_excel", "nombre_archivo"]
 
 HOJA = "Activos"
+NO_APLICA = "No aplica"
 PLANTILLA = est.PLANTILLAS["activos"]
 ESTADOS = {"activo": "Activo", "en_reparacion": "En reparación", "dado_de_baja": "Dado de baja"}
 COLUMNAS = (
@@ -72,6 +79,11 @@ def _texto(valor: str | None) -> str | None:
     return valor if valor and valor.strip() else None
 
 
+def _o_no_aplica(valor: str | None) -> str:
+    """Serial, marca o modelo: el valor, o «No aplica» si es nulo o solo de espacios."""
+    return _texto(valor) or NO_APLICA
+
+
 def _valores(session: Session, a: Activo) -> tuple:
     categoria = session.get(Categoria, a.categoria_id)
     return (
@@ -80,9 +92,9 @@ def _valores(session: Session, a: Activo) -> tuple:
         _texto(categoria.nombre if categoria else None),
         _texto(_ruta(session, a)),
         ESTADOS[a.estado],
-        _texto(a.serial),
-        _texto(a.marca),
-        _texto(a.modelo),
+        _o_no_aplica(a.serial),
+        _o_no_aplica(a.marca),
+        _o_no_aplica(a.modelo),
         _texto(a.subtipo),
         a.fecha_compra,
         a.precio_compra,

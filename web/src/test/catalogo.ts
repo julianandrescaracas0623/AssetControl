@@ -46,6 +46,9 @@ export function crearCatalogo(
     return sala ? `${sala.nombre} › ${u.nombre}` : u.nombre
   }
   const fallos = new Map<string, () => Response>()
+  // Spec 022, T10: peticiones que el servidor atiende pero cuya respuesta se pierde (la web
+  // recibe un error de red; lo guardado queda guardado).
+  const perdidas = new Set<string>()
   const eventos: { seq: number; tipo: string; datos: Record<string, unknown>; activo: string; foto_id?: string }[] = []
   let siguiente = 1
   const nuevoId = () => `00000000-0000-4000-8000-${String(siguiente++).padStart(12, '0')}`
@@ -279,6 +282,10 @@ export function crearCatalogo(
       fallos.delete(`${metodo} ${url}`)
       return forzado()
     }
+    if (perdidas.delete(`${metodo} ${url}`)) {
+      manejador(url, init)
+      return Promise.reject(new TypeError('Failed to fetch')) as unknown as Response
+    }
     if (url === '/api/ubicaciones' && metodo === 'GET') return json(200, { ubicaciones })
     if (url === '/api/ubicaciones' && metodo === 'POST') {
       const b = cuerpo(init)
@@ -328,12 +335,40 @@ export function crearCatalogo(
       const texto = (q.get('q') ?? '').toLowerCase()
       const ubicacionId = q.get('ubicacion_id')
       const estado = q.get('estado')
+      const categoriaId = q.get('categoria_id')
+      const orden = q.get('orden')
+      const dir = q.get('dir')
+      // Spec 021: el contador que pide orden=precio recibe 400 y el cuerpo no nombra el precio.
+      if (orden === 'precio' && rol !== 'admin') {
+        return errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.')
+      }
       const encontrados = activos.filter(
         (a) =>
           (!texto || a.codigo.toLowerCase().includes(texto) || a.nombre.toLowerCase().includes(texto)) &&
           (!ubicacionId || a.ubicacion.id === ubicacionId) &&
-          (!estado || a.estado === estado),
+          (!estado || a.estado === estado) &&
+          (!categoriaId || a.categoria.id === categoriaId),
       )
+      if (orden === 'codigo' || orden === 'nombre' || orden === 'precio') {
+        encontrados.sort((a, b) => {
+          const cmp =
+            orden === 'codigo'
+              ? a.codigo < b.codigo
+                ? -1
+                : a.codigo > b.codigo
+                  ? 1
+                  : 0
+              : orden === 'nombre'
+                ? a.nombre.toLowerCase() < b.nombre.toLowerCase()
+                  ? -1
+                  : a.nombre.toLowerCase() > b.nombre.toLowerCase()
+                    ? 1
+                    : 0
+                : centavos(a.precio_compra ?? '0') - centavos(b.precio_compra ?? '0')
+          if (cmp !== 0) return dir === 'desc' ? -cmp : cmp
+          return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+        })
+      }
       const pagina = Number(q.get('pagina') ?? '1')
       return json(200, {
         activos: encontrados.slice((pagina - 1) * 25, pagina * 25).map(sinPrecio),
@@ -663,7 +698,10 @@ export function crearCatalogo(
     if (ruta0 === '/api/activos' && metodo === 'POST') {
       const b = cuerpo(init)
       const codigo = String(b.codigo ?? '').trim().toUpperCase()
+      // Como `_existente` del servidor: mismo id y mismo código → 200 con lo guardado (sin
+      // mirar el resto del cuerpo); mismo id y otro código → 400 solicitud_invalida.
       const previo = activos.find((x) => x.id === b.id)
+      if (previo && previo.codigo !== codigo) return errorApi(400, 'solicitud_invalida', 'Ese identificador ya se usó para otro activo.')
       if (previo) return json(200, { activo: sinPrecio(previo) })
       const otro = activos.find((x) => x.codigo === codigo)
       if (otro) {
@@ -730,6 +768,10 @@ export function crearCatalogo(
     manejador,
     fallar(clave: string, respuesta: () => Response) {
       fallos.set(clave, respuesta)
+    },
+    /** La siguiente petición `clave` llega y se atiende, pero la web recibe un error de red. */
+    perderRespuesta(clave: string) {
+      perdidas.add(clave)
     },
     fotos,
     principales,

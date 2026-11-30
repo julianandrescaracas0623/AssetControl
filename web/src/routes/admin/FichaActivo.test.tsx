@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { routes } from '@/router'
-import { catalogoDemo } from '@/test/catalogo'
+import { activoDe, catalogoDemo, crearCatalogo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
-import { simularSesion } from '@/test/sesion'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
+import { errorApi, simularSesion } from '@/test/sesion'
 
 // Spec 005: acciones de la ficha del activo (T5 editar con If-Match y 412).
 
@@ -401,5 +402,239 @@ describe('disposición de la ficha (015-T7, R13)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(cambios(f)).toHaveLength(0)
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Más acciones' })))
+  })
+})
+
+// Spec 022, T2 (req. 3, D5): editar, mover y dar de baja van al primer campo con error en
+// el orden visual al intentar guardar, también con el error de campo del servidor.
+// Escribir no mueve el foco. Suave (el foco espera a `scrollend`, emitido a mano) en el
+// computador; reducido (inmediato) en el teléfono. Sin la espera real de 700 ms.
+describe('ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    describe(`editar activo, ${pantalla}`, () => {
+      function abrirEn() {
+        simularAncho({ movil, movimientoReducido: reducido })
+        const catalogo = catalogoDemo('admin')
+        const f = simularSesion('admin', catalogo.manejador)
+        render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin/activos/000123'] })} />)
+        return { f, catalogo }
+      }
+      const guardar = (panel: HTMLElement) => {
+        const boton = within(panel).getByRole('button', { name: 'Guardar cambios' })
+        enfocarOtro(boton)
+        fireEvent.click(boton)
+      }
+
+      it('con Nombre y precio vacíos va a Nombre (el primero) y no llama a la API', async () => {
+        const { f } = abrirEn()
+        const panel = await abrirEdicion()
+        fireEvent.change(within(panel).getByLabelText(/Nombre/), { target: { value: '' } })
+        fireEvent.change(within(panel).getByLabelText(/Precio de compra/), { target: { value: '' } })
+        guardar(panel)
+        const nombre = within(panel).getByLabelText(/Nombre/)
+        await vigilar.enfocado(nombre, { reducido })
+        expect(nombre.getAttribute('aria-describedby')).toBe('nombre-error')
+        expect(cambios(f)).toHaveLength(0)
+      })
+
+      it('con solo el precio vacío va al precio', async () => {
+        abrirEn()
+        const panel = await abrirEdicion()
+        fireEvent.change(within(panel).getByLabelText(/Precio de compra/), { target: { value: '' } })
+        guardar(panel)
+        await vigilar.enfocado(within(panel).getByLabelText(/Precio de compra/), { reducido })
+      })
+
+      it('con una fecha futura va a la fecha', async () => {
+        abrirEn()
+        const panel = await abrirEdicion()
+        fireEvent.change(within(panel).getByLabelText('Fecha de compra'), { target: { value: '2999-01-01' } })
+        guardar(panel)
+        await vigilar.enfocado(within(panel).getByLabelText('Fecha de compra'), { reducido })
+      })
+
+      it('un 400 precio_invalido del servidor lleva al precio', async () => {
+        const { catalogo } = abrirEn()
+        catalogo.fallar(`PATCH /api/activos/${SILLA}`, () => errorApi(400, 'precio_invalido', 'El precio no es válido.'))
+        const panel = await abrirEdicion()
+        fireEvent.change(within(panel).getByLabelText(/Precio de compra/), { target: { value: '420.000' } })
+        guardar(panel)
+        expect(await within(panel).findByText('El precio no es válido.')).toBeTruthy()
+        await vigilar.enfocado(within(panel).getByLabelText(/Precio de compra/), { reducido })
+      })
+    })
+  }
+
+  it('editar: escribir en un campo con error no mueve el foco', async () => {
+    abrir()
+    const panel = await abrirEdicion()
+    fireEvent.change(within(panel).getByLabelText(/Nombre/), { target: { value: '' } })
+    fireEvent.change(within(panel).getByLabelText(/Precio de compra/), { target: { value: '' } })
+    const guardar = within(panel).getByRole('button', { name: 'Guardar cambios' })
+    enfocarOtro(guardar)
+    fireEvent.click(guardar)
+    await vigilar.enfocado(within(panel).getByLabelText(/Nombre/))
+    const precio = within(panel).getByLabelText(/Precio de compra/)
+    enfocarOtro(precio)
+    const antes = vigilar.desplazados.length
+    fireEvent.change(precio, { target: { value: '4' } })
+    fireEvent.change(precio, { target: { value: '' } })
+    fireEvent.change(within(panel).getByLabelText(/Nombre/), { target: { value: 'S' } })
+    expect(document.activeElement).toBe(precio)
+    expect(vigilar.desplazados.length).toBe(antes)
+  })
+
+  it('mover sin destino va a «Nueva ubicación», unido a su error', async () => {
+    abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mover' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Mover activo' })
+    const boton = within(dialogo).getByRole('button', { name: 'Mover' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+    const destino = within(dialogo).getByRole('combobox', { name: /Nueva ubicación/ })
+    await vigilar.enfocado(destino)
+    expect(destino.getAttribute('aria-invalid')).toBe('true')
+    expect(destino.getAttribute('aria-describedby')).toBe('destino-error')
+  })
+
+  it('mover: un 400 ubicacion_invalida del servidor lleva a «Nueva ubicación»', async () => {
+    const { catalogo } = abrir()
+    catalogo.fallar(`POST /api/activos/${SILLA}/mover`, () => errorApi(400, 'ubicacion_invalida', 'Esa ubicación no está activa.'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mover' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Mover activo' })
+    fireEvent.click(within(dialogo).getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /Administración/ }))
+    // Al elegir, el selector devuelve el foco a su disparador; después se pulsa «Mover».
+    await waitFor(() => expect(document.activeElement).toBe(within(dialogo).getByRole('combobox')))
+    const boton = within(dialogo).getByRole('button', { name: 'Mover' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+    expect(await within(dialogo).findByText('Esa ubicación no está activa.')).toBeTruthy()
+    await vigilar.enfocado(within(dialogo).getByRole('combobox', { name: /Nueva ubicación/ }))
+  })
+
+  it('dar de baja: sin motivo va al Motivo; con «Otro» y sin nota, a la Nota', async () => {
+    abrir()
+    await elegirEnMas('Dar de baja…')
+    const dialogo = await screen.findByRole('dialog', { name: 'Dar de baja' })
+    const boton = within(dialogo).getByRole('button', { name: 'Dar de baja' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+    await vigilar.enfocado(within(dialogo).getByRole('combobox', { name: /Motivo/ }))
+
+    await elegirEnSelect(/Motivo/, 'Otro')
+    // Al elegir, el selector devuelve el foco a su disparador; después se pulsa el botón.
+    await waitFor(() => expect(document.activeElement).toBe(within(dialogo).getByRole('combobox', { name: /Motivo/ })))
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+    expect(await within(dialogo).findByText('Con «Otro», escribe una nota')).toBeTruthy()
+    const nota = within(dialogo).getByLabelText(/Nota/)
+    await vigilar.enfocado(nota)
+    expect(nota.getAttribute('aria-invalid')).toBe('true')
+    expect(nota.getAttribute('aria-describedby')).toContain('baja-nota-error')
+  })
+
+  it('reactivar sin motivo va al Motivo', async () => {
+    abrir()
+    await elegirEnMas('Dar de baja…')
+    const baja = await screen.findByRole('dialog', { name: 'Dar de baja' })
+    await elegirEnSelect(/Motivo/, 'Perdido')
+    fireEvent.click(within(baja).getByRole('button', { name: 'Dar de baja' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reactivar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Reactivar activo' })
+    const boton = within(dialogo).getByRole('button', { name: 'Reactivar' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+    const motivo = within(dialogo).getByRole('combobox', { name: /Motivo/ })
+    await vigilar.enfocado(motivo)
+    expect(motivo.getAttribute('aria-describedby')).toBe('reactivar-motivo-error')
+  })
+})
+
+// Spec 022, T7 (req. 16 y 18): «No aplica» solo al mostrar. Serial, marca y modelo nulos (o
+// solo de espacios) dicen «No aplica» en la ficha; subtipo y fecha vacíos siguen con «—». En
+// la edición son texto con `placeholder` «No aplica» y se guardan como `null`, como antes.
+describe('«No aplica» al mostrar (022-T7)', () => {
+  const ddDe = (region: HTMLElement, etiqueta: string) =>
+    within(region).getByText(etiqueta, { selector: 'dt' }).nextElementSibling
+  const datoDe = (region: HTMLElement, etiqueta: string) => ddDe(region, etiqueta)?.textContent
+
+  it('con serial, marca y modelo nulos dicen «No aplica»; subtipo y fecha, «—»', async () => {
+    abrir('/admin/activos/000215')
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(datoDe(identificacion, etiqueta)).toBe('No aplica')
+    expect(datoDe(identificacion, 'Subtipo')).toBe('—')
+    expect(datoDe(screen.getByRole('region', { name: 'Compra' }), 'Fecha de compra')).toBe('—')
+  })
+
+  it('solo con espacios también dicen «No aplica»; con valores, los valores', async () => {
+    const base = catalogoDemo('admin')
+    const [cat] = base.categorias
+    const [, ubicacion] = base.ubicaciones
+    const catalogo = crearCatalogo({
+      ubicaciones: base.ubicaciones,
+      categorias: base.categorias,
+      activos: [
+        activoDe({ id: SILLA, codigo: '000123', nombre: 'Silla', serial: '   ', marca: ' ', modelo: '  ', subtipo: '  ' }, { categoria: cat, ubicacion }),
+        activoDe(
+          { id: '00000000-0000-4000-8000-0000000000d3', codigo: '000124', nombre: 'Autoclave', serial: 'SN-1', marca: 'Tuttnauer', modelo: '2540', subtipo: 'Clase B' },
+          { categoria: cat, ubicacion },
+        ),
+      ],
+    })
+    abrir('/admin/activos/000123', catalogo)
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(datoDe(identificacion, etiqueta)).toBe('No aplica')
+    // Subtipo de solo espacios: «—», no un hueco en blanco.
+    expect(datoDe(identificacion, 'Subtipo')).toBe('—')
+    // «No aplica» del Serial va en fuente normal (plan.md, como el «—» de la 020 T7).
+    expect(ddDe(identificacion, 'Serial')?.className).not.toContain('font-mono')
+    cleanup()
+    abrir('/admin/activos/000124', catalogo)
+    const real = await screen.findByRole('region', { name: 'Identificación' })
+    expect(datoDe(real, 'Serial')).toBe('SN-1')
+    // Con un serial real, sí en fuente de código.
+    expect(ddDe(real, 'Serial')?.className).toContain('font-mono')
+    expect(datoDe(real, 'Marca')).toBe('Tuttnauer')
+    expect(datoDe(real, 'Modelo')).toBe('2540')
+    expect(datoDe(real, 'Subtipo')).toBe('Clase B')
+    expect(real.textContent).not.toContain('No aplica')
+  })
+
+  it('la edición pone «No aplica» como texto de ejemplo, sin el control, y guarda null', async () => {
+    const { f } = abrir()
+    const dialogo = await abrirEdicion()
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) {
+      const campo = within(dialogo).getByLabelText(etiqueta) as HTMLInputElement
+      expect(campo.placeholder).toBe('No aplica')
+    }
+    expect((within(dialogo).getByLabelText('Subtipo') as HTMLInputElement).placeholder).toBe('')
+    expect(within(dialogo).queryByRole('button', { name: /no aplica/i })).toBeNull()
+    // Vaciar la marca la guarda como null (como antes): el texto no viaja.
+    fireEvent.change(within(dialogo).getByLabelText('Marca'), { target: { value: '' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(cambios(f)).toHaveLength(1))
+    expect(JSON.parse(String(cambios(f)[0][1]?.body))).toEqual({ marca: null })
+  })
+
+  it('cambiar el nombre no cambia el subtipo (sin espejo)', async () => {
+    const { f } = abrir()
+    const dialogo = await abrirEdicion()
+    const subtipo = within(dialogo).getByLabelText('Subtipo') as HTMLInputElement
+    const antes = subtipo.value
+    fireEvent.change(within(dialogo).getByLabelText(/Nombre/), { target: { value: 'Silla giratoria' } })
+    expect(subtipo.value).toBe(antes)
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(cambios(f)).toHaveLength(1))
+    expect(JSON.parse(String(cambios(f)[0][1]?.body))).toEqual({ nombre: 'Silla giratoria' })
   })
 })

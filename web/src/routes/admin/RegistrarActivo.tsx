@@ -1,4 +1,3 @@
-import { RefreshCw, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -7,21 +6,21 @@ import {
   AvisoRegistrado,
   CampoCategoria,
   CampoCodigo,
-  Etiqueta,
+  CampoCopiar,
   MasDatos,
   NotaRegistrarOtro,
   Resumen,
-  TarjetaCopiar,
   TarjetaFoto,
   TeclaBoton,
   VariasUnidades,
 } from '@/components/app/FormularioAlta'
 import { InputSugerido } from '@/components/app/InputSugerido'
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Aviso, Boton, Campo, EncabezadoPagina, MarcaObligatorio, MarcoCampo, Panel } from '@/components/kit'
+import { Aviso, BarraAccion, Boton, Campo, EncabezadoPagina, MarcoCampo, Panel, useIrAlPrimerError } from '@/components/kit'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useTecladoAbierto } from '@/hooks/use-teclado-abierto'
 import { type Activo, normalizarCodigo } from '@/lib/activos'
-import { claseControlAlta, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
+import { claseControlAlta, pistaEnter, recorridoDelTelefono, teclasDelAlta, useAltaActivo } from '@/lib/altaActivo'
 import { useCategorias, useUbicaciones } from '@/lib/catalogo'
 import { useSalaDeTrabajo } from '@/lib/conteo'
 import { cn } from '@/lib/utils'
@@ -35,7 +34,7 @@ import { useRol } from '@/lib/sesion'
 // Spec 015, T10 (R11; Q9 = A; maqueta t10-registrar-A): dos columnas en escritorio (datos a
 // la izquierda; copiar, foto y resumen a la derecha), «Más datos» a la vista, foco inicial
 // en el código, Enter del lector pasa a Nombre, Enter guarda y Ctrl+Enter es «Guardar y
-// registrar otro» (conserva categoría, ubicación, marca, modelo y subtipo).
+// registrar otro» (spec 022, T4: conserva solo categoría y ubicación).
 // Spec 016, T8 (R2, R5, R10): presentación con el kit, como el alta de escritorio del
 // conteo (T6): el formulario en un Panel con su pie de acciones (pegado abajo en el
 // teléfono; sin el fondo de la barra lateral, Deuda T1 e), avisos y campos del kit, y la
@@ -44,11 +43,27 @@ import { useRol } from '@/lib/sesion'
 // escritorio enlaza aquí con `?codigo=` y /contar/nuevo redirige con su query). El código
 // de la URL llega cargado y el cursor empieza en Nombre; la ubicación empieza en la sala
 // donde se está contando, si hay una. El contador escribe el precio y después no lo ve:
-// no está en el resumen ni en «Activo creado»; al copiar de un parecido lo copia el
-// servidor (con nombre y categoría) y aquí solo se elige la ubicación y el serial, como en
-// el alta del conteo. «Varias unidades iguales» deja el precio a la vista: solo el admin.
+// no está en el resumen ni en «Activo creado». «Varias unidades iguales» deja el precio a la
+// vista: solo el admin.
 // Solo un código válido de la URL entra al campo. Si se llegó desde el conteo (state
 // `{ desde: 'conteo' }`), «Volver al conteo» sustituye a «Cancelar» y sale en «Activo creado».
+// Spec 022, T1 (D5): al guardar con errores (de la web o del servidor), la pantalla va al
+// primero en el orden visual (`useIrAlPrimerError` del kit).
+// Spec 022, T5 (D3, req. 11): «Copiar de un parecido» copia solo nombre y categoría, igual
+// para los dos roles (los dos escriben el precio; el alta no lleva `copiar_de`). Va al
+// principio de «Datos del activo», después del código y antes de Nombre, en todos los
+// anchos: un solo lugar en el DOM, en el orden del teclado y junto a lo que rellena.
+// Spec 022, T6 (D6): el resultado de guardar (creado, «No se guardó» con «Reintentar», foto)
+// se avisa con `toast` desde `useAltaActivo`. Sin el aviso en línea «No se guardó» (el aviso
+// flotante se ve donde esté el pulgar y su «Reintentar» usa el mismo `id`); «Activo creado»,
+// el aviso del último registrado y el estado de la foto se ven, sin anunciarse otra vez.
+// Spec 022, T8 (D7, req. 20–21): en el teléfono (< md), Enter pasa al siguiente campo del
+// recorrido y no guarda (`recorridoDelTelefono`), y las acciones salen del panel a la
+// BarraAccion del kit, pegada abajo de la pantalla a cualquier altura (antes el pie pegajoso
+// del Panel se soltaba al terminar el panel y quedaba en medio de la página). La barra va al
+// final del flujo: el último dato se desplaza por encima de ella. Con el teclado abierto se
+// vuelve invisible (`useTecladoAbierto`): no tapa el campo con foco ni lo que sigue, y el
+// último Enter (o bajar el teclado) la devuelve. En md o más, el pie sigue en el panel.
 
 const FORMULARIO = 'registrar-activo'
 const RUTA_CONTEO = '/contar/escanear'
@@ -80,22 +95,26 @@ export default function RegistrarActivo() {
   const { state } = useLocation()
   const desdeConteo = (state as { desde?: unknown } | null)?.desde === 'conteo'
   const { sala } = useSalaDeTrabajo()
-  const alta = useAltaActivo({ rol, codigoInicial, ubicacionPorDefecto: sala })
+  const alta = useAltaActivo({ codigoInicial, ubicacionPorDefecto: sala })
   const categorias = useCategorias()
   const ubicaciones = useUbicaciones()
   const movil = useIsMobile()
+  const teclado = useTecladoAbierto()
   const [varias, setVarias] = useState(false)
   const [registrado, setRegistrado] = useState<Activo | null>(null)
   const codigoRef = useRef<HTMLInputElement>(null)
-  const { campos, errores, copiado, duplicando } = alta
+  const formulario = useRef<HTMLFormElement>(null)
+  const { campos, errores } = alta
   const esAdmin = rol === 'admin'
   const conVarias = esAdmin && varias
+  const recorrido = movil ? recorridoDelTelefono(campos) : undefined
 
   // Foco en el código al abrir (en el teléfono no, para no tapar el formulario con el
   // teclado) y cada vez que el formulario queda listo para el siguiente sticker. Si el
   // código llegó en la URL, el cursor empieza en Nombre (como tras el Enter del lector).
   const enfocar = !movil || alta.ronda > 0
   const empiezaEnNombre = Boolean(codigoInicial) && alta.ronda === 0
+  useIrAlPrimerError(formulario, alta.intento)
   useEffect(() => {
     if (!enfocar) return
     if (empiezaEnNombre) document.getElementById('nombre')?.focus()
@@ -126,9 +145,11 @@ export default function RegistrarActivo() {
     return (
       <div className="flex flex-col gap-6">
         {encabezado}
+        {/* Spec 022, T6 (req. 15): lo anuncia el aviso flotante; aquí solo se ve. */}
         <Aviso
           tono="exito"
           titulo="Activo creado"
+          anunciar={false}
           className="max-w-2xl"
           accion={
             <>
@@ -155,12 +176,31 @@ export default function RegistrarActivo() {
             <span>
               {alta.creado.nombre} · <span className="font-mono">{alta.creado.codigo}</span> quedó registrado en {alta.creado.ubicacion.ruta}.
             </span>
-            <EstadoFoto estado={alta.foto.estado} error={alta.foto.error} onReintentar={alta.reintentarFoto} />
+            <EstadoFoto estado={alta.fotoCreado.estado} error={alta.fotoCreado.error} onReintentar={alta.reintentarFoto} anunciar={false} />
           </div>
         </Aviso>
       </div>
     )
   }
+
+  // En md o más, las acciones en el pie del panel (en el teléfono van en la BarraAccion).
+  const pieEscritorio = (
+    <>
+      <Boton asChild variante="fantasma">
+        {desdeConteo ? <Link to={RUTA_CONTEO}>Volver al conteo</Link> : <Link to={rutaApp('activos')}>Cancelar</Link>}
+      </Boton>
+      <div className="flex w-full flex-col-reverse gap-separacion sm:ml-auto sm:w-auto sm:flex-row">
+        <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
+          Guardar y registrar otro
+          <TeclaBoton>Ctrl Enter</TeclaBoton>
+        </Boton>
+        <Boton type="submit" cargando={alta.guardando} textoCargando="Guardando…">
+          Guardar activo
+          <TeclaBoton oscura>Enter</TeclaBoton>
+        </Boton>
+      </div>
+    </>
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,50 +208,19 @@ export default function RegistrarActivo() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           {registrado && <AvisoRegistrado activo={registrado} rutaActivo={rutaActivo} />}
-          {alta.errorGeneral && (
-            <Aviso
-              tono="error"
-              titulo="No se guardó"
-              accion={
-                alta.errorGeneral.reintentable && (
-                  <Boton type="submit" form={FORMULARIO} variante="secundario" icono={<RefreshCw />}>
-                    Reintentar
-                  </Boton>
-                )
-              }
-            >
-              {alta.errorGeneral.mensaje}
-            </Aviso>
-          )}
           <form
             id={FORMULARIO}
+            ref={formulario}
             noValidate
             onSubmit={(evento) => {
               evento.preventDefault()
               guardar(false)
             }}
-            onKeyDown={(e) => teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando })}
+            onKeyDown={(e) => teclasDelAlta(e, { guardar: () => guardar(false), guardarYOtro: () => guardar(true), ocupado: alta.guardando, recorrido })}
           >
             <Panel
               relleno={false}
-              pieFijo
-              pie={
-                <>
-                  <Boton asChild variante="fantasma" className="max-md:hidden">
-                    {desdeConteo ? <Link to={RUTA_CONTEO}>Volver al conteo</Link> : <Link to={rutaApp('activos')}>Cancelar</Link>}
-                  </Boton>
-                  <div className="flex w-full flex-col-reverse gap-separacion sm:ml-auto sm:w-auto sm:flex-row">
-                    <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
-                      Guardar y registrar otro
-                      <TeclaBoton>Ctrl Enter</TeclaBoton>
-                    </Boton>
-                    <Boton type="submit" cargando={alta.guardando} textoCargando="Guardando…">
-                      Guardar activo
-                      <TeclaBoton oscura>Enter</TeclaBoton>
-                    </Boton>
-                  </div>
-                </>
-              }
+              pie={movil ? undefined : pieEscritorio}
             >
               <Paso n={1} titulo="Código del sticker">
                 <CampoCodigo alta={alta} rutaActivo={rutaActivo} campoRef={codigoRef} />
@@ -219,52 +228,39 @@ export default function RegistrarActivo() {
 
               <Paso n={2} titulo="Datos del activo" nota="Solo se teclean nombre y precio; lo demás se elige.">
                 <div className="grid gap-4 md:grid-cols-2">
-                  {duplicando ? (
-                    <Aviso
-                      tono="info"
-                      titulo={`Se copia de ${copiado!.nombre}`}
-                      className="md:col-span-2"
-                      accion={
-                        <Boton variante="fantasma" icono={<X />} className="-ml-2 px-2 text-brand-strong" onClick={alta.quitarCopia}>
-                          Quitar la copia
-                        </Boton>
-                      }
-                    >
-                      Nombre, categoría ({copiado!.categoria.nombre}), marca, modelo y precio se copian del original. El precio solo lo ven los administradores.
-                    </Aviso>
-                  ) : (
-                    <>
-                      <MarcoCampo id="nombre" etiqueta="Nombre" obligatorio error={errores.nombre}>
-                        <InputSugerido
-                          campo="nombre"
-                          id="nombre"
-                          value={campos.nombre}
-                          onChange={(e) => alta.cambiar('nombre', e.target.value)}
-                          maxLength={120}
-                          autoComplete="off"
-                          aria-required
-                          aria-invalid={Boolean(errores.nombre)}
-                          aria-describedby={errores.nombre ? 'nombre-error' : undefined}
-                          className={claseControlAlta(alta)}
-                        />
-                      </MarcoCampo>
-                      <Campo
-                        id="precio"
-                        tipo="dinero"
-                        etiqueta="Precio de compra (COP)"
-                        obligatorio
-                        error={errores.precio}
-                        ayuda={esAdmin ? 'Solo lo ven los administradores.' : 'Después de guardar, solo lo verán los administradores.'}
-                        value={campos.precio}
-                        onChange={(e) => alta.cambiar('precio', e.target.value)}
-                        autoComplete="off"
-                      />
-                      <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
-                    </>
-                  )}
+                  <CampoCopiar alta={alta} className="md:col-span-2" />
+                  <MarcoCampo id="nombre" etiqueta="Nombre" obligatorio error={errores.nombre}>
+                    <InputSugerido
+                      campo="nombre"
+                      id="nombre"
+                      value={campos.nombre}
+                      onChange={(e) => alta.cambiar('nombre', e.target.value)}
+                      maxLength={120}
+                      autoComplete="off"
+                      enterKeyHint={pistaEnter('nombre', recorrido)}
+                      aria-required
+                      aria-invalid={Boolean(errores.nombre)}
+                      aria-describedby={errores.nombre ? 'nombre-error' : undefined}
+                      className={claseControlAlta(alta)}
+                    />
+                  </MarcoCampo>
+                  <Campo
+                    id="precio"
+                    tipo="dinero"
+                    etiqueta="Precio de compra (COP)"
+                    obligatorio
+                    error={errores.precio}
+                    ayuda={esAdmin ? 'Solo lo ven los administradores.' : 'Después de guardar, solo lo verán los administradores.'}
+                    value={campos.precio}
+                    onChange={(e) => alta.cambiar('precio', e.target.value)}
+                    autoComplete="off"
+                    enterKeyHint={pistaEnter('precio', recorrido)}
+                  />
+                  <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
                   <MarcoCampo
                     id="ubicacion"
-                    etiqueta={<Etiqueta conserva>Ubicación <MarcaObligatorio /></Etiqueta>}
+                    etiqueta="Ubicación"
+                    obligatorio
                     error={errores.ubicacion}
                     ayuda={sala && campos.ubicacion === sala ? 'Viene de la sala donde estás contando.' : 'Una sala o un box activos.'}
                   >
@@ -274,18 +270,19 @@ export default function RegistrarActivo() {
                       cargando={ubicaciones.isPending}
                       valor={campos.ubicacion || undefined}
                       onChange={(v) => alta.cambiar('ubicacion', v)}
+                      aria-invalid={Boolean(errores.ubicacion)}
+                      aria-describedby={errores.ubicacion ? 'ubicacion-error' : 'ubicacion-ayuda'}
                       className={claseControlAlta(alta, 'ubicacion', cn('md:h-control', errores.ubicacion && 'border-destructive'))}
                     />
                   </MarcoCampo>
                 </div>
-                <MasDatos alta={alta} soloSerial={duplicando} />
+                <MasDatos alta={alta} recorrido={recorrido} />
               </Paso>
             </Panel>
           </form>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-          <TarjetaCopiar alta={alta} rol={rol} />
           <TarjetaFoto alta={alta} />
           <Resumen alta={alta} rol={rol} categorias={categorias.data ?? []} ubicaciones={ubicaciones.data ?? []}>
             {!esAdmin && (
@@ -293,10 +290,36 @@ export default function RegistrarActivo() {
             )}
             {/* Con varias unidades se conservan nombre y precio: la nota no aplica. */}
             {!conVarias && <NotaRegistrarOtro />}
-            {esAdmin && <VariasUnidades activo={varias} onCambio={setVarias} />}
+            {/* Spec 022, T10 (req. 25): cambiarlo tras un fallo cierra el aviso con «Reintentar»,
+                así «Reintentar» nunca aplica las opciones de otro formulario. */}
+            {esAdmin && (
+              <VariasUnidades
+                activo={varias}
+                onCambio={(valor) => {
+                  alta.formularioCambio()
+                  setVarias(valor)
+                }}
+              />
+            )}
           </Resumen>
         </aside>
       </div>
+      {movil && (
+        // Hasta el borde de la pantalla y de la página (el contenido de AppShell lleva p-4).
+        <BarraAccion
+          className={cn('-mx-4 -mb-4', teclado && 'invisible')}
+          secundaria={
+            <Boton variante="secundario" disabled={alta.guardando} onClick={() => guardar(true)}>
+              Guardar y registrar otro
+            </Boton>
+          }
+          principal={
+            <Boton type="submit" form={FORMULARIO} cargando={alta.guardando} textoCargando="Guardando…">
+              Guardar activo
+            </Boton>
+          }
+        />
+      )}
     </div>
   )
 }

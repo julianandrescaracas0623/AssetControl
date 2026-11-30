@@ -579,7 +579,8 @@ describe('caracterización de Empresa (T9): lo que no cambia', () => {
 
   it('un NIT inválido se marca en su campo, lleva el foco al primer error y no se envía', async () => {
     const f = simularSesion('admin', apiEmpresa({ direccion: null, completa: false }))
-    simularAncho({ movil: false })
+    // Spec 022, T2: el foco lo lleva la pieza del kit; con movimiento reducido llega enseguida.
+    simularAncho({ movil: false, movimientoReducido: true })
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin/empresa'] })} />)
     const nit = (await screen.findByRole('textbox', { name: /NIT/ })) as HTMLInputElement
     fireEvent.change(nit, { target: { value: '900123456-1' } })

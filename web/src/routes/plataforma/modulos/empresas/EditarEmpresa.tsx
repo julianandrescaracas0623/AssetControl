@@ -3,7 +3,7 @@ import { Image, ImageOff, ImageUp, RefreshCw, Save } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Dialogo, Estado, Insignia } from '@/components/kit'
+import { Aviso, Boton, Dialogo, Estado, Insignia, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi } from '@/lib/api/cliente'
 import { type CampoEmpresa, validarEmpresa } from '@/lib/empresa'
 
@@ -16,7 +16,6 @@ import {
   errorDeFicha,
   errorDeLogo,
   type FichaEmpresa,
-  idCampo,
   idElegirLogo,
   type LogoElegido,
   MENSAJE_LOGO_PESADO,
@@ -39,6 +38,8 @@ import { CamposFicha } from './CamposFicha'
 // - Bloque «Logo» aparte: «Tiene logo / Sin logo»; elegir un archivo muestra su vista previa y
 //   «Reemplazar logo» o «Subir logo» lo envía (R44). El logo anterior se conserva en el servidor.
 //   Es la vía para reintentar un logo que falló en el alta (`logoInicial`, mismo `logo_id`).
+// - Spec 022, T3 (D5): al guardar con errores (de la web o el campo que señala el servidor),
+//   el diálogo va al primero en el orden visual con la pieza del kit (`useIrAlPrimerError`).
 
 type Props = {
   empresa: { id: string; nombre: string }
@@ -154,18 +155,20 @@ function FormularioFicha({
   const [valores, setValores] = useState<DatosFicha>(base)
   const [errores, setErrores] = useState<Partial<Record<CampoEmpresa, string>>>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
-  const [foco, setFoco] = useState<{ campo: CampoEmpresa | 'aviso'; n: number } | null>(null)
+  const [avisoFoco, setAvisoFoco] = useState(0)
+  const [intento, setIntento] = useState(0)
   const avisoRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  useIrAlPrimerError(formRef, intento)
 
   const sinCambios = CAMPOS_FICHA.every(({ campo }) => valores[campo] === base[campo])
   const guardando = guardar.isPending
   useEffect(() => onEstado({ sinCambios, guardando }), [onEstado, sinCambios, guardando])
 
+  // Un error general recibe el foco en su aviso; los de campo los lleva `useIrAlPrimerError`.
   useEffect(() => {
-    if (!foco) return
-    if (foco.campo === 'aviso') avisoRef.current?.focus()
-    else document.getElementById(idCampo(foco.campo, 'editar'))?.focus()
-  }, [foco])
+    if (avisoFoco > 0) avisoRef.current?.focus()
+  }, [avisoFoco])
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -174,7 +177,7 @@ function FormularioFicha({
     setErrores(nuevos)
     setErrorGeneral(null)
     if (!cuerpo) {
-      setFoco({ campo: (Object.keys(nuevos) as CampoEmpresa[])[0], n: Date.now() })
+      setIntento((n) => n + 1)
       return
     }
     // Las cinco claves siempre (R42): un opcional vacío viaja como null y lo quita.
@@ -191,17 +194,17 @@ function FormularioFicha({
         const error = errorDeFicha(e)
         if (error.tipo === 'campo') {
           setErrores({ [error.campo]: error.mensaje })
-          setFoco({ campo: error.campo, n: Date.now() })
+          setIntento((n) => n + 1)
         } else {
           setErrorGeneral(error.mensaje)
-          setFoco({ campo: 'aviso', n: Date.now() })
+          setAvisoFoco((n) => n + 1)
         }
       },
     })
   }
 
   return (
-    <form id={formId} method="post" noValidate onSubmit={alEnviar} className="flex flex-col gap-4" aria-label="Datos de la empresa">
+    <form ref={formRef} id={formId} method="post" noValidate onSubmit={alEnviar} className="flex flex-col gap-4" aria-label="Datos de la empresa">
       {errorGeneral && <Aviso ref={avisoRef} tabIndex={-1} tono="error" titulo={errorGeneral} className="outline-none" />}
       <CamposFicha
         prefijo="editar"

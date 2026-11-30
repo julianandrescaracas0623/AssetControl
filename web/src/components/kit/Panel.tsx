@@ -1,12 +1,17 @@
 import { ChevronDown } from 'lucide-react'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
+
+import { EVENTO_ABRIR_PANEL, type DetalleAbrirPanel } from './primerError'
 
 // Spec 016, T3 (D1, D3, D4): superficie blanca sobre --page, borde de 1 px y sombra
 // mínima. Con título es una región nombrada (el lector la anuncia como sección); sin
 // título es solo una superficie. La variante plegable usa un botón dentro del
 // encabezado, con aria-expanded, para lo secundario de una ficha («Más datos»).
+// Spec 022, T1 (D5): con `montarCerrado`, el cuerpo cerrado sigue en el DOM, oculto
+// (`hidden`), y el panel se abre con `EVENTO_ABRIR_PANEL`: así `irAlPrimerError` llega a
+// un campo con error que está plegado. Sin la opción, el panel hace lo de siempre.
 
 type Nivel = 2 | 3
 
@@ -22,6 +27,8 @@ export type PanelProps = Omit<ComponentProps<'section'>, 'title'> & {
   relleno?: boolean
   plegable?: boolean
   abiertoInicial?: boolean
+  /** Plegable: el cuerpo cerrado sigue montado (oculto) y se abre desde `irAlPrimerError`. */
+  montarCerrado?: boolean
   /**
    * Pie pegado abajo en el teléfono (formularios largos del admin: las acciones a la mano).
    * El panel recorta con overflow-clip, que no crea un contenedor de desplazamiento.
@@ -38,6 +45,7 @@ export function Panel({
   relleno = true,
   plegable = false,
   abiertoInicial = false,
+  montarCerrado = false,
   pieFijo = false,
   className,
   children,
@@ -46,6 +54,30 @@ export function Panel({
   const tituloId = useId()
   const cuerpoId = useId()
   const [abierto, setAbierto] = useState(abiertoInicial)
+  // El evento llega al cuerpo (siempre montado con `montarCerrado`), no a la raíz: así el
+  // `ref` de quien usa el panel sigue intacto.
+  const cuerpoRef = useRef<HTMLDivElement>(null)
+  const alAbrir = useRef<(() => void) | null>(null)
+  const abribleDesdeFuera = plegable && montarCerrado
+
+  useEffect(() => {
+    const nodo = cuerpoRef.current
+    if (!abribleDesdeFuera || !nodo) return
+    function abrir(evento: Event) {
+      alAbrir.current = (evento as CustomEvent<DetalleAbrirPanel | undefined>).detail?.alAbrir ?? null
+      setAbierto(true)
+    }
+    nodo.addEventListener(EVENTO_ABRIR_PANEL, abrir)
+    return () => nodo.removeEventListener(EVENTO_ABRIR_PANEL, abrir)
+  }, [abribleDesdeFuera])
+
+  // Tras pintar el cuerpo abierto: el campo ya se puede enfocar.
+  useEffect(() => {
+    if (!abierto || !alAbrir.current) return
+    const pendiente = alAbrir.current
+    alAbrir.current = null
+    pendiente()
+  }, [abierto])
   const Encabezado = nivel === 2 ? 'h2' : 'h3'
   const visible = !plegable || abierto
   const conEncabezado = titulo !== undefined || acciones !== undefined
@@ -83,9 +115,11 @@ export function Panel({
     </div>
   )
 
-  const cuerpo = visible && (
+  const cuerpo = (visible || abribleDesdeFuera) && (
     <div
       id={plegable ? cuerpoId : undefined}
+      ref={cuerpoRef}
+      hidden={!visible}
       data-panel="cuerpo"
       className={cn('min-w-0', relleno ? 'p-4 md:p-5' : '', relleno && conEncabezado && 'pt-3 md:pt-3')}
     >

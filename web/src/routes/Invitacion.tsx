@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 
 import { CampoContrasena, POLITICA_CONTRASENA } from '@/components/app/CampoContrasena'
 import { MarcoAcceso } from '@/components/app/MarcoAcceso'
-import { Aviso, Boton, Campo } from '@/components/kit'
+import { Aviso, Boton, Campo, useIrAlPrimerError } from '@/components/kit'
 import { api, ErrorApi, mensajeDeError } from '@/lib/api/cliente'
 import { inicioDeRol, useSesion } from '@/lib/sesion'
 import { PantallaCarga } from './PantallaCarga'
@@ -14,6 +14,9 @@ import { PantallaCarga } from './PantallaCarga'
 // fragmento, queda solo en memoria y la URL se reemplaza sin él (no queda en el
 // historial). Viaja únicamente en el cuerpo de validar y aceptar. Solo se pide
 // nombre y contraseña: el correo lo fijó quien invitó.
+// Spec 022, T2 (D5): los vacíos los valida el navegador (`required`), que ya lleva al campo;
+// lo que el servidor rechaza en el nombre o la contraseña vuelve a ese campo con la pieza
+// del kit (`useIrAlPrimerError`).
 
 // Cambio H-3 de la spec 002: el servidor exige letras o números visibles y 120 como máximo.
 const NOMBRE_MAX = 120
@@ -35,6 +38,9 @@ function EnlaceNoValido() {
 function Formulario({ token }: { token: string }) {
   const { iniciar } = useSesion()
   const navigate = useNavigate()
+  const formulario = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formulario, intento)
 
   const aceptar = useMutation({
     mutationFn: api.aceptarInvitacion,
@@ -42,6 +48,7 @@ function Formulario({ token }: { token: string }) {
       iniciar(sesion)
       navigate(inicioDeRol(sesion.rol), { replace: true })
     },
+    onError: () => setIntento((n) => n + 1),
   })
 
   const error = aceptar.error instanceof ErrorApi ? aceptar.error : null
@@ -63,7 +70,7 @@ function Formulario({ token }: { token: string }) {
       titulo="Crea tu cuenta"
       descripcion="Te invitaron a AssetControl. Escribe tu nombre y una contraseña; tu correo ya quedó en la invitación."
     >
-      <form className="flex flex-col gap-4" onSubmit={alEnviar}>
+      <form ref={formulario} className="flex flex-col gap-4" onSubmit={alEnviar}>
         {errorGeneral && <Aviso tono="error" titulo={errorGeneral} />}
         <Campo
           id="invitacion-nombre"

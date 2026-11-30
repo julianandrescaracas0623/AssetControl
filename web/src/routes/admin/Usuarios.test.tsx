@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { routes } from '@/router'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, sesionDe, simularSesion } from '@/test/sesion'
 
 // Spec 002b, T5 (R2; plan §7): invitar a una persona con correo y rol, y copiar el
@@ -341,4 +342,41 @@ describe('/admin/usuarios: ficha', () => {
     expect(dialogo.getAttribute('data-forma')).toBe('inferior')
     expect(within(dialogo).getByText('ana@ejemplo.test')).toBeTruthy()
   })
+})
+
+// Spec 022, T2 (req. 3, D5). Correo vacío o sin @: «ya cumple», lo valida el navegador
+// (`required` y `type="email"`, sin `noValidate`) y él lleva al campo. El correo que
+// rechaza el servidor sí usa la pieza del kit: el foco vuelve al correo.
+describe('invitar: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  it('ya cumple: con el correo vacío el navegador no envía y el primer no válido es el correo', async () => {
+    const f = abrir()
+    const dialogo = await abrirInvitacion()
+    const correo = within(dialogo).getByLabelText('Correo de la persona')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Crear invitación' }))
+    expect(primerNoValido(correo.closest('form')!)).toBe(correo)
+    expect(llamadas(f, '/api/invitaciones')).toHaveLength(0)
+  })
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: un correo rechazado por el servidor devuelve el foco al correo`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      abrir((url) => (url === '/api/invitaciones' ? errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.') : undefined))
+      const dialogo = await abrirInvitacion()
+      fireEvent.change(within(dialogo).getByLabelText('Correo de la persona'), { target: { value: 'correo@raro' } })
+      const crear = within(dialogo).getByRole('button', { name: 'Crear invitación' })
+      enfocarOtro(crear)
+      fireEvent.click(crear)
+      expect(await within(dialogo).findByText('Revisa el correo: no parece válido.')).toBeTruthy()
+      await vigilar.enfocado(within(dialogo).getByLabelText('Correo de la persona'), { reducido })
+    })
+  }
 })

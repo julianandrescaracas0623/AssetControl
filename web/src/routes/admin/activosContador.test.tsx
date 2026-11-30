@@ -58,9 +58,12 @@ describe('Activos del contador', () => {
     await waitFor(() => expect(filas()).toHaveLength(2))
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar activos' }), { target: { value: 'silla' } })
     await waitFor(() => expect(filas()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Ubicación/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /Administración/ }))
+    await waitFor(() => expect(enviado(f).some((e) => e.includes('ubicacion_id='))).toBe(true))
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'En reparación' }), { button: 0 })
     await waitFor(() => expect(enviado(f).some((e) => e.startsWith('/api/activos?') && e.includes('estado=en_reparacion'))).toBe(true))
-    expect(screen.getByLabelText('Filtrar por ubicación')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Limpiar filtros' })).toBeTruthy()
   })
 
   it('el menú de la fila solo ofrece ver y editar', async () => {
@@ -195,6 +198,26 @@ describe('Ficha del contador', () => {
     expect((within(panel).getByLabelText('Marca') as HTMLInputElement).value).toBe('Otra')
     expect(aviso.textContent).toContain('Tus datos siguen aquí')
     sinRastroDePrecio()
+  })
+})
+
+describe('«No aplica» en la ficha del contador (022-T7)', () => {
+  it('serial, marca y modelo nulos dicen «No aplica»; subtipo y fecha, «—»; sin precio', async () => {
+    abrir('/app/activos/000215')
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    const dato = (etiqueta: string) => within(identificacion).getByText(etiqueta, { selector: 'dt' }).nextElementSibling?.textContent
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) expect(dato(etiqueta)).toBe('No aplica')
+    expect(dato('Subtipo')).toBe('—')
+    sinRastroDePrecio()
+  })
+
+  it('la edición del contador pone «No aplica» como texto de ejemplo', async () => {
+    abrir('/app/activos/000123')
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Editar activo' })
+    for (const etiqueta of ['Serial', 'Marca', 'Modelo']) {
+      expect((within(dialogo).getByLabelText(etiqueta) as HTMLInputElement).placeholder).toBe('No aplica')
+    }
   })
 })
 

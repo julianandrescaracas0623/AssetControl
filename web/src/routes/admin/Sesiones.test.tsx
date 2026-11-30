@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { routes } from '@/router'
 import { catalogoDemo, sesionDe } from '@/test/catalogo'
 import { simularAncho, simularEscritorio } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, simularSesion } from '@/test/sesion'
 
 // Spec 006, T5: /admin/sesiones con datos reales (abrir, lista, avance por ubicación).
@@ -261,5 +262,74 @@ describe('Contar dentro de la sesión (spec 015, T9)', () => {
     fireEvent.click(within(aviso).getByRole('button', { name: 'Abrir sesión' }))
     const dialogo = await screen.findByRole('dialog', { name: 'Abrir sesión de conteo' })
     expect(within(dialogo).getByText('Solo puede haber una abierta. El personal podrá verificar activos desde el teléfono o el escritorio.')).toBeTruthy()
+  })
+})
+
+// Spec 022, T2 (req. 3, D5): «Abrir sesión» va al primer campo con error al intentar
+// abrir (también con el 400 del servidor en el nombre). Escribir no mueve el foco.
+describe('abrir sesión: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  async function dialogoAbrir() {
+    await screen.findByText('Aún no hay conteos')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir sesión' })[0])
+    return screen.findByRole('dialog', { name: 'Abrir sesión de conteo' })
+  }
+  const abrirSesion = (dialogo: HTMLElement) => {
+    const boton = within(dialogo).getByRole('button', { name: 'Abrir sesión' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador, desplazamiento suave', false, false],
+    ['computador, movimiento reducido', false, true],
+  ] as const) {
+    it(`${pantalla}: con nombre y corte vacíos va al Nombre; con solo el corte vacío, al corte`, async () => {
+      const { f } = abrir('/admin/sesiones')
+      simularAncho({ movil, movimientoReducido: reducido })
+      const dialogo = await dialogoAbrir()
+      const nombre = within(dialogo).getByLabelText(/Nombre/)
+      const corte = within(dialogo).getByLabelText(/Fecha de corte/)
+      fireEvent.change(nombre, { target: { value: '  ' } })
+      fireEvent.change(corte, { target: { value: '' } })
+      abrirSesion(dialogo)
+      await vigilar.enfocado(nombre, { reducido })
+      expect(nombre.getAttribute('aria-describedby')).toBe('sesion-nombre-error')
+
+      fireEvent.change(nombre, { target: { value: 'Conteo de prueba' } })
+      abrirSesion(dialogo)
+      await vigilar.enfocado(corte, { reducido })
+      expect(f.mock.calls.some(([url, i]) => url === '/api/sesiones' && i?.method === 'POST')).toBe(false)
+    })
+  }
+
+  it('un 400 solicitud_invalida del servidor lleva al Nombre', async () => {
+    const { catalogo } = abrir('/admin/sesiones')
+    catalogo.fallar('POST /api/sesiones', () => errorApi(400, 'solicitud_invalida', 'Revisa el nombre de la sesión.'))
+    const dialogo = await dialogoAbrir()
+    abrirSesion(dialogo)
+    expect(await within(dialogo).findByText('Revisa el nombre de la sesión.')).toBeTruthy()
+    await vigilar.enfocado(within(dialogo).getByLabelText(/Nombre/))
+  })
+
+  it('escribir en un campo con error no mueve el foco', async () => {
+    abrir('/admin/sesiones')
+    const dialogo = await dialogoAbrir()
+    const nombre = within(dialogo).getByLabelText(/Nombre/)
+    const corte = within(dialogo).getByLabelText(/Fecha de corte/)
+    fireEvent.change(nombre, { target: { value: '' } })
+    fireEvent.change(corte, { target: { value: '' } })
+    abrirSesion(dialogo)
+    await vigilar.enfocado(nombre)
+    const antes = vigilar.desplazados.length
+    fireEvent.change(nombre, { target: { value: 'C' } })
+    fireEvent.change(nombre, { target: { value: '' } })
+    expect(document.activeElement).toBe(nombre)
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

@@ -82,6 +82,18 @@ def por_codigo() -> ResponseReturnValue:
     return jsonify(activo=_con_foto(activo))
 
 
+@bp.get("/codigos-parecidos")
+@require_auth
+def codigos_parecidos() -> ResponseReturnValue:
+    """Sugerencias de códigos parecidos (spec 022, req. 31 y 33): los dos roles, sin
+    precio para ninguno (las filas no salen de ``vista``)."""
+    try:
+        parecidos = service.codigos_parecidos(current_session(), request.args.get("codigo"))
+    except service.ErrorActivo as exc:
+        return _error(exc)
+    return jsonify(parecidos=parecidos)
+
+
 @bp.get("/<uuid:id>")
 @require_auth
 def ficha(id: uuid.UUID) -> ResponseReturnValue:  # noqa: A002 - nombre del contrato
@@ -124,6 +136,9 @@ def buscar() -> ResponseReturnValue:
             q=request.args.get("q"),
             estado=request.args.get("estado"),
             ubicacion_id=request.args.get("ubicacion_id"),
+            categoria_id=request.args.get("categoria_id"),
+            orden=request.args.get("orden"),
+            dir=request.args.get("dir"),
             pagina=request.args.get("pagina"),
             con_precio=_es_admin(),
         )
@@ -184,6 +199,9 @@ def exportar_lista() -> ResponseReturnValue:
             q=request.args.get("q"),
             estado=request.args.get("estado"),
             ubicacion_id=request.args.get("ubicacion_id"),
+            categoria_id=request.args.get("categoria_id"),
+            orden=request.args.get("orden"),
+            dir=request.args.get("dir"),
         )
     except service.ErrorActivo as exc:
         return _error(exc)

@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { routes } from '@/router'
+import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento, terminarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, simularSesion } from '@/test/sesion'
 
 // Spec 014, T6 (R1, R12, R17; A16): «Recuperar contraseña». La pantalla nunca dice si
@@ -159,6 +161,7 @@ describe('/recuperar', () => {
     const campo = screen.getByLabelText('Correo')
     expect(campo.getAttribute('aria-invalid')).toBe('true')
     expect(campo.getAttribute('aria-describedby')).toContain(error.id)
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campo))
   })
 
@@ -169,6 +172,7 @@ describe('/recuperar', () => {
     const campo = screen.getByLabelText('Correo')
     expect(campo.getAttribute('aria-invalid')).toBe('true')
     expect(campo.getAttribute('aria-describedby')).toContain(error.id)
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campo))
     expect(screen.queryByText(/No pudimos enviar la solicitud/)).toBeNull()
   })
@@ -251,4 +255,45 @@ describe('/login → /recuperar', () => {
     await h1('Recuperar contraseña')
     expect((screen.getByLabelText('Correo') as HTMLInputElement).value).toBe('')
   })
+})
+
+// Spec 022, T2 (req. 3, D5). Correo vacío: «ya cumple», lo valida el navegador (`required`
+// sin `noValidate`). El correo que rechaza el servidor (400, 413) usa la pieza del kit:
+// desplaza y pone el foco en el correo. Sin la espera real de 700 ms.
+describe('/recuperar: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const enviar = () => {
+    const boton = screen.getByRole('button', { name: 'Enviar enlace' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  it('ya cumple: con el correo vacío el navegador no envía y el primero no válido es el correo', async () => {
+    const { f } = abrir('/recuperar')
+    await h1('Recuperar contraseña')
+    const correo = screen.getByLabelText('Correo')
+    enviar()
+    expect(primerNoValido(correo.closest('form')!)).toBe(correo)
+    expect(llamadas(f, URL_RECUPERAR)).toHaveLength(0)
+  })
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador, desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: el correo que rechaza el servidor recibe el foco`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      abrir('/recuperar', recuperarResponde(() => errorApi(400, 'solicitud_invalida', 'La solicitud no es válida.')))
+      await h1('Recuperar contraseña')
+      fireEvent.change(screen.getByLabelText('Correo'), { target: { value: CORREO } })
+      enviar()
+      expect(await screen.findByText(/Revisa el correo/)).toBeTruthy()
+      await vigilar.enfocado(screen.getByLabelText('Correo'), { reducido })
+    })
+  }
 })
