@@ -1,0 +1,124 @@
+-- Comprobación de SOLO LECTURA de una base de AssetControl antes de respaldar y después
+-- de restaurar (docs/09-despliegue.md §8; spec 018, T9). No escribe datos: corre dentro de
+-- una transacción de solo lectura que termina con ROLLBACK.
+--
+-- Uso (psql 17; en Windows con Docker, ver docs/09 §8):
+--   psql -X -v ON_ERROR_STOP=1 -v app_user=assetcontrol_app -f comprobar-respaldo.psql "<conexión>"
+--
+-- Hay que conectarse con el rol migrador (dueño de las tablas, con BYPASSRLS, como
+-- "postgres" en Supabase) o con un superusuario: con el rol de la aplicación el RLS
+-- escondería filas y los conteos saldrían en cero. El script se detiene si el rol no ve todo.
+--
+-- Se corre en el origen y en el destino y se comparan las dos salidas: deben ser idénticas
+-- salvo las líneas de la sección «Conexión». La salida trae conteos, huellas, totales e
+-- identificadores de sesión: con datos reales se guarda junto al respaldo, nunca en el repo.
+
+\set ON_ERROR_STOP on
+\pset footer off
+\if :{?app_user}
+\else
+  \set app_user assetcontrol_app
+\endif
+
+BEGIN TRANSACTION READ ONLY;
+-- La huella usa el texto de cada fila: fijar zona horaria y formato de fechas hace que
+-- origen y destino escriban igual los timestamptz.
+SET LOCAL TimeZone = 'UTC';
+SET LOCAL DateStyle = 'ISO, YMD';
+
+\echo '== Conexión (estas líneas pueden diferir entre origen y destino)'
+SELECT current_user AS rol, current_database() AS base,
+       (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) AS ve_todas_las_filas,
+       split_part(version(), ' ', 2) AS postgres
+\gset chk_
+SELECT :'chk_rol' AS rol, :'chk_base' AS base, :'chk_postgres' AS version_postgres;
+\if :chk_ve_todas_las_filas
+\else
+  \echo 'ERROR: este rol no tiene BYPASSRLS: el RLS esconde filas. Conéctate con el rol migrador.'
+  ROLLBACK;
+  \quit
+\endif
+
+\echo '== Revisión de Alembic'
+SELECT version_num FROM public.alembic_version;
+
+\echo '== Filas y huella (md5) por tabla de public, sin alembic_version'
+SELECT c.relname AS tabla,
+       (xpath('/row/n/text()', query_to_xml(
+           format('SELECT count(*) AS n FROM public.%I', c.relname),
+           false, true, '')))[1]::text::bigint AS filas,
+       (xpath('/row/h/text()', query_to_xml(
+           format('SELECT md5(coalesce(string_agg(t::text, chr(10) ORDER BY t::text COLLATE "C"), %L)) AS h FROM public.%I t',
+                  '', c.relname),
+           false, true, '')))[1]::text AS huella
+FROM pg_class c
+WHERE c.relnamespace = 'public'::regnamespace
+  AND c.relkind IN ('r', 'p')
+  AND c.relname <> 'alembic_version'
+ORDER BY c.relname;
+
+\echo '== Totales congelados de las sesiones cerradas'
+SELECT id, fecha_corte, cerrada_en, total_encontrado, total_no_encontrado, total_registrado
+FROM public.sesion_conteo
+WHERE estado = 'cerrada'
+ORDER BY cerrada_en, id;
+SELECT count(*) AS sesiones_cerradas,
+       coalesce(sum(total_registrado), 0) AS suma_total_registrado
+FROM public.sesion_conteo
+WHERE estado = 'cerrada';
+
+\echo '== Secuencias (ok = el siguiente valor no choca con el máximo guardado)'
+SELECT s.relname AS secuencia,
+       a.attrelid::regclass AS tabla,
+       a.attname AS columna,
+       (xpath('/row/m/text()', query_to_xml(
+           format('SELECT max(%I) AS m FROM %s', a.attname, a.attrelid::regclass),
+           false, true, '')))[1]::text::bigint AS maximo,
+       ps.last_value,
+       coalesce(ps.last_value, 0) >= coalesce((xpath('/row/m/text()', query_to_xml(
+           format('SELECT max(%I) AS m FROM %s', a.attname, a.attrelid::regclass),
+           false, true, '')))[1]::text::bigint, 0) AS ok
+FROM pg_class s
+JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.oid
+                AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
+JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+JOIN pg_sequences ps ON ps.schemaname = 'public' AND ps.sequencename = s.relname
+WHERE s.relkind = 'S' AND s.relnamespace = 'public'::regnamespace
+ORDER BY 1;
+
+\echo '== Tablas de public sin RLS activa y forzada (debe salir solo alembic_version)'
+SELECT c.relname AS tabla, c.relrowsecurity AS rls, c.relforcerowsecurity AS rls_forzada
+FROM pg_class c
+WHERE c.relnamespace = 'public'::regnamespace
+  AND c.relkind IN ('r', 'p')
+  AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+ORDER BY 1;
+
+\echo '== Riesgo para restaurar con pg_restore --data-only (activo_invalido debe ser 0)'
+-- Activos cuya ubicación no existe, es una sede o está desactivada: el disparador
+-- activo_ubicacion_valida rechazaría su INSERT al restaurar (docs/09 §8.3).
+SELECT count(*) AS activo_invalido
+FROM public.activo a
+LEFT JOIN public.ubicacion u ON u.tenant_id = a.tenant_id AND u.id = a.ubicacion_id
+WHERE u.id IS NULL OR u.tipo = 'sede' OR NOT u.activa;
+
+\echo '== Restricciones y disparadores de public (iguales en origen y destino; apagados = 0)'
+SELECT
+  (SELECT count(*) FROM pg_constraint WHERE connamespace = 'public'::regnamespace) AS restricciones,
+  (SELECT md5(string_agg(conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid),
+                         chr(10) ORDER BY conrelid::regclass::text COLLATE "C", conname COLLATE "C"))
+     FROM pg_constraint WHERE connamespace = 'public'::regnamespace) AS huella_restricciones,
+  (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal) AS disparadores,
+  (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    WHERE c.relnamespace = 'public'::regnamespace AND t.tgenabled <> 'O') AS disparadores_apagados;
+
+\echo '== Rol de la aplicación (todo en f) e inmutabilidad de verificacion (puede_* en f)'
+SELECT r.rolname AS rol_app, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
+       has_table_privilege(r.oid, 'public.verificacion', 'UPDATE')
+         OR has_any_column_privilege(r.oid, 'public.verificacion', 'UPDATE') AS puede_update_verificacion,
+       has_table_privilege(r.oid, 'public.verificacion', 'DELETE') AS puede_delete_verificacion
+FROM pg_roles r
+WHERE r.rolname = :'app_user';
+
+ROLLBACK;

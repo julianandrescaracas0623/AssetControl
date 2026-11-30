@@ -22,6 +22,10 @@ sh scripts/check-attribution.sh origin/main..HEAD
 
 Sin argumento revisa el último commit. El CI lo corre sobre el rango del PR.
 
+## `comprobar-respaldo.psql`
+
+Comprobación de solo lectura (transacción `READ ONLY` con `ROLLBACK`) de una base antes de respaldarla y después de restaurarla: filas y huella por tabla, totales congelados, secuencias, RLS, restricciones, disparadores y rol de la aplicación. Se corre con el rol migrador en el origen y en el destino y se comparan las salidas. Uso y comandos en `docs/09-despliegue.md` §8.
+
 ## `hooks/`
 
 - `pre-commit`: bloquea publicar los archivos locales del arnés (`.claude/`, `.cursor/`, `.opencode/`, `AGENTS.md`, `CLAUDE.md`, `MEMORY.md`, `opencode.jsonc`).
