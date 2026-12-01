@@ -110,7 +110,7 @@ export default function Login() {
         </Boton>
       </form>
       <p className="border-t pt-5 text-center text-etiqueta font-normal text-muted-foreground">
-        ¿No tienes cuenta? Pide una invitación al administrador de tu clínica.
+        ¿No tienes cuenta? Pide una invitación al administrador de tu empresa.
       </p>
     </MarcoAcceso>
   )
