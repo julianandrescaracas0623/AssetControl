@@ -99,7 +99,7 @@ describe('/invitacion', () => {
   ])('enlace no válido (%s)', async (_caso, url, validar) => {
     const { f } = abrir(url, { validar })
     await h1('Este enlace no es válido')
-    expect(screen.getByText(/pide al administrador de tu clínica una invitación nueva/)).toBeTruthy()
+    expect(screen.getByText(/pide al administrador de tu empresa una invitación nueva/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ir a iniciar sesión' }).getAttribute('href')).toBe('/login')
     if (!validar) expect(llamadas(f, '/api/invitaciones/validar')).toHaveLength(0)
   })

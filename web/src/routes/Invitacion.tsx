@@ -26,7 +26,7 @@ function EnlaceNoValido() {
   return (
     <MarcoAcceso
       titulo="Este enlace no es válido"
-      descripcion="Puede que haya vencido o que ya se haya usado. Si recargaste la página, abre otra vez el enlace que te enviaron; si sigue sin funcionar, pide al administrador de tu clínica una invitación nueva."
+      descripcion="Puede que haya vencido o que ya se haya usado. Si recargaste la página, abre otra vez el enlace que te enviaron; si sigue sin funcionar, pide al administrador de tu empresa una invitación nueva."
     >
       <Boton asChild variante="secundario" anchoCompleto>
         <Link to="/login">Ir a iniciar sesión</Link>
