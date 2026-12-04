@@ -200,6 +200,27 @@ describe('escanear en administración (T8)', () => {
     expect((screen.getByRole('textbox', { name: /Código del sticker/ }) as HTMLInputElement).value).toBe('AC-0777')
     expect(lector.actual.detenido).toBe(1)
   })
+
+  // Una lectura que no cumple Q1 (espacios, caracteres inválidos) no toca el campo ni cierra
+  // el visor: avisa, igual que el escáner del conteo (Escanear.tsx, Escritorio.tsx).
+  it('una lectura que no es de un sticker no cambia el código, deja el visor abierto y avisa', async () => {
+    const error = vi.spyOn(toast, 'error')
+    const exito = vi.spyOn(toast, 'success')
+    lector.actual = lectorFalso()
+    abrir('/admin/activos/nuevo')
+    const campo = (await screen.findByRole('textbox', { name: /Código del sticker/ })) as HTMLInputElement
+    fireEvent.change(campo, { target: { value: 'AC-0100' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar la cámara' }))
+    await screen.findByText('Cámara activa')
+    act(() => lector.actual!.leer('AC 0778 texto con espacios'))
+    expect(error).toHaveBeenCalledWith('Ese código no es de un sticker de inventario: AC 0778 texto con espacios')
+    expect(exito).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(lector.actual.detenido).toBe(0)
+    expect(campo.value).toBe('AC-0100')
+    error.mockRestore()
+    exito.mockRestore()
+  })
 })
 
 // Spec 015, T10 (R11; Q9 = A; maquetas t10-registrar-A, t10-registrar-otro, t10-contar-nuevo):

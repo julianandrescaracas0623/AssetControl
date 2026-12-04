@@ -149,7 +149,14 @@ export function CampoCodigo({
           <Escaner
             className="min-h-[280px]"
             onLectura={(texto) => {
-              alta.cambiar('codigo', normalizarCodigo(texto) ?? texto)
+              // Una lectura que no cumple Q1 no toca el campo ni cierra el visor (como el
+              // escáner del conteo): se avisa y la cámara sigue buscando.
+              const codigo = normalizarCodigo(texto)
+              if (!codigo) {
+                toast.error(`Ese código no es de un sticker de inventario: ${texto.slice(0, 40)}`)
+                return
+              }
+              alta.cambiar('codigo', codigo)
               setEscaneando(false)
               toast.success('Código leído: revisa que coincida con el sticker')
             }}
