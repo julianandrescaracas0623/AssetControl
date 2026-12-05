@@ -26,7 +26,7 @@ Diagnóstico verificado en `web/src/lib/lector.ts` y `web/src/components/app/Esc
 - **Captura:** resolución ideal 1920×1080 a 30 fps; enfoque, exposición y balance de blancos continuos y zoom moderado, solo si la cámara los soporta.
 - **Motor:** `BarcodeDetector` nativo cuando el navegador lo ofrezca (Chrome en Android), con ZXing como respaldo (iPhone Safari no lo tiene); el respaldo se mejora con preprocesado.
 - **Bucle de lectura propio:** región de lectura (franja central ancha), sin acumular intentos, pausado con la pestaña oculta.
-- **Preprocesado (respaldo ZXing):** grises, estiramiento de contraste, normal e invertido, y los dos binarizadores de ZXing.
+- **Preprocesado (respaldo ZXing):** grises, estiramiento de contraste y normal e invertido (sin alternar binarizadores).
 - **Luz y ayuda:** medir luminancia y saturación por cuadro; ofrecer la linterna con poca luz; avisar del reflejo; pista rotativa tras 4 s sin lectura; tocar el visor intenta enfocar.
 - **Visor y mensajes** en `Escaner.tsx` (rol `designer`): el marco refleja la región que de verdad se lee.
 - **Banco de imágenes sintéticas** (borrosas, oscuras, sobreexpuestas, inclinadas, con reflejo, sin código) para medir la tasa de lectura antes y después, y una **guía de prueba humana** en teléfonos reales.
@@ -56,8 +56,8 @@ Diagnóstico verificado en `web/src/lib/lector.ts` y `web/src/components/app/Esc
 4. Cuando el navegador tenga `BarcodeDetector` y `getSupportedFormats()` incluya Code 128, el sistema debe usarlo como motor principal limitado a los formatos soportados de la lista de seis; si no existe, o falla 3 veces seguidas, debe usar ZXing. La elección es por característica, nunca por el nombre del navegador.
 5. Mientras la cámara está activa, el sistema debe analizar un cuadro a la vez: si un intento tarda más que el intervalo, el siguiente se toma del cuadro más reciente, sin acumular cuadros pendientes. Debe usar `requestVideoFrameCallback` si existe y, si no, un temporizador de 120 ms.
 6. El sistema debe leer primero la región de lectura (franja central ancha del cuadro) y, cada cuarto intento, el cuadro completo y girado 90° (stickers en vertical).
-7. Con ZXing como motor, el sistema debe convertir el cuadro a grises, estirar el contraste y alternar entre normal e invertido y entre los dos binarizadores de ZXing, sin repetir el mismo intento sobre el mismo cuadro.
-8. Cuando un intento lee un código de un formato sin dígito verificador (Code 39, ITF), el sistema debe exigir dos lecturas idénticas consecutivas antes de entregarlo; los formatos con verificador (Code 128, EAN-13, EAN-8, UPC-A) se entregan a la primera.
+7. Con ZXing como motor, el sistema debe convertir el cuadro a grises, estirar el contraste y alternar entre normal e invertido (2 intentos por cuadro), sin alternar binarizadores (en 1D `HybridBinarizer` y `GlobalHistogramBinarizer` dan las mismas filas; medido en T3) y sin repetir el mismo intento sobre el mismo cuadro.
+8. Con ZXing como motor, el sistema debe exigir dos lecturas idénticas consecutivas (en cuadros distintos, dentro de una ventana corta, 1,5 s) antes de entregar cualquier lectura, de cualquier formato. Con `BarcodeDetector` nativo, debe entregar a la primera salvo que el formato sea Code 39 o ITF (sin dígito verificador), que también exigen dos lecturas idénticas.
 9. Cuando hay una lectura válida, el sistema debe entregar a `onLectura` el texto tal como se leyó (sin normalizar ni validar Q1), conservando el antirrebote de 1 s de `Escaner` y la vibración corta.
 10. Mientras `document.hidden` sea verdadero, el sistema debe pausar el análisis y reanudarlo al volver; y al salir de la pantalla debe apagar la cámara y cancelar el bucle (como hoy).
 
@@ -82,7 +82,7 @@ Las cifras de los criterios con banco se fijan en T1 (línea base) y se confirma
 2. **A2 Banco, mejora.** Con el motor ZXing de respaldo (la ruta del iPhone, la más débil): tasa ≥ 90 % en condiciones moderadas (borrosidad leve, poca luz moderada, sobreexposición moderada, inclinación ≤ 10°) y, en el conjunto de todas las condiciones, mejora de al menos 15 puntos porcentuales sobre la línea base. Si no se alcanza, no se cierra la spec: se aplica el criterio de `zxing-wasm` del plan.
 3. **A3 Falsos positivos.** En cuadros sin código (ruido, texto, vacíos) el banco da 0 lecturas en todo el conjunto.
 4. **A4 Captura.** Con pistas simuladas: se piden las restricciones del req. 1; solo se aplican las capacidades expuestas; si `applyConstraints` rechaza, la lectura sigue (pruebas unitarias).
-5. **A5 Motor.** Con `BarcodeDetector` simulado se usa y se cae a ZXing tras 3 fallos; sin `BarcodeDetector` se usa ZXing; Code 39 e ITF piden 2 lecturas iguales; ninguna lectura se entrega dos veces por el mismo cuadro.
+5. **A5 Motor.** Con `BarcodeDetector` simulado se usa y se cae a ZXing tras 3 fallos; sin `BarcodeDetector` se usa ZXing; con ZXing toda lectura (cualquier formato) pide 2 lecturas iguales consecutivas en cuadros distintos dentro de 1,5 s, y con `BarcodeDetector` solo Code 39 e ITF las piden; una lectura única o fuera de la ventana no se entrega; ninguna lectura se entrega dos veces por el mismo cuadro.
 6. **A6 Luz y ayuda.** Con cuadros sintéticos oscuros y saturados aparecen «Poca luz» y «Reflejo»; tras 4 s sin lectura aparece la pista y desaparece al leer; la linterna nunca se activa sin pulsar.
 7. **A7 Visor.** El designer verifica a 375 y 1440 px, en navegador real, que el marco coincide con la región leída, que los avisos no tapan «Escribir código» y que la consola queda limpia.
 8. **A8 Compatibilidad.** Las pruebas existentes de `Escaner`, `lector`, el flujo de conteo y el diálogo del alta siguen verdes sin cambios en la API de `Escaner`; `npm test`, `lint`, `typecheck` y `build` en verde; el bundle principal no crece.
@@ -104,7 +104,7 @@ Las cifras de los criterios con banco se fijan en T1 (línea base) y se confirma
 - **Batería y CPU.** 1080p a 30 fps más decodificación JS calienta el teléfono; se mitiga con un cuadro a la vez, región de lectura, pausa con la pestaña oculta y apagado al salir. Si en la prueba humana el hilo principal se traba, se evalúa un Worker en otra spec.
 - **Capacidades por teléfono.** Enfoque, exposición, zoom y linterna varían; todo es opcional y silencioso si falta.
 - **`torch` experimental.** No es estándar en todos los navegadores; solo se ofrece cuando `getCapabilities().torch` lo dice, y su fallo no interrumpe la lectura.
-- **Falsos positivos al preprocesar.** Más intentos (invertido, umbrales) pueden leer ruido en formatos sin verificador; mitigado con req. 8 y A3.
+- **Falsos positivos al preprocesar.** Más intentos (invertido, contraste estirado) pueden leer basura incluso con verificador válido: T3 midió un Code 128 leído como texto basura y un EAN-13 leído como EAN-8 «96365878» (que pasaría Q1), además del EAN-8 «51729011» de T1. Mitigado con la doble lectura de toda lectura de ZXing (req. 8), A3 y la meta de 0 erróneas en el banco.
 - **Banco sintético ≠ cámara real.** El banco detecta regresiones y compara estrategias, pero no sustituye la prueba con teléfonos (A9).
 - **Marco decorativo vs. región real.** Si el marco no coincide con lo que se lee, el usuario apunta mal; lo resuelve T6 con una función compartida.
 
