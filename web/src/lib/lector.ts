@@ -46,15 +46,22 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
     throw error
   }
   // La cámara se pide aquí (y no dentro de ZXing) para poder soltarla si, mientras la
-  // persona respondía al permiso, la pantalla dejó de necesitarla.
-  const [[{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }], flujo] = await Promise.all([
-    Promise.all([import('@zxing/browser'), import('@zxing/library')]),
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }),
-  ])
+  // persona respondía al permiso, la pantalla dejó de necesitarla. `camara.ts` también va
+  // por import dinámico (plan 023 §1: nada del lector en el bundle principal); es pequeño y
+  // se carga en paralelo con ZXing.
+  const dispositivos = navigator.mediaDevices
+  const [[{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }], [flujo, { aplicarMejoras }]] =
+    await Promise.all([
+      Promise.all([import('@zxing/browser'), import('@zxing/library')]),
+      import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
+    ])
   if (señal.aborted) {
     apagar(flujo)
     throw cancelado()
   }
+  // Sin esperar: la lectura arranca ya y las mejoras llegan cuando la cámara las acepte
+  // (`aplicarMejoras` nunca rechaza; si la pista se apaga antes, sus rechazos se ignoran).
+  flujo.getVideoTracks().forEach((pista) => void aplicarMejoras(pista))
   const pistas = new Map<number, unknown>([
     [
       DecodeHintType.POSSIBLE_FORMATS,
