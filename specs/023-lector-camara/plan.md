@@ -1,0 +1,55 @@
+# Plan 023 — Lector de stickers por cámara
+
+## 1. Arquitectura
+
+Solo `web/`. `Escaner.tsx` conserva su API (`onLectura`, `crearLector`, `className`) y el tipo `CrearLector` crece de forma compatible: un cuarto parámetro opcional `opciones` (callback de ayuda). Los tres puntos de uso (`FormularioAlta.tsx`, `contar/Escanear.tsx`, `contar/Escritorio.tsx`) y `web/src/test/lector.ts` (`lectorFalso`) no cambian.
+
+Módulos nuevos en `web/src/lib/`, todos cargados por el import dinámico que ya existe (nada entra al bundle principal):
+
+| Módulo | Qué hace | Pura |
+|---|---|---|
+| `camara.ts` | `abrirCamara()`: restricciones ideales, capacidades, `aplicarMejoras(pista)`, `linterna(pista)`, `enfocar(pista, x, y)`; todo con `try/catch` silencioso | no (API del navegador, inyectable) |
+| `lectorImagen.ts` | `aGrises`, `recortarRegion`, `girar90`, `estirarContraste`, `medirLuz` (luminancia media y fracción saturada) sobre `Uint8ClampedArray`; sin DOM ni canvas | sí |
+| `lectorMotor.ts` | `crearMotor()`: `BarcodeDetector` si existe y soporta Code 128, si no ZXing (`MultiFormatReader` + `RGBLuminanceSource` + `HybridBinarizer`/`GlobalHistogramBinarizer` + inversión); estrategia por intento; regla de 2 lecturas para Code 39/ITF | sí (motor inyectable) |
+| `lectorAyuda.ts` | Máquina de estados pura: entrada = `{luz, saturación, hayLectura, ahora}`, salida = `null \| 'poca_luz' \| 'reflejo' \| 'pista_n'` | sí |
+| `lector.ts` | `crearLectorZxing` pasa a orquestar lo anterior (el nombre se mantiene para no tocar importadores): bucle, pausa con pestaña oculta, apagado | no |
+
+Flujo por cuadro: `requestVideoFrameCallback` (o temporizador de 120 ms) → si hay un intento en curso se descarta el cuadro → dibuja la región en un canvas fuera de pantalla (`OffscreenCanvas` si existe, si no `HTMLCanvasElement`) → `ImageData` → `medirLuz` (alimenta `lectorAyuda`) → motor → `alLeer`. El `ImageData` nunca sale del módulo.
+
+**Región de lectura.** Franja central de ancho completo y ~40 % del alto del cuadro. Cada cuarto intento: cuadro completo y girado 90° (vertical). La rotación es propia (`girar90`): no se depende de `isRotateSupported` de `RGBLuminanceSource`. `Escaner.tsx` dibuja el marco con la misma función pura `regionDeLectura(videoAncho, videoAlto, cajaAncho, cajaAlto)` (compensa `object-cover`) para que lo que se ve sea lo que se lee.
+
+**Sin Workers.** La decodificación queda en el hilo principal mientras el banco y la prueba humana no muestren lo contrario (criterio abajo).
+
+**Luz.** Umbrales iniciales (constantes exportadas, ajustables con el banco): poca luz si la luminancia media de la región < 55/255 durante 1 s; reflejo si > 6 % de los píxeles ≥ 250 durante 1 s. Reflejo: `exposureCompensation` hacia abajo si la cámara lo expone, un paso por cada segundo de reflejo, con tope. Tocar el visor: `focusMode: 'single-shot'` con `pointsOfInterest` si lo soporta y luego vuelve a continuo; best effort.
+
+## 2. Tablas, endpoints, permisos, migraciones
+
+- Tablas: ninguna. Endpoints: ninguno. `backend/openapi.yaml`: sin cambios. Migraciones: ninguna.
+- Permisos y roles: sin cambios (la lectura llega a pantallas que ya declaran su rol; el servidor sigue siendo la autoridad). No hay aislamiento por tenant que probar: el lector no toca datos de negocio.
+- Privacidad: ningún cuadro sale del módulo (req. 16); el log no incluye texto leído ni imagen.
+
+## 3. Dependencias
+
+- **Nuevas: ninguna.** `@zxing/browser` 0.2.1 y `@zxing/library` 0.23.0 ya están y se mantienen. `@zxing/library` 0.23.0 solo trae lectores (no existen `Code128Writer`, `Code39Writer` ni `EAN13Writer`; `MultiFormatWriter` lanza «No encoder available»). El banco usa un **encoder propio solo para pruebas** en `web/src/lib/banco/codigos.ts` (~150 líneas): Code 128 subconjunto B con checksum módulo 103, Code 39 con sus 43 caracteres y EAN-13 con tablas L/G/R y dígito verificador. Sin dependencias, fuera del bundle (solo lo importan las pruebas).
+- **Decisión diferida: `zxing-wasm`.** Es la alternativa si el respaldo JS no alcanza. Se **activa solo si** al terminar T4 se cumple alguna de estas condiciones: (a) A2 no se alcanza en el banco con ZXing JS; o (b) en la prueba humana (A9) el iPhone lee menos de 8 de 10 stickers al primer intento con luz normal. Activarla requiere un `/sdd-change` aprobado que fije la versión exacta (se comprueba con `npm view zxing-wasm version` en ese momento; este plan no inventa una versión), mida el peso del `.wasm` (se serviría como fragmento dinámico, nunca en el bundle principal), revise CSP/despliegue de Coolify y repita el banco con el nuevo motor. Hasta entonces no se instala nada.
+- **Worker:** se evalúa en otra spec solo si en la prueba humana el hilo principal se traba (el cuadro de video se congela o los botones tardan > 200 ms en responder) con el motor final.
+
+## 4. Pruebas
+
+- **Banco** (`web/src/lib/banco/`): generador determinista (PRNG con semilla). Códigos de prueba: `AC-0900`, `BDC-0001234` (Code 128), uno en Code 39 y uno EAN-13. Escena = fondo gris con textura + sticker blanco con el código; degradaciones propias sobre arreglos de luminancia: borrosidad (box blur 1–3 px), poca luz (ganancia 0,15–0,5 con gamma), sobreexposición (ganancia 2–3 con recorte), inclinación (±5°, ±10°, ±25°), reflejo (mancha gaussiana que satura parte de las barras), ruido, módulo pequeño (1,2–3 px) y algunos invertidos (blanco sobre negro). Más cuadros sin código (ruido, texto, vacíos). Tamaños 640×360 y 960×540 para que la corrida quede bajo ~30 s; si no, el banco sale de `npm test` y pasa a `npm run banco` (script, no dependencia) y se corre en T8.
+- **Encoder del banco** (`banco/codigos.ts`): se valida solo. `codigos.test.ts` decodifica cada código limpio con `Code128Reader`, `Code39Reader` o `EAN13Reader` de ZXing (validan patrones y checksum) y debe devolver el texto original.
+- La prueba imprime la tabla de tasas por condición y falla si una condición baja de su umbral (`UMBRALES`, en `banco/umbrales.ts`). T1 fija los umbrales en la línea base; T3 y T4 los suben.
+- Unitarias: `camara.test.ts` (pistas simuladas), `lectorImagen.test.ts`, `lectorMotor.test.ts` (BarcodeDetector simulado y su caída), `lectorAyuda.test.ts` (reloj falso), `lector.test.ts` ampliado (bucle sin acumulación, pausa con pestaña oculta, apagado). `Escaner.test.tsx` ampliado (avisos, linterna, pista, toque).
+- Navegador real (T8, skill `browser-qa`): Chromium con cámara simulada (`--use-fake-device-for-media-stream --use-file-for-fake-video-capture`) con un video del sticker, como en la 004 T11; capturas a 375 y 1440 px.
+- No aplica `security-reviewer` ni `domain-guardian` (sin SQL, auth, roles, archivos ni dominio); revisa el `reviewer`. La privacidad de la cámara (req. 16) la comprueba el `reviewer` con la prueba de «no sale ningún cuadro» (ninguna llamada de red ni de `console` con imagen).
+
+## 5. Riesgos técnicos
+
+- `OffscreenCanvas` o `requestVideoFrameCallback` ausentes: caen a `HTMLCanvasElement` y temporizador; probado con simulaciones.
+- `BarcodeDetector.detect` acepta `ImageBitmap`, `HTMLVideoElement` o `ImageData`; se le pasa el cuadro ya recortado. Una excepción cuenta como fallo hacia el contador de 3.
+- Las cifras del banco dependen de las imágenes sintéticas; los umbrales se leen como regresión, no como promesa de campo.
+- El preprocesado gasta CPU: se mide el tiempo por intento (informativo, sin umbral en CI para no generar pruebas inestables).
+
+## 6. Alternativa descartada
+
+**Reescribir el lector sobre `zxing-wasm` desde el principio.** Descartada: añade una dependencia y un `.wasm` sin haber medido si el respaldo JS mejorado basta; la constitución pide simplicidad y que toda pieza nueva se justifique con una necesidad concreta. Queda como decisión diferida con criterio explícito. También descartada: un Worker de decodificación (capa extra sin evidencia de bloqueo del hilo) y apoyarse solo en `BarcodeDetector` (no existe en iPhone).
