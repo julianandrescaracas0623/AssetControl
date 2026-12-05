@@ -3,10 +3,30 @@
 // pesan en el resto de la web. Formatos 1D de stickers de inventario (P9: aún no se
 // compran; Code 128 es el recomendado).
 
+import type { EstadoAyuda } from './lectorAyuda'
+
+export type { EstadoAyuda } from './lectorAyuda'
+
 export interface Lector {
   detener(): void
-  /** Solo si la pista de la cámara expone `torch` (experimental, no está en todos los navegadores). */
+  /**
+   * Solo si la pista de la cámara expone `torch` (experimental, no está en todos los navegadores).
+   * Nunca se enciende sola (req. 11): solo cuando la persona la pide.
+   */
   linterna?: (encendida: boolean) => Promise<void>
+  /**
+   * Intenta enfocar en el punto tocado del visor (`x`, `y` de 0 a 1 sobre el `<video>`; req.
+   * 14). Opcional y silencioso: sin soporte de la cámara no hace nada ni lanza.
+   */
+  enfocar?: (x: number, y: number) => void
+}
+
+export interface OpcionesLector {
+  /**
+   * Aviso vigente del lector (spec 023, T5): `poca_luz`, `reflejo`, una pista o `null` (sin
+   * aviso). Se llama solo cuando cambia.
+   */
+  ayuda?: (estado: EstadoAyuda | null) => void
 }
 
 /**
@@ -18,6 +38,7 @@ export type CrearLector = (
   video: HTMLVideoElement,
   alLeer: (texto: string) => void,
   señal: AbortSignal,
+  opciones?: OpcionesLector,
 ) => Promise<Lector>
 
 export type FalloCamara = 'denegada' | 'sin_camara' | 'inseguro' | 'error'
@@ -46,7 +67,7 @@ function apagar(flujo: MediaStream) {
  * (`lectorMotor.ts`) usa `BarcodeDetector` si el navegador lo tiene y el bucle
  * (`lectorBucle.ts`) decide qué cuadro y qué región se leen.
  */
-export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
+export const crearLectorZxing: CrearLector = async (video, alLeer, señal, opciones = {}) => {
   if (!navigator.mediaDevices?.getUserMedia) {
     const error = new Error('La cámara necesita HTTPS')
     error.name = 'Inseguro'
@@ -56,7 +77,7 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
   // la pantalla dejó de necesitarla. Motor, bucle y cámara van por import dinámico (plan 023
   // §1: nada del lector en el bundle principal) y se cargan en paralelo.
   const dispositivos = navigator.mediaDevices
-  const [motor, { iniciarBucle }, [flujo, { aplicarMejoras, linterna }]] = await Promise.all([
+  const [motor, { enfocador, iniciarBucle }, [flujo, { aplicarMejoras, linterna, reductorExposicion }]] = await Promise.all([
     import('./lectorMotor').then((modulo) => modulo.crearMotor()),
     import('./lectorBucle'),
     import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
@@ -72,7 +93,15 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
   void Promise.resolve()
     .then(() => video.play())
     .catch(() => {})
-  const cancelarBucle = iniciarBucle({ video, motor, alLeer })
+  const pista = flujo.getVideoTracks()[0]
+  // Reflejo (req. 12): el bucle pide bajar la exposición; la linterna nunca la toca el bucle.
+  const cancelarBucle = iniciarBucle({
+    video,
+    motor,
+    alLeer,
+    ayuda: opciones.ayuda,
+    alReflejo: pista ? reductorExposicion(pista) : undefined,
+  })
   // Solo se suelta el <video> si sigue mostrando esta cámara: si ya lo tomó otro arranque, se
   // le deja su imagen.
   const detener = () => {
@@ -80,6 +109,5 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
     apagar(flujo)
     if (video.srcObject === flujo) video.srcObject = null
   }
-  const pista = flujo.getVideoTracks()[0]
-  return { detener, linterna: pista ? linterna(pista) : undefined }
+  return { detener, linterna: pista ? linterna(pista) : undefined, enfocar: pista ? enfocador(pista, video) : () => {} }
 }

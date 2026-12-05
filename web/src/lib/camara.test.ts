@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { abrirCamara, aplicarMejoras, ZOOM_INICIAL } from './camara'
+import {
+  abrirCamara,
+  aplicarMejoras,
+  enfocar,
+  ESPERA_ENFOQUE_MS,
+  PASOS_EXPOSICION_MAXIMOS,
+  reductorExposicion,
+  ZOOM_INICIAL,
+} from './camara'
 
 // Spec 023, req. 1–3 y A4: la cámara se pide con valores ideales y solo se aplica lo que
 // la pista dice soportar; un rechazo no rompe nada ni se le muestra al usuario.
@@ -151,5 +159,129 @@ describe('aplicarMejoras', () => {
     const { pista, applyConstraints } = pistaFalsa({ zoom: true })
     await aplicarMejoras(pista)
     expect(applyConstraints).not.toHaveBeenCalled()
+  })
+
+  it('nunca enciende la linterna (req. 11: solo la persona la enciende)', async () => {
+    const { pista, applyConstraints } = pistaFalsa({ ...TODAS, torch: true })
+    await aplicarMejoras(pista)
+    expect(JSON.stringify(applyConstraints.mock.calls)).not.toContain('torch')
+  })
+})
+
+// Spec 023, T5 (req. 12 y 14).
+describe('enfocar', () => {
+  it('con single-shot enfoca en el punto y luego vuelve a continuo', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pista, applyConstraints } = pistaFalsa(TODAS)
+      const enfoque = enfocar(pista, 0.25, 0.75)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(opcionesAplicadas(applyConstraints)).toEqual([{ focusMode: 'single-shot', pointsOfInterest: [{ x: 0.25, y: 0.75 }] }])
+      await vi.advanceTimersByTimeAsync(ESPERA_ENFOQUE_MS)
+      await expect(enfoque).resolves.toBeUndefined()
+      expect(opcionesAplicadas(applyConstraints)).toEqual([
+        { focusMode: 'single-shot', pointsOfInterest: [{ x: 0.25, y: 0.75 }] },
+        { focusMode: 'continuous' },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('acota el punto a 0–1', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pista, applyConstraints } = pistaFalsa({ focusMode: ['single-shot'] })
+      const enfoque = enfocar(pista, -0.2, 1.4)
+      await vi.advanceTimersByTimeAsync(ESPERA_ENFOQUE_MS)
+      await enfoque
+      // Sin continuo entre sus modos, no intenta volver a él.
+      expect(opcionesAplicadas(applyConstraints)).toEqual([{ focusMode: 'single-shot', pointsOfInterest: [{ x: 0, y: 1 }] }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('si rechaza el punto, intenta single-shot solo; si todo rechaza, no lanza', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pista, applyConstraints } = pistaFalsa(TODAS, () => true)
+      const enfoque = enfocar(pista, 0.5, 0.5)
+      await vi.advanceTimersByTimeAsync(ESPERA_ENFOQUE_MS)
+      await expect(enfoque).resolves.toBeUndefined()
+      expect(opcionesAplicadas(applyConstraints)).toEqual([
+        { focusMode: 'single-shot', pointsOfInterest: [{ x: 0.5, y: 0.5 }] },
+        { focusMode: 'single-shot' },
+        { focusMode: 'continuous' },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sin soporte (sin single-shot, sin getCapabilities o si lanza) no hace nada ni lanza', async () => {
+    const soloContinuo = pistaFalsa({ focusMode: ['continuous'] })
+    await expect(enfocar(soloContinuo.pista, 0.5, 0.5)).resolves.toBeUndefined()
+    expect(soloContinuo.applyConstraints).not.toHaveBeenCalled()
+
+    const sinCapacidades = pistaFalsa()
+    await expect(enfocar(sinCapacidades.pista, 0.5, 0.5)).resolves.toBeUndefined()
+    expect(sinCapacidades.applyConstraints).not.toHaveBeenCalled()
+
+    const lanza = { getCapabilities: () => { throw new Error('no') }, applyConstraints: vi.fn() } as unknown as MediaStreamTrack
+    await expect(enfocar(lanza, 0.5, 0.5)).resolves.toBeUndefined()
+    await expect(enfocar({} as MediaStreamTrack, 0.5, 0.5)).resolves.toBeUndefined()
+  })
+})
+
+describe('reductorExposicion', () => {
+  const EXPOSICION = { exposureCompensation: { min: -2, max: 2, step: 0.5 } }
+
+  function pistaConExposicion(capacidades: Record<string, unknown>, actual?: number, rechaza?: () => boolean) {
+    const p = pistaFalsa(capacidades, rechaza)
+    ;(p.pista as unknown as Record<string, unknown>).getSettings = () => (actual === undefined ? {} : { exposureCompensation: actual })
+    return p
+  }
+
+  it('baja un paso por llamada desde el valor actual, con tope de pasos', async () => {
+    const { pista, applyConstraints } = pistaConExposicion({ exposureCompensation: { min: -10, max: 10, step: 0.5 } }, 1)
+    const bajar = reductorExposicion(pista)!
+    for (let i = 0; i < PASOS_EXPOSICION_MAXIMOS + 3; i++) await bajar()
+    expect(opcionesAplicadas(applyConstraints)).toEqual(
+      Array.from({ length: PASOS_EXPOSICION_MAXIMOS }, (_, i) => ({ exposureCompensation: 1 - 0.5 * (i + 1) })),
+    )
+  })
+
+  it('nunca baja del mínimo de la cámara', async () => {
+    const { pista, applyConstraints } = pistaConExposicion(EXPOSICION, -1.25)
+    const bajar = reductorExposicion(pista)!
+    for (let i = 0; i < 5; i++) await bajar()
+    expect(opcionesAplicadas(applyConstraints)).toEqual([{ exposureCompensation: -1.75 }, { exposureCompensation: -2 }])
+  })
+
+  it('sin valor actual parte de 0; sin paso válido usa medio paso', async () => {
+    const { pista, applyConstraints } = pistaConExposicion({ exposureCompensation: { min: -2, max: 2 } })
+    await reductorExposicion(pista)!()
+    expect(opcionesAplicadas(applyConstraints)).toEqual([{ exposureCompensation: -0.5 }])
+  })
+
+  it('si la cámara rechaza, no lanza', async () => {
+    const { pista } = pistaConExposicion(EXPOSICION, 0, () => true)
+    await expect(reductorExposicion(pista)!()).resolves.toBeUndefined()
+  })
+
+  it('sin exposureCompensation, sin getCapabilities o si lanza: undefined', () => {
+    expect(reductorExposicion(pistaFalsa(TODAS).pista)).toBeUndefined()
+    expect(reductorExposicion(pistaFalsa().pista)).toBeUndefined()
+    expect(reductorExposicion(pistaFalsa({ exposureCompensation: true }).pista)).toBeUndefined()
+    const lanza = { getCapabilities: () => { throw new Error('no') }, applyConstraints: vi.fn() } as unknown as MediaStreamTrack
+    expect(reductorExposicion(lanza)).toBeUndefined()
+  })
+
+  it('nunca toca la linterna', async () => {
+    const { pista, applyConstraints } = pistaConExposicion({ ...EXPOSICION, torch: true }, 0)
+    const bajar = reductorExposicion(pista)!
+    for (let i = 0; i < 3; i++) await bajar()
+    expect(JSON.stringify(applyConstraints.mock.calls)).not.toContain('torch')
   })
 })

@@ -86,6 +86,8 @@ Las cifras de los criterios con banco se fijan en T1 (línea base) y se confirma
 6. **A6 Luz y ayuda.** Con cuadros sintéticos oscuros y saturados aparecen «Poca luz» y «Reflejo»; tras 4 s sin lectura aparece la pista y desaparece al leer; la linterna nunca se activa sin pulsar.
 7. **A7 Visor.** El designer verifica a 375 y 1440 px, en navegador real, que el marco coincide con la región leída, que los avisos no tapan «Escribir código» y que la consola queda limpia.
 8. **A8 Compatibilidad.** Las pruebas existentes de `Escaner`, `lector`, el flujo de conteo y el diálogo del alta siguen verdes sin cambios en la API de `Escaner`; `npm test`, `lint`, `typecheck` y `build` en verde; el bundle principal no crece.
+
+  Nota (T5, 2026-12-05): el bundle principal creció +266 B (1.051,45 → 1.051,71 kB) por el mapa de precarga de Vite y el cableado de `lector.ts`. Ningún módulo del lector está en él (req. 17 se cumple). Aceptado por el reviewer el 2026-12-05.
 9. **A9 Prueba humana (pendiente del humano).** Guía en `tasks.md`: Android con Chrome e iPhone con Safari, luz baja y alta; mejora comparable con la línea de la 004 A6. Cierra la spec pero no bloquea la fusión de T1–T8.
 
 «Al 100 %» no es verificable: la spec promete la tasa del banco, la ausencia de falsos positivos y la guía de prueba humana, no una lectura perfecta con cualquier sticker.

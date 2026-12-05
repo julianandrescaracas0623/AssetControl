@@ -1,3 +1,4 @@
+import { ChecksumException, FormatException, MultiFormatOneDReader, NotFoundException } from '@zxing/library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CODIGOS_BANCO, casosBanco, generarConCodigo, generarSinCodigo, type Cuadro } from './banco/generador'
@@ -365,5 +366,64 @@ describe('ZXing en el motor', () => {
 
   it('una imagen vacía no se decodifica', () => {
     expect(crearDecodificadorZxing()(new Uint8ClampedArray(0), 0, 0)).toBeNull()
+  })
+
+  // Spec 023, T5: deuda (d) de la revisión de T4.
+  it('crearDecodificadorZxing relanza las excepciones inesperadas (no las de «no hay código»)', () => {
+    const decode = vi.spyOn(MultiFormatOneDReader.prototype, 'decode')
+    try {
+      const decodificar = crearDecodificadorZxing()
+      decode.mockImplementationOnce(() => {
+        throw new TypeError('inesperada')
+      })
+      expect(() => decodificar(new Uint8ClampedArray(4), 2, 2)).toThrow('inesperada')
+      for (const Excepcion of [NotFoundException, ChecksumException, FormatException]) {
+        decode.mockImplementationOnce(() => {
+          throw new Excepcion()
+        })
+        expect(decodificar(new Uint8ClampedArray(4), 2, 2)).toBeNull()
+      }
+    } finally {
+      decode.mockRestore()
+    }
+  })
+
+  it('en el motor, una excepción inesperada de ZXing cuenta como intento fallido: sin lectura y la cadena se reinicia', async () => {
+    const consola = (['log', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m))
+    const decode = vi.spyOn(MultiFormatOneDReader.prototype, 'decode')
+    try {
+      const motor = await crearMotor({ detector: null })
+      const codigo = CODIGOS_BANCO[0]
+      const escena = (ruido?: number) => aImageData(generarConCodigo(codigo, 640, 360, {}, 1, ruido))
+      expect(await motor.analizar(escena(), { girar: false, cuadro: 1, ahora: 0 })).toBeNull()
+      decode.mockImplementationOnce(() => {
+        throw new TypeError('inesperada')
+      })
+      await expect(motor.analizar(escena(11), { girar: false, cuadro: 2, ahora: 100 })).resolves.toBeNull()
+      // Sin el reinicio, esta lectura confirmaría la del cuadro 1; tras el fallo hacen falta dos nuevas.
+      expect(await motor.analizar(escena(12), { girar: false, cuadro: 3, ahora: 200 })).toBeNull()
+      expect(await motor.analizar(escena(13), { girar: false, cuadro: 4, ahora: 300 })).toBe(codigo.texto)
+      for (const espia of consola) expect(espia).not.toHaveBeenCalled()
+    } finally {
+      decode.mockRestore()
+      consola.forEach((espia) => espia.mockRestore())
+    }
+  })
+
+  it('la caída a ZXing a mitad de una cadena de confirmación reinicia la cuenta', async () => {
+    const codigo = CODIGOS_BANCO[2] // Code 39 «AC-0901»: con el nativo también pide dos lecturas.
+    let respuesta: () => Promise<{ rawValue: string; format: string }[]> = leer(codigo.texto, 'code_39')
+    const { Detector } = detectorFalso(['code_128', 'code_39'], () => respuesta())
+    const motor = await crearMotor({ detector: Detector })
+    expect(await motor.analizar(VACIA, { girar: false, cuadro: 1, ahora: 0 })).toBeNull()
+    respuesta = async () => {
+      throw new Error('detect falló')
+    }
+    for (const cuadro of [2, 3, 4]) expect(await motor.analizar(VACIA, { girar: false, cuadro, ahora: cuadro * 10 })).toBeNull()
+    expect(motor.tipo).toBe('zxing')
+    // ZXing lee el mismo código: sin el reinicio confirmaría la lectura nativa del cuadro 1.
+    const escena = (ruido?: number) => aImageData(generarConCodigo(codigo, 640, 360, {}, 1, ruido))
+    expect(await motor.analizar(escena(), { girar: false, cuadro: 5, ahora: 50 })).toBeNull()
+    expect(await motor.analizar(escena(21), { girar: false, cuadro: 6, ahora: 60 })).toBe(codigo.texto)
   })
 })

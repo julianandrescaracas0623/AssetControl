@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ALTO_FRANJA, GIRAR_CADA, regionDeLectura, zonaDelIntento } from './regionLectura'
+import { ALTO_FRANJA, GIRAR_CADA, puntoEnCuadro, regionDeLectura, zonaDelIntento } from './regionLectura'
 
 // Spec 023, req. 6: la región de lectura es la franja central (ancho completo, ~40 % del
 // alto) de lo que se VE en el visor; el <video> usa object-cover, así que se compensa el
@@ -48,5 +48,24 @@ describe('regionDeLectura', () => {
     expect(zonas.map((z) => z.girar)).toEqual([false, false, false, true, false, false, false, true])
     expect(zonas[0].region).toEqual(regionDeLectura(1920, 1080, 375, 600))
     expect(zonas[3].region).toEqual({ x: 0, y: 0, ancho: 1920, alto: 1080 })
+  })
+})
+
+// Spec 023, T5 (req. 14): tocar el visor enfoca en el mismo punto del cuadro.
+describe('puntoEnCuadro', () => {
+  it('con una caja vertical, compensa el recorte lateral de object-cover', () => {
+    // Caja 375×600 sobre 1920×1080: se ve un ancho de 675 px, desde x = 622,5.
+    const centro = puntoEnCuadro(0.5, 0.5, 1920, 1080, 375, 600)
+    expect(centro.x).toBeCloseTo(0.5, 10)
+    expect(centro.y).toBeCloseTo(0.5, 10)
+    const izquierda = puntoEnCuadro(0, 1, 1920, 1080, 375, 600)
+    expect(izquierda.x).toBeCloseTo(622.5 / 1920, 10)
+    expect(izquierda.y).toBeCloseTo(1, 10)
+  })
+
+  it('con la misma proporción o sin tamaño de caja, el punto no cambia', () => {
+    expect(puntoEnCuadro(0.2, 0.7, 1920, 1080, 960, 540)).toEqual({ x: 0.2, y: 0.7 })
+    expect(puntoEnCuadro(0.2, 0.7, 1920, 1080, 0, 0)).toEqual({ x: 0.2, y: 0.7 })
+    expect(puntoEnCuadro(0.2, 0.7, 0, 0, 400, 400)).toEqual({ x: 0.2, y: 0.7 })
   })
 })

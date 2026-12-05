@@ -26,6 +26,8 @@ Flujo por cuadro: `requestVideoFrameCallback` (o temporizador de 120 ms) → si 
 
 **Luz.** Umbrales iniciales (constantes exportadas, ajustables con el banco): poca luz si la luminancia media de la región < 55/255 durante 1 s; reflejo si > 6 % de los píxeles ≥ 250 durante 1 s. Reflejo: `exposureCompensation` hacia abajo si la cámara lo expone, un paso por cada segundo de reflejo, con tope. Tocar el visor: `focusMode: 'single-shot'` con `pointsOfInterest` si lo soporta y luego vuelve a continuo; best effort.
 
+Decisiones técnicas del implementer (T5, 2026-12-05; umbrales ajustables en A9): (1) prioridad reflejo > poca luz > pista (la linterna empeoraría un reflejo); (2) histéresis: «Poca luz» se quita con luminancia media ≥ 65 y «Reflejo» con ≤ 4 % de saturados, en ambos casos durante 1 s seguido; (3) la espera de la pista empieza con el primer cuadro analizado y se reinicia al leer y al volver a la pestaña.
+
 ## 2. Tablas, endpoints, permisos, migraciones
 
 - Tablas: ninguna. Endpoints: ninguno. `backend/openapi.yaml`: sin cambios. Migraciones: ninguna.

@@ -16,20 +16,47 @@ interface CapacidadesCamara {
   focusMode?: unknown
   exposureMode?: unknown
   whiteBalanceMode?: unknown
+  exposureCompensation?: unknown
   zoom?: unknown
   torch?: unknown
 }
 
 type OpcionAvanzada =
   | { focusMode: 'continuous' }
+  | { focusMode: 'single-shot'; pointsOfInterest?: { x: number; y: number }[] }
   | { exposureMode: 'continuous' }
   | { whiteBalanceMode: 'continuous' }
+  | { exposureCompensation: number }
   | { zoom: number }
   | { torch: boolean }
 
 interface PistaAjustable {
   getCapabilities?: () => CapacidadesCamara
+  getSettings?: () => { exposureCompensation?: unknown }
   applyConstraints?: (restricciones: { advanced: OpcionAvanzada[] }) => Promise<void>
+}
+
+type Ajustable = PistaAjustable & Required<Pick<PistaAjustable, 'applyConstraints'>>
+
+/** Capacidades de la pista, o `null` si no las expone, no se pueden ajustar o falla al leerlas. */
+function capacidadesDe(pista: MediaStreamTrack): { ajustable: Ajustable; capacidades: CapacidadesCamara } | null {
+  const ajustable = pista as unknown as PistaAjustable
+  if (typeof ajustable.getCapabilities !== 'function' || typeof ajustable.applyConstraints !== 'function') return null
+  try {
+    return { ajustable: ajustable as Ajustable, capacidades: ajustable.getCapabilities() ?? {} }
+  } catch {
+    return null
+  }
+}
+
+/** Aplica una opción; dice si la cámara la aceptó. Un rechazo (o un fallo síncrono) se ignora. */
+async function intentar(ajustable: Ajustable, opcion: OpcionAvanzada): Promise<boolean> {
+  try {
+    await ajustable.applyConstraints({ advanced: [opcion] })
+    return true
+  } catch {
+    return false
+  }
 }
 
 const VIDEO: MediaTrackConstraints = {
@@ -104,4 +131,68 @@ export function linterna(pista: MediaStreamTrack): ((encendida: boolean) => Prom
     return undefined
   }
   return (encendida) => ajustable.applyConstraints!({ advanced: [{ torch: encendida }] })
+}
+
+/** Tiempo que se deja a la cámara para enfocar en el punto antes de volver a enfoque continuo. */
+export const ESPERA_ENFOQUE_MS = 1500
+
+const acotar01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5))
+
+/**
+ * Tocar el visor (req. 14): si la cámara admite `single-shot`, enfoca una vez en el punto
+ * (`x`, `y` de 0 a 1 sobre el cuadro de video, como `pointsOfInterest`) y, pasado
+ * `ESPERA_ENFOQUE_MS`, vuelve a enfoque continuo si lo admite. Si rechaza el punto, prueba
+ * `single-shot` solo. Opcional y silencioso: sin soporte no hace nada; nunca rechaza.
+ */
+export async function enfocar(pista: MediaStreamTrack, x: number, y: number): Promise<void> {
+  const camara = capacidadesDe(pista)
+  if (!camara) return
+  const modos = camara.capacidades.focusMode
+  if (!Array.isArray(modos) || !modos.includes('single-shot')) return
+  const punto = { x: acotar01(x), y: acotar01(y) }
+  if (!(await intentar(camara.ajustable, { focusMode: 'single-shot', pointsOfInterest: [punto] }))) {
+    await intentar(camara.ajustable, { focusMode: 'single-shot' })
+  }
+  if (!admiteContinuo(modos)) return
+  await new Promise((resuelve) => setTimeout(resuelve, ESPERA_ENFOQUE_MS))
+  await intentar(camara.ajustable, { focusMode: 'continuous' })
+}
+
+/** Pasos que, como mucho, se baja la exposición ante reflejo (tope; plan §1). Valor inicial. */
+export const PASOS_EXPOSICION_MAXIMOS = 4
+
+/** Paso de exposición si la cámara no dice uno válido (EV). */
+const PASO_EXPOSICION_POR_DEFECTO = 0.5
+
+/**
+ * Reflejo (req. 12): devuelve la función que baja la compensación de exposición un paso (el
+ * `step` de la cámara) desde el valor actual, como mucho `PASOS_EXPOSICION_MAXIMOS` veces y
+ * nunca por debajo del mínimo. `undefined` si la cámara no expone `exposureCompensation`. La
+ * función nunca rechaza. No la vuelve a subir: si el reflejo se va, se queda como está (a
+ * revisar en la prueba humana, A9).
+ */
+export function reductorExposicion(pista: MediaStreamTrack): (() => Promise<void>) | undefined {
+  const camara = capacidadesDe(pista)
+  if (!camara) return undefined
+  const rango = camara.capacidades.exposureCompensation
+  if (typeof rango !== 'object' || rango === null) return undefined
+  const { min, max, step } = rango as { min?: unknown; max?: unknown; step?: unknown }
+  if (typeof min !== 'number' || typeof max !== 'number' || max < min) return undefined
+  const paso = typeof step === 'number' && step > 0 ? step : PASO_EXPOSICION_POR_DEFECTO
+  let actual = 0
+  try {
+    const ajuste = camara.ajustable.getSettings?.().exposureCompensation
+    if (typeof ajuste === 'number' && Number.isFinite(ajuste)) actual = ajuste
+  } catch {
+    // Sin ajustes legibles se parte de 0.
+  }
+  actual = Math.min(Math.max(actual, min), max)
+  let pasos = 0
+  return async () => {
+    const siguiente = Math.max(min, actual - paso)
+    if (pasos >= PASOS_EXPOSICION_MAXIMOS || siguiente >= actual) return
+    pasos++
+    actual = siguiente
+    await intentar(camara.ajustable, { exposureCompensation: siguiente })
+  }
 }

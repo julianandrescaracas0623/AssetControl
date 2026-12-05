@@ -14,17 +14,30 @@ const crearMotor = vi.fn(async (): Promise<Motor> => ({ tipo: 'zxing', analizar 
 vi.mock('./lectorMotor', () => ({ crearMotor: () => crearMotor() }))
 
 // Lienzo fuera de pantalla simulado (jsdom no dibuja): registra qué parte del video se copia.
+// `escena` decide el cuadro: un gris uniforme (`brillo`) con una fracción de píxeles
+// saturados (255) al principio (`saturados`).
 const dibujar = vi.fn()
+const escena = { brillo: 0, saturados: 0 }
 class LienzoFalso {
   width = 0
   height = 0
   getContext() {
     return {
       drawImage: dibujar,
-      getImageData: (_x: number, _y: number, w: number, h: number) =>
-        ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) as unknown as ImageData,
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4).fill(escena.brillo)
+        data.fill(255, 0, Math.round(w * h * escena.saturados) * 4)
+        return { width: w, height: h, data } as unknown as ImageData
+      },
     }
   }
+}
+
+/** Reloj del bucle (`performance.now`) que la prueba mueve a mano. */
+function relojFalso() {
+  const reloj = { ahora: 0 }
+  vi.spyOn(performance, 'now').mockImplementation(() => reloj.ahora)
+  return reloj
 }
 
 function flujoFalso() {
@@ -79,6 +92,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  escena.brillo = 0
+  escena.saturados = 0
   analizar.mockReset()
   crearMotor.mockClear()
   dibujar.mockReset()
@@ -312,5 +328,172 @@ describe('bucle de lectura', () => {
     camara(flujoFalso().flujo)
     const sinLinterna = await crearLectorZxing(videoFalso().video, vi.fn(), new AbortController().signal)
     expect(sinLinterna.linterna).toBeUndefined()
+  })
+})
+
+// Spec 023, T5 (req. 11–14, A6).
+describe('luz y ayuda', () => {
+  /** Presenta un cuadro en el instante `t` y espera a que el bucle lo analice. */
+  async function cuadroEn(reloj: { ahora: number }, cuadro: () => void, t: number) {
+    const antes = analizar.mock.calls.length
+    reloj.ahora = t
+    cuadro()
+    await vi.waitFor(() => expect(analizar).toHaveBeenCalledTimes(antes + 1))
+    // El aviso se calcula tras el motor: deja correr la promesa del intento.
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  function pistaCon(capacidades: Record<string, unknown>) {
+    const applyConstraints = vi.fn<(r: { advanced: Record<string, unknown>[] }) => Promise<void>>(async () => {})
+    const pista = { stop: vi.fn(), getCapabilities: () => capacidades, getSettings: () => ({ exposureCompensation: 0 }), applyConstraints }
+    camara({ getTracks: () => [pista], getVideoTracks: () => [pista] } as unknown as MediaStream)
+    return applyConstraints
+  }
+
+  it('con cuadros oscuros avisa «poca_luz» tras 1 s, una sola vez, y la linterna no se enciende sola', async () => {
+    const reloj = relojFalso()
+    const applyConstraints = pistaCon({ torch: true })
+    escena.brillo = 20
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    const lector = await crearLectorZxing(video, vi.fn(), new AbortController().signal, { ayuda })
+    expect(lector.linterna).toBeDefined()
+    for (const t of [0, 500, 900]) await cuadroEn(reloj, cuadro, t)
+    expect(ayuda).not.toHaveBeenCalled()
+    await cuadroEn(reloj, cuadro, 1100)
+    await cuadroEn(reloj, cuadro, 1300)
+    expect(ayuda.mock.calls).toEqual([['poca_luz']])
+    expect(JSON.stringify(applyConstraints.mock.calls)).not.toContain('torch')
+  })
+
+  it('el cuadro completo girado no cuenta para la luz de la región', async () => {
+    const reloj = relojFalso()
+    camara(flujoFalso().flujo)
+    escena.brillo = 20
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    await crearLectorZxing(video, vi.fn(), new AbortController().signal, { ayuda })
+    // Intentos 1–3: franja oscura; el 4.º (girado) llega pasado 1 s pero no se mide.
+    for (const t of [0, 300, 600, 1200]) await cuadroEn(reloj, cuadro, t)
+    expect(analizar.mock.calls.map(([, o]) => o.girar)).toEqual([false, false, false, true])
+    expect(ayuda).not.toHaveBeenCalled()
+    await cuadroEn(reloj, cuadro, 1300)
+    expect(ayuda.mock.calls).toEqual([['poca_luz']])
+  })
+
+  it('con reflejo avisa y baja la exposición un paso por segundo, con tope; nunca toca la linterna', async () => {
+    const reloj = relojFalso()
+    const applyConstraints = pistaCon({ torch: true, exposureCompensation: { min: -3, max: 3, step: 0.5 } })
+    escena.brillo = 180
+    escena.saturados = 0.2
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    await crearLectorZxing(video, vi.fn(), new AbortController().signal, { ayuda })
+    // Un cuadro cada 250 ms durante 8 s (los girados no miden, pero el reflejo sigue activo).
+    for (let t = 0; t <= 8000; t += 250) await cuadroEn(reloj, cuadro, t)
+    expect(ayuda.mock.calls).toEqual([['reflejo']])
+    const exposiciones = applyConstraints.mock.calls
+      .map(([r]) => r.advanced[0])
+      .filter((o) => 'exposureCompensation' in o)
+    expect(exposiciones).toEqual([
+      { exposureCompensation: -0.5 },
+      { exposureCompensation: -1 },
+      { exposureCompensation: -1.5 },
+      { exposureCompensation: -2 },
+    ])
+    expect(JSON.stringify(applyConstraints.mock.calls)).not.toContain('torch')
+  })
+
+  it('tras 4 s sin lectura da la pista, que desaparece al leer', async () => {
+    const reloj = relojFalso()
+    camara(flujoFalso().flujo)
+    escena.brillo = 128
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    const alLeer = vi.fn()
+    await crearLectorZxing(video, alLeer, new AbortController().signal, { ayuda })
+    await cuadroEn(reloj, cuadro, 0)
+    await cuadroEn(reloj, cuadro, 3900)
+    expect(ayuda).not.toHaveBeenCalled()
+    await cuadroEn(reloj, cuadro, 4000)
+    expect(ayuda.mock.calls).toEqual([['pista_acercar']])
+    analizar.mockResolvedValueOnce('AC-0900')
+    await cuadroEn(reloj, cuadro, 4100)
+    expect(alLeer).toHaveBeenCalledWith('AC-0900')
+    expect(ayuda.mock.calls).toEqual([['pista_acercar'], [null]])
+  })
+
+  it('el aviso no acumula cuadros: con un intento en curso no se mide ni se avisa', async () => {
+    const reloj = relojFalso()
+    camara(flujoFalso().flujo)
+    escena.brillo = 128
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    await crearLectorZxing(video, vi.fn(), new AbortController().signal, { ayuda })
+    let terminar!: (texto: string | null) => void
+    analizar.mockImplementationOnce(() => new Promise((r) => { terminar = r }))
+    reloj.ahora = 0
+    cuadro()
+    for (const t of [1000, 3000, 5000, 9000]) {
+      reloj.ahora = t
+      cuadro()
+    }
+    expect(dibujar).toHaveBeenCalledTimes(1)
+    terminar(null)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(ayuda).not.toHaveBeenCalled()
+    await cuadroEn(reloj, cuadro, 9100)
+    // Un solo aviso, del cuadro analizado, no uno por cada cuadro descartado.
+    expect(ayuda.mock.calls).toEqual([['pista_alejar']])
+  })
+
+  it('al ocultar y volver a la pestaña, el aviso se quita y la espera vuelve a contar', async () => {
+    const reloj = relojFalso()
+    camara(flujoFalso().flujo)
+    escena.brillo = 128
+    const { video, cuadro } = videoFalso()
+    const ayuda = vi.fn()
+    await crearLectorZxing(video, vi.fn(), new AbortController().signal, { ayuda })
+    await cuadroEn(reloj, cuadro, 0)
+    await cuadroEn(reloj, cuadro, 4000)
+    expect(ayuda.mock.calls).toEqual([['pista_acercar']])
+    ocultarPestana(true)
+    reloj.ahora = 60_000
+    ocultarPestana(false)
+    expect(ayuda.mock.calls).toEqual([['pista_acercar'], [null]])
+    await cuadroEn(reloj, cuadro, 63_000)
+    expect(ayuda).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin callback de ayuda el lector funciona igual (compatibilidad de CrearLector)', async () => {
+    camara(flujoFalso().flujo)
+    const { video, cuadro } = videoFalso()
+    const alLeer = vi.fn()
+    analizar.mockResolvedValue('AC-0900')
+    await crearLectorZxing(video, alLeer, new AbortController().signal)
+    cuadro()
+    await vi.waitFor(() => expect(alLeer).toHaveBeenCalledWith('AC-0900'))
+  })
+
+  it('enfocar pide el punto tocado a la cámara (en coordenadas del cuadro) si lo soporta', async () => {
+    const applyConstraints = pistaCon({ focusMode: ['single-shot', 'continuous'] })
+    const { video } = videoFalso()
+    // Caja de 400×400 con object-cover sobre 1920×1080: solo se ve el centro (1080×1080).
+    Object.defineProperty(video, 'clientWidth', { value: 400 })
+    Object.defineProperty(video, 'clientHeight', { value: 400 })
+    const lector = await crearLectorZxing(video, vi.fn(), new AbortController().signal)
+    lector.enfocar!(0, 0.5)
+    await vi.waitFor(() =>
+      expect(applyConstraints).toHaveBeenCalledWith({
+        advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x: 420 / 1920, y: 0.5 }] }],
+      }),
+    )
+  })
+
+  it('enfocar sin soporte no lanza ni toca la cámara', async () => {
+    const { flujo } = flujoFalso()
+    camara(flujo)
+    const lector = await crearLectorZxing(videoFalso().video, vi.fn(), new AbortController().signal)
+    expect(() => lector.enfocar!(0.5, 0.5)).not.toThrow()
   })
 })

@@ -3,8 +3,11 @@
 // motor. Se carga por import dinámico desde lector.ts (nada del lector en el bundle
 // principal). El `ImageData` no sale de aquí: solo el texto que el motor entrega.
 
+import { enfocar } from './camara'
+import { crearAyuda, crearRitmoExposicion, type EstadoAyuda } from './lectorAyuda'
+import { aGrises, medirLuz, type Luz } from './lectorImagen'
 import type { Motor } from './lectorMotor'
-import { zonaDelIntento } from './regionLectura'
+import { puntoEnCuadro, zonaDelIntento } from './regionLectura'
 
 /** Intervalo entre cuadros cuando el navegador no tiene `requestVideoFrameCallback`. */
 export const INTERVALO_MS = 120
@@ -33,12 +36,34 @@ function crearLienzo(): { lienzo: Lienzo; contexto: Contexto } | null {
   }
 }
 
+/**
+ * `Lector.enfocar` (req. 14): recibe el punto tocado sobre el `<video>` (`x`, `y` de 0 a 1 sobre
+ * la caja) y enfoca en el mismo punto del cuadro, con el recorte de `object-cover` (el mismo que
+ * usa la región de lectura). Sin esperar ni lanzar: `enfocar` nunca rechaza.
+ */
+export function enfocador(
+  pista: MediaStreamTrack,
+  video: Pick<HTMLVideoElement, 'videoWidth' | 'videoHeight' | 'clientWidth' | 'clientHeight'>,
+): (x: number, y: number) => void {
+  return (x, y) => {
+    const punto = puntoEnCuadro(x, y, video.videoWidth, video.videoHeight, video.clientWidth, video.clientHeight)
+    void enfocar(pista, punto.x, punto.y)
+  }
+}
+
 export interface OpcionesBucle {
   video: HTMLVideoElement
   motor: Motor
   alLeer: (texto: string) => void
-  /** Reloj (ms) para la ventana de la doble lectura; por defecto `performance.now`. */
+  /** Reloj (ms) para la ventana de la doble lectura y la ayuda; por defecto `performance.now`. */
   ahora?: () => number
+  /** Aviso vigente (spec 023, T5): se llama solo cuando cambia. */
+  ayuda?: (estado: EstadoAyuda | null) => void
+  /**
+   * Bajar un paso la exposición (req. 12): se llama al entrar en reflejo y una vez por segundo
+   * mientras siga. Nunca rechaza (`reductorExposicion`).
+   */
+  alReflejo?: () => Promise<void>
 }
 
 /**
@@ -46,7 +71,7 @@ export interface OpcionesBucle {
  * cuadro mientras el motor trabaja, se descarta (el siguiente intento toma el cuadro más
  * reciente). Con la pestaña oculta no se pide ningún cuadro; al volver, se sigue.
  */
-export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.now() }: OpcionesBucle): () => void {
+export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.now(), ayuda, alReflejo }: OpcionesBucle): () => void {
   const dibujo = crearLienzo()
   const usaRvfc = typeof video.requestVideoFrameCallback === 'function'
   let activo = true
@@ -55,6 +80,23 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
   let reloj = 0
   let pedidoRvfc: number | null = null
   let temporizador: ReturnType<typeof setTimeout> | null = null
+  // Luz y ayuda (req. 11–13): solo se mide si alguien la usa.
+  const vigilar = Boolean(ayuda || alReflejo)
+  const maquina = crearAyuda()
+  const ritmoExposicion = crearRitmoExposicion()
+  let avisoActual: EstadoAyuda | null = null
+
+  function avisar(estado: EstadoAyuda | null) {
+    if (estado === avisoActual) return
+    avisoActual = estado
+    ayuda?.(estado)
+  }
+
+  function actualizarAyuda(luz: Luz | null, hayLectura: boolean, momento: number) {
+    const estado = maquina.actualizar({ luz: luz?.media ?? null, saturacion: luz?.saturados ?? null, hayLectura, ahora: momento })
+    avisar(estado)
+    if (alReflejo && ritmoExposicion(estado, momento)) void alReflejo()
+  }
 
   function capturar(): { imagen: ImageData; girar: boolean } | null {
     const vw = video.videoWidth
@@ -76,10 +118,23 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
     try {
       const captura = capturar()
       if (!captura) return
-      const texto = await motor.analizar(captura.imagen, { girar: captura.girar, cuadro, ahora: ahora() })
-      if (texto && activo) alLeer(texto)
+      const momento = ahora()
+      // La luz es la de la región de lectura: el cuadro completo girado no se mide (req. 11–12).
+      const luz = vigilar && !captura.girar ? medirLuz(aGrises(captura.imagen.data)) : null
+      let texto: string | null = null
+      try {
+        texto = await motor.analizar(captura.imagen, { girar: captura.girar, cuadro, ahora: momento })
+      } catch {
+        // El motor ya trata «no hay código» (sin excepción) y cuenta las excepciones
+        // inesperadas de ZXing como un intento fallido (lectorMotor.ts). Si aun así algo lanza,
+        // este cuadro queda sin lectura y el bucle sigue, sin escribir en la consola (req. 16);
+        // la persona no queda sin señal: a los 4 s sin lectura aparece la pista.
+      }
+      if (!activo) return
+      if (texto) alLeer(texto)
+      if (vigilar) actualizarAyuda(luz, Boolean(texto), momento)
     } catch {
-      // Un cuadro que no se pudo leer no detiene el bucle; el siguiente lo intenta de nuevo.
+      // No se pudo copiar el cuadro (el video aún no está listo): el siguiente lo intenta de nuevo.
     } finally {
       ocupado = false
     }
@@ -115,8 +170,16 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
   }
 
   const alCambiarVisibilidad = () => {
-    if (document.hidden) cancelarPedido()
-    else programar()
+    if (document.hidden) {
+      cancelarPedido()
+      return
+    }
+    // Al volver, la espera de la pista y las causas cuentan desde ahora: se quita el aviso viejo.
+    if (vigilar) {
+      maquina.reiniciar(ahora())
+      avisar(null)
+    }
+    programar()
   }
   document.addEventListener('visibilitychange', alCambiarVisibilidad)
   programar()

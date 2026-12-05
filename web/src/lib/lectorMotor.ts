@@ -297,7 +297,17 @@ export async function crearMotor(opciones: OpcionesMotor = {}): Promise<Motor> {
     zxing ??= crearDecodificadorZxing()
     const grises = aGrises(imagen.data)
     const cuadro = girar ? girar90(grises, imagen.width, imagen.height) : { ancho: imagen.width, alto: imagen.height, datos: grises }
-    return leerConSecuencia(zxing, cuadro).lectura
+    try {
+      return leerConSecuencia(zxing, cuadro).lectura
+    } catch {
+      // Excepción inesperada de ZXing (las de «no hay código» ya las filtra el decodificador,
+      // sin ruido en consola): cuenta como intento fallido, no como «sin código». El cuadro
+      // queda sin lectura, la cadena de confirmación se reinicia (nada leído antes del fallo
+      // se confirma después) y el decodificador se rehace en el siguiente cuadro.
+      zxing = null
+      confirmacion.reiniciar()
+      return null
+    }
   }
 
   return {

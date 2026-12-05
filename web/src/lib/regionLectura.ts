@@ -32,6 +32,33 @@ export function regionDeLectura(videoAncho: number, videoAlto: number, cajaAncho
   }
 }
 
+/**
+ * Punto tocado en el visor (`x`, `y` de 0 a 1 sobre la caja) → el mismo punto en el cuadro de
+ * video, también de 0 a 1 (como `pointsOfInterest`), con el recorte de `object-cover` (req. 14).
+ * Si la caja aún no tiene tamaño, la caja es el cuadro.
+ */
+export function puntoEnCuadro(
+  x: number,
+  y: number,
+  videoAncho: number,
+  videoAlto: number,
+  cajaAncho: number,
+  cajaAlto: number,
+): { x: number; y: number } {
+  if (!(videoAncho > 0 && videoAlto > 0)) return { x, y }
+  if (!(cajaAncho > 0 && cajaAlto > 0)) {
+    cajaAncho = videoAncho
+    cajaAlto = videoAlto
+  }
+  const escala = Math.max(cajaAncho / videoAncho, cajaAlto / videoAlto)
+  const visibleAncho = Math.min(videoAncho, cajaAncho / escala)
+  const visibleAlto = Math.min(videoAlto, cajaAlto / escala)
+  return {
+    x: ((videoAncho - visibleAncho) / 2 + x * visibleAncho) / videoAncho,
+    y: ((videoAlto - visibleAlto) / 2 + y * visibleAlto) / videoAlto,
+  }
+}
+
 /** Cada cuántos intentos se lee el cuadro completo girado 90° en vez de la franja (req. 6). */
 export const GIRAR_CADA = 4
 
