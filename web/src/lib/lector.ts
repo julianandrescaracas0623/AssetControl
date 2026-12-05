@@ -1,10 +1,11 @@
-// Lector de códigos de barras con la cámara (spec 004, T8; R9). ZXing se carga solo al
-// abrir el escáner (import dinámico): no pesa en el resto de la web. Formatos 1D de
-// stickers de inventario (P9: aún no se compran; Code 128 es el recomendado).
+// Lector de códigos de barras con la cámara (spec 004, T8; R9; spec 023). El motor (con
+// ZXing), el bucle y la cámara se cargan solo al abrir el escáner (import dinámico): no
+// pesan en el resto de la web. Formatos 1D de stickers de inventario (P9: aún no se
+// compran; Code 128 es el recomendado).
 
 export interface Lector {
   detener(): void
-  /** Solo si el navegador y la cámara lo permiten (experimental en ZXing). */
+  /** Solo si la pista de la cámara expone `torch` (experimental, no está en todos los navegadores). */
   linterna?: (encendida: boolean) => Promise<void>
 }
 
@@ -39,22 +40,27 @@ function apagar(flujo: MediaStream) {
   flujo.getTracks().forEach((pista) => pista.stop())
 }
 
+/**
+ * El lector de la cámara. Conserva el nombre de la 004 para no tocar a quien lo importa,
+ * aunque desde la spec 023 (T4) ZXing es solo el motor de respaldo: el motor
+ * (`lectorMotor.ts`) usa `BarcodeDetector` si el navegador lo tiene y el bucle
+ * (`lectorBucle.ts`) decide qué cuadro y qué región se leen.
+ */
 export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
   if (!navigator.mediaDevices?.getUserMedia) {
     const error = new Error('La cámara necesita HTTPS')
     error.name = 'Inseguro'
     throw error
   }
-  // La cámara se pide aquí (y no dentro de ZXing) para poder soltarla si, mientras la
-  // persona respondía al permiso, la pantalla dejó de necesitarla. `camara.ts` también va
-  // por import dinámico (plan 023 §1: nada del lector en el bundle principal); es pequeño y
-  // se carga en paralelo con ZXing.
+  // La cámara se pide aquí para poder soltarla si, mientras la persona respondía al permiso,
+  // la pantalla dejó de necesitarla. Motor, bucle y cámara van por import dinámico (plan 023
+  // §1: nada del lector en el bundle principal) y se cargan en paralelo.
   const dispositivos = navigator.mediaDevices
-  const [[{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }], [flujo, { aplicarMejoras }]] =
-    await Promise.all([
-      Promise.all([import('@zxing/browser'), import('@zxing/library')]),
-      import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
-    ])
+  const [motor, { iniciarBucle }, [flujo, { aplicarMejoras, linterna }]] = await Promise.all([
+    import('./lectorMotor').then((modulo) => modulo.crearMotor()),
+    import('./lectorBucle'),
+    import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
+  ])
   if (señal.aborted) {
     apagar(flujo)
     throw cancelado()
@@ -62,47 +68,18 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal) => {
   // Sin esperar: la lectura arranca ya y las mejoras llegan cuando la cámara las acepte
   // (`aplicarMejoras` nunca rechaza; si la pista se apaga antes, sus rechazos se ignoran).
   flujo.getVideoTracks().forEach((pista) => void aplicarMejoras(pista))
-  const pistas = new Map<number, unknown>([
-    [
-      DecodeHintType.POSSIBLE_FORMATS,
-      [
-        BarcodeFormat.CODE_128,
-        BarcodeFormat.CODE_39,
-        BarcodeFormat.EAN_13,
-        BarcodeFormat.EAN_8,
-        BarcodeFormat.UPC_A,
-        BarcodeFormat.ITF,
-      ],
-    ],
-    [DecodeHintType.TRY_HARDER, true],
-  ])
-  const lector = new BrowserMultiFormatReader(pistas, { delayBetweenScanAttempts: 120 })
-  let controles
-  try {
-    controles = await lector.decodeFromStream(flujo, video, (resultado) => {
-      if (resultado) alLeer(resultado.getText())
-    })
-  } catch (error) {
-    apagar(flujo)
-    throw error
-  }
-  // ZXing, al parar, vacía el <video> sin mirar qué muestra: si ya lo tomó otro arranque,
-  // se le devuelve su imagen.
+  video.srcObject = flujo
+  void Promise.resolve()
+    .then(() => video.play())
+    .catch(() => {})
+  const cancelarBucle = iniciarBucle({ video, motor, alLeer })
+  // Solo se suelta el <video> si sigue mostrando esta cámara: si ya lo tomó otro arranque, se
+  // le deja su imagen.
   const detener = () => {
-    const actual = video.srcObject
-    controles.stop()
+    cancelarBucle()
     apagar(flujo)
-    if (actual && actual !== flujo) {
-      video.srcObject = actual
-      void video.play().catch(() => {})
-    }
+    if (video.srcObject === flujo) video.srcObject = null
   }
-  if (señal.aborted) {
-    detener()
-    throw cancelado()
-  }
-  return {
-    detener,
-    linterna: controles.switchTorch ? (encendida) => controles.switchTorch!(encendida) : undefined,
-  }
+  const pista = flujo.getVideoTracks()[0]
+  return { detener, linterna: pista ? linterna(pista) : undefined }
 }

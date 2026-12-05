@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+
+import { ALTO_FRANJA, GIRAR_CADA, regionDeLectura, zonaDelIntento } from './regionLectura'
+
+// Spec 023, req. 6: la región de lectura es la franja central (ancho completo, ~40 % del
+// alto) de lo que se VE en el visor; el <video> usa object-cover, así que se compensa el
+// recorte del navegador para que lo que se lee sea lo que se ve (T6 dibuja el marco igual).
+
+describe('regionDeLectura', () => {
+  it('con la caja de la misma proporción que el video, toma la franja central del cuadro', () => {
+    expect(ALTO_FRANJA).toBe(0.4)
+    const r = regionDeLectura(1920, 1080, 960, 540)
+    expect(r.x).toBe(0)
+    expect(r.ancho).toBe(1920)
+    expect(r.alto).toBeCloseTo(432, 10)
+    expect(r.y).toBeCloseTo(324, 10)
+  })
+
+  it('con una caja vertical (teléfono), compensa el recorte lateral de object-cover', () => {
+    // Caja 375×600 sobre video 1920×1080: escala = 600/1080; se ve un ancho de 675 px del video.
+    const r = regionDeLectura(1920, 1080, 375, 600)
+    expect(r.ancho).toBeCloseTo(675, 10)
+    expect(r.x).toBeCloseTo((1920 - 675) / 2, 10)
+    expect(r.alto).toBeCloseTo(1080 * 0.4, 10)
+    expect(r.y).toBeCloseTo(1080 * 0.3, 10)
+  })
+
+  it('con una caja más ancha que el video, compensa el recorte de arriba y abajo', () => {
+    // Video 1080×1920 (teléfono en vertical) en caja 1440×600: escala = 1440/1080; alto visible 450.
+    const r = regionDeLectura(1080, 1920, 1440, 600)
+    expect(r.x).toBe(0)
+    expect(r.ancho).toBe(1080)
+    expect(r.alto).toBeCloseTo(450 * 0.4, 10)
+    expect(r.y).toBeCloseTo((1920 - 450) / 2 + 450 * 0.3, 10)
+  })
+
+  it('si la caja aún no tiene tamaño, usa el cuadro completo como caja', () => {
+    expect(regionDeLectura(640, 360, 0, 0)).toEqual(regionDeLectura(640, 360, 640, 360))
+  })
+
+  it('sin video (aún sin cuadros) la región es vacía', () => {
+    expect(regionDeLectura(0, 0, 375, 600)).toEqual({ x: 0, y: 0, ancho: 0, alto: 0 })
+  })
+
+  it('cada cuarto intento lee el cuadro completo girado; los demás, la franja', () => {
+    expect(GIRAR_CADA).toBe(4)
+    const zonas = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => zonaDelIntento(n, 1920, 1080, 375, 600))
+    expect(zonas.map((z) => z.girar)).toEqual([false, false, false, true, false, false, false, true])
+    expect(zonas[0].region).toEqual(regionDeLectura(1920, 1080, 375, 600))
+    expect(zonas[3].region).toEqual({ x: 0, y: 0, ancho: 1920, alto: 1080 })
+  })
+})

@@ -17,6 +17,7 @@ interface CapacidadesCamara {
   exposureMode?: unknown
   whiteBalanceMode?: unknown
   zoom?: unknown
+  torch?: unknown
 }
 
 type OpcionAvanzada =
@@ -24,6 +25,7 @@ type OpcionAvanzada =
   | { exposureMode: 'continuous' }
   | { whiteBalanceMode: 'continuous' }
   | { zoom: number }
+  | { torch: boolean }
 
 interface PistaAjustable {
   getCapabilities?: () => CapacidadesCamara
@@ -86,4 +88,20 @@ export async function aplicarMejoras(pista: MediaStreamTrack): Promise<void> {
       // La cámara no aceptó esta opción: se sigue con la configuración que ya tenía.
     }
   }
+}
+
+/**
+ * Linterna de la pista (spec 023, T4: sustituye a `switchTorch` de ZXing, que ya no se usa).
+ * Solo si `getCapabilities().torch` lo dice; si no, `undefined` y la pantalla no la ofrece.
+ * Encenderla o apagarla puede rechazar: lo maneja quien la llama (`Escaner`).
+ */
+export function linterna(pista: MediaStreamTrack): ((encendida: boolean) => Promise<void>) | undefined {
+  const ajustable = pista as unknown as PistaAjustable
+  if (typeof ajustable.getCapabilities !== 'function' || typeof ajustable.applyConstraints !== 'function') return undefined
+  try {
+    if (!ajustable.getCapabilities!()?.torch) return undefined
+  } catch {
+    return undefined
+  }
+  return (encendida) => ajustable.applyConstraints!({ advanced: [{ torch: encendida }] })
 }

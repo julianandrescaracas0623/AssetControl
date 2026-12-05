@@ -101,6 +101,12 @@ export interface CasoBanco {
   alto: number
   semilla: number
   generar(): Cuadro
+  /**
+   * Otro cuadro de la misma escena (spec 023, T4: doble lectura). `n` ≥ 1: misma escena,
+   * misma degradación y mismo reflejo, con otro ruido de sensor (`semillaCuadro`). `n` = 0
+   * es `generar()`.
+   */
+  generarCuadro(n: number): Cuadro
 }
 
 // --- Azar determinista ---------------------------------------------------------------
@@ -295,6 +301,7 @@ function degradar(
   d: Degradacion,
   azar: () => number,
   zonaCodigo: { cx: number; cy: number; ancho: number; alto: number } | null,
+  azarRuido: () => number = azar,
 ): Uint8ClampedArray {
   let trabajo = d.borrosidad ? boxBlur(img, ancho, alto, d.borrosidad) : img
   if (d.pocaLuz) {
@@ -324,7 +331,7 @@ function degradar(
   }
   const sigma = Math.hypot(RUIDO_SENSOR, d.ruido ?? 0)
   const salida = new Uint8ClampedArray(ancho * alto)
-  for (let i = 0; i < salida.length; i++) salida[i] = Math.round(trabajo[i] + sigma * gaussRapido(azar))
+  for (let i = 0; i < salida.length; i++) salida[i] = Math.round(trabajo[i] + sigma * gaussRapido(azarRuido))
   return salida
 }
 
@@ -334,7 +341,26 @@ function moduloBase(ancho: number) {
   return ancho >= 960 ? 4 : 3
 }
 
-export function generarConCodigo(codigo: CodigoBanco, ancho: number, alto: number, d: Degradacion, semilla: number): Cuadro {
+/**
+ * Semilla del ruido de sensor del cuadro `n` (≥ 1) de una escena: lo único que cambia entre
+ * dos cuadros consecutivos de la cámara quieta frente al sticker (spec 023, T4).
+ */
+export function semillaCuadro(semilla: number, n: number): number {
+  return (Math.imul(semilla, 0x9e3779b1) + Math.imul(n, 0x85ebca6b)) >>> 0
+}
+
+/**
+ * Cuadro con código. Sin `semillaCuadro`, el ruido de sensor sigue el PRNG de la escena (los
+ * cuadros de T1–T3, sin cambios); con ella, la escena es la misma y solo cambia ese ruido.
+ */
+export function generarConCodigo(
+  codigo: CodigoBanco,
+  ancho: number,
+  alto: number,
+  d: Degradacion,
+  semilla: number,
+  semillaRuido?: number,
+): Cuadro {
   const azar = crearAzar(semilla)
   const img = fondo(ancho, alto, azar)
   const modulo = d.modulo ?? moduloBase(ancho)
@@ -347,22 +373,27 @@ export function generarConCodigo(codigo: CodigoBanco, ancho: number, alto: numbe
   const cy = alto / 2 + entre(azar, -1, 1) * holguraY * 0.6
   pintarSticker(img, ancho, alto, sticker, cx, cy, angulo)
   const zona = { cx, cy, ancho: sticker.ancho - 2 * sticker.barraX, alto: sticker.barraAlto }
-  return { ancho, alto, luminancia: degradar(img, ancho, alto, d, azar, zona) }
+  const azarRuido = semillaRuido === undefined ? azar : crearAzar(semillaRuido)
+  return { ancho, alto, luminancia: degradar(img, ancho, alto, d, azar, zona, azarRuido) }
 }
 
-export function generarSinCodigo(tipo: SinCodigo, ancho: number, alto: number, semilla: number): Cuadro {
+/** Cuadro sin código; `semillaRuido` como en `generarConCodigo`. */
+export function generarSinCodigo(tipo: SinCodigo, ancho: number, alto: number, semilla: number, semillaRuido?: number): Cuadro {
   const azar = crearAzar(semilla)
   if (tipo === 'ruido') {
     const luminancia = new Uint8ClampedArray(ancho * alto)
     const media = entre(azar, 60, 190)
     const sigma = entre(azar, 20, 60)
-    for (let i = 0; i < luminancia.length; i++) luminancia[i] = Math.round(media + sigma * gaussRapido(azar))
+    const azarRuido = semillaRuido === undefined ? azar : crearAzar(semillaRuido)
+    for (let i = 0; i < luminancia.length; i++) luminancia[i] = Math.round(media + sigma * gaussRapido(azarRuido))
     return { ancho, alto, luminancia }
   }
   const img = fondo(ancho, alto, azar)
   const sticker = stickerSinCodigo(ancho, alto, tipo === 'texto', azar)
   pintarSticker(img, ancho, alto, sticker, ancho / 2, alto / 2, entre(azar, -8, 8))
-  return { ancho, alto, luminancia: degradar(img, ancho, alto, { ruido: entre(azar, 0, 10) }, azar, null) }
+  const ruido = entre(azar, 0, 10)
+  const azarRuido = semillaRuido === undefined ? azar : crearAzar(semillaRuido)
+  return { ancho, alto, luminancia: degradar(img, ancho, alto, { ruido }, azar, null, azarRuido) }
 }
 
 /** Sticker sin código: vacío, o lleno de renglones de «texto». */
@@ -405,6 +436,8 @@ export function casosBanco(): CasoBanco[] {
             alto,
             semilla: s,
             generar: () => generarConCodigo(codigo, ancho, alto, condicion.degradacion, s),
+            generarCuadro: (n) =>
+              generarConCodigo(codigo, ancho, alto, condicion.degradacion, s, n === 0 ? undefined : semillaCuadro(s, n)),
           })
         }
       }
@@ -421,6 +454,7 @@ export function casosBanco(): CasoBanco[] {
           alto,
           semilla: s,
           generar: () => generarSinCodigo(tipo, ancho, alto, s),
+          generarCuadro: (n) => generarSinCodigo(tipo, ancho, alto, s, n === 0 ? undefined : semillaCuadro(s, n)),
         })
       }
     }
