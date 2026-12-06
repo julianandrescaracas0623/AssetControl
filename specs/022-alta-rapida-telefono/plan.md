@@ -328,7 +328,7 @@ Ninguna tabla cambia. `GET /activos/codigos-parecidos` (admin y contador, sin pr
 
 - **T16:** pruebas primero en `backend/tests/test_activos_parecidos.py` (casos del req. 34: «0A1»/«A1», «000123»/«123», `codigo=000`, aislamiento entre tenants para los dos roles, sin `precio_compra`); y en `Verificar.test.tsx` contra el doble.
 - **T17:** orden del DOM de la foto con y sin sala y con dado de baja; con la caché del detalle vieja y relectura diferida, «Verificado» no muestra «0 de 1»; con relectura en error no hay fila.
-- **T18:** «Sin sala» es un enlace con nombre accesible; con sala, el texto de hoy; sin sesión, sin subtítulo.
+- **T18:** «Sin sala» es un enlace con nombre accesible «Sin sala, elegir sala» (contiene el texto visible, WCAG 2.5.3; las pruebas lo buscan con `{name: /Sin sala/}`); con sala, el texto de hoy; sin sesión, sin subtítulo.
 - Capturas a 375 y 1440 px en navegador real (skill `browser-qa`) en T17 y T18.
 
 ### Riesgos (C2)

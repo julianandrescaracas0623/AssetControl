@@ -409,7 +409,7 @@ Ninguna de producto, dominio o precios. H1 no exige una regla nueva de dominio: 
     - La regla «termina en lo escrito», el tope de 5, el filtro por tenant, el orden, la ausencia de precio, serial y nombre, y `400 codigo_invalido` no cambian. El doble de pruebas de la web (`web/src/test/catalogo.ts`) debe seguir la misma regla.
 35. Cuando se muestra Verificar con un activo que no está dado de baja, la web debe poner el bloque de foto (`FotoActivo`) **después de «Estado físico»** (y de su nota si la hay), no entre la tarjeta del activo y «Encontrada en», de modo que lo que se decide en cada activo quede arriba. Con un activo dado de baja, la pantalla no cambia (no hay nada que decidir). Opción elegida, de menor riesgo: mover el bloque existente; se descarta la fila compacta con miniatura porque exige un componente y un diseño nuevos para una pantalla que ya tiene la foto editable.
 36. Cuando la pantalla «Verificado» pinta el avance de la sala («N de M verificados»), la web no debe mostrar cifras anteriores a la verificación que se acaba de guardar. Hasta que el detalle de la sesión se haya releído después de guardar, no se pinta la fila de avance (o se pinta con la verificación recién guardada, a decisión del designer, siempre sin salto de diseño visible); al llegar el dato nuevo, se pinta una sola vez. Si la relectura falla, la fila no se muestra (no se pinta un dato viejo como actual).
-37. Cuando no hay sala de trabajo, la cabecera del conteo (subtítulo de `useCabeceraConteo`) debe decir «Sin sala», corto para que quepa a 375 px, y ser un enlace al lugar donde se elige la sala (Inicio del conteo, `/contar`, que ya trae el selector; el designer comprueba el destino y puede proponer otro dentro de `/contar/**`). Con sala, el subtítulo no cambia. Con sesión cerrada o sin sesión, no hay subtítulo, como hoy. «Escanear» no cambia.
+37. Cuando no hay sala de trabajo, la cabecera del conteo (subtítulo de `useCabeceraConteo`) debe decir «Sin sala», corto para que quepa a 375 px, y ser un enlace al lugar donde se elige la sala (Inicio del conteo, `/contar`, que ya trae el selector; el designer comprueba el destino y puede proponer otro dentro de `/contar/**`). El nombre accesible del enlace debe ser «Sin sala, elegir sala»: contiene el texto visible «Sin sala» (WCAG 2.5.3, etiqueta en el nombre) para que quien usa control por voz pueda activarlo diciéndolo (ajuste del 2026-12-06, ver «Ajuste C2-a»). Con sala, el subtítulo no cambia. Con sesión cerrada o sin sesión, no hay subtítulo, como hoy. «Escanear» no cambia.
 
 ### Criterios de aceptación del cambio
 
@@ -417,7 +417,7 @@ Ninguna de producto, dominio o precios. H1 no exige una regla nueva de dominio: 
 - Web (doble): los mismos casos de ceros y de `0A1`/`A1` contra `catalogo.ts`.
 - H5: en Verificar, con sala o sin ella, el bloque de foto aparece después de «Estado físico» en el orden del DOM y de Tab; con activo dado de baja, la posición no cambia; capturas a 375 px (la barra fija no tapa «Estado físico» y «Confirmar» sigue a la vista).
 - H6: con la caché del detalle con datos viejos («0 de 1»), tras guardar, la pantalla «Verificado» no muestra «0 de 1»: muestra «1 de 1» (o nada hasta tenerlo). Prueba con relectura lenta y con relectura en error.
-- H7: sin sala, el subtítulo dice «Sin sala», es un enlace con nombre accesible claro («Elegir sala»), y a 375 px no se corta; con sala, igual que hoy.
+- H7: sin sala, el subtítulo dice «Sin sala», es un enlace con nombre accesible «Sin sala, elegir sala» (contiene el texto visible; las pruebas lo buscan con `{name: /Sin sala/}`), y a 375 px no se corta; con sala, igual que hoy.
 - Comunes: `npm test`, `npm run lint`, `npm run typecheck`; `pytest` de los archivos tocados, `ruff check` y `ruff format --check` en T16; capturas con navegador real a 375 y 1440 px de H5–H7.
 
 ### Reglas de dominio del cambio
@@ -430,6 +430,10 @@ Ninguna de producto, dominio o precios. H1 no exige una regla nueva de dominio: 
 ### Hallazgo al verificar H6 (planner, 2026-12-06)
 
 Se leyó el código antes de pedir el arreglo. `useVerificar` invalida el detalle de la sesión en `onSuccess`, y `Guardado` (`Verificar.tsx:94-96`) pinta `useDetalleSesion(...)` en cuanto monta. Si el detalle estaba en caché (o inactivo: una consulta inactiva solo se marca vieja y no se relee hasta que alguien la monta), la primera pintura usa el dato **anterior** a la verificación y recién después llega la relectura. Es un error real de presentación (una ventana con «0 de 1» antes de «1 de 1»), no un artefacto del doble; con la API real dura lo que tarde la relectura, dentro de los 1,5 s antes de volver a la cámara. T17 lo reproduce primero con una prueba y lo mide con la API real.
+
+### Ajuste C2-a — nombre accesible del enlace «Sin sala» (2026-12-06)
+
+El reviewer de T18 halló que el nombre accesible «Elegir sala» no contiene el texto visible «Sin sala» (WCAG 2.5.3, Label in Name, nivel A): con control por voz, decir «Sin sala» no activa el enlace. Es un defecto de accesibilidad, no un cambio de producto ni de la intención del req. 37. El nombre pasa a «Sin sala, elegir sala»; mismo texto visible, mismo destino y mismo propósito. La T18 se reabre solo para este ajuste (ver `tasks.md`).
 
 ### Preguntas abiertas del cambio
 

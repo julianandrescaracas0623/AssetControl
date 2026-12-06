@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -319,5 +319,66 @@ describe('Escribir: ir al primer error (022-T2)', () => {
     fireEvent.change(campo, { target: { value: '00' } })
     expect(document.activeElement).toBe(boton)
     expect(vigilar.desplazados.length).toBe(antes)
+  })
+})
+
+// Spec 022, Cambio C2, T18 (req. 37, H7): sin sala, la cabecera decía «Elige dónde estás
+// cont…» (cortado a 375 px). Ahora dice «Sin sala» y es un enlace al Inicio del conteo,
+// donde está el selector. Con sala, el texto de siempre; sin sesión, sin subtítulo.
+describe('cabecera del conteo sin sala (022-T18)', () => {
+  const RUTAS = ['/contar/escanear', '/contar/escribir', '/contar/pendientes', '/contar/activo/000215']
+  const cabecera = () => screen.getByRole('banner')
+  // La cabecera se vuelve a montar al pasar de «cargando» al contenido: se relee en cada intento.
+  const enCabecera = <T,>(buscar: (c: ReturnType<typeof within>) => T) => waitFor(() => buscar(within(cabecera())))
+  beforeEach(() => {
+    lector.actual = lectorFalso()
+  })
+
+  it.each(RUTAS)('%s sin sala: «Sin sala» es un enlace «Sin sala, elegir sala» al Inicio del conteo', async (ruta) => {
+    abrir(ruta, { sala: null })
+    const enlace = await enCabecera((c) => c.getByRole('link', { name: /Sin sala/ }))
+    expect(enlace.textContent).toBe('Sin sala')
+    // WCAG 2.5.3 (Ajuste C2-a): el nombre accesible contiene el texto visible y es único en la pantalla.
+    expect(enlace.getAttribute('aria-label')).toBe('Sin sala, elegir sala')
+    expect(screen.getAllByRole('link', { name: /Sin sala/ })).toHaveLength(1)
+    expect(enlace.getAttribute('href')).toBe('/contar')
+    expect(cabecera().textContent).not.toContain('Elige dónde estás contando')
+    expect(within(cabecera()).getByText('Conteo nov 2026')).toBeTruthy()
+  })
+
+  it.each(RUTAS)('%s con sala: la ruta de la sala como texto, sin enlace', async (ruta) => {
+    abrir(ruta)
+    const sala = await enCabecera((c) => c.getByText('Administración'))
+    expect(sala.tagName).toBe('P')
+    expect(sala.closest('a')).toBeNull()
+    expect(within(cabecera()).queryByRole('link', { name: /Sin sala/ })).toBeNull()
+    expect(cabecera().textContent).not.toContain('Sin sala')
+  })
+
+  it.each(RUTAS.slice(0, 3))('%s sin sesión abierta: sin subtítulo ni enlace', async (ruta) => {
+    abrir(ruta, { conSesion: false, sala: null })
+    expect(await enCabecera((c) => c.getByText('Sin sesión abierta'))).toBeTruthy()
+    expect(within(cabecera()).queryByRole('link', { name: /Sin sala/ })).toBeNull()
+    expect(cabecera().textContent).not.toContain('Sin sala')
+    expect(within(cabecera()).getByRole('status').parentElement?.children).toHaveLength(1)
+  })
+
+  it('el enlace lleva al selector «Estás contando en» del Inicio', async () => {
+    const { router } = abrir('/contar/escribir', { sala: null })
+    fireEvent.click(await enCabecera((c) => c.getByRole('link', { name: /Sin sala/ })))
+    expect(await screen.findByRole('combobox', { name: 'Estás contando en' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/contar')
+  })
+
+  it('«Escanear» sigue activo sin sala: el Inicio lo ofrece y la cámara abre y lee', async () => {
+    const { router } = abrir('/contar', { sala: null })
+    const escanear = await screen.findByRole('link', { name: /Escanear/ })
+    expect(escanear.getAttribute('href')).toBe('/contar/escanear')
+    expect(escanear.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(escanear)
+    expect(await screen.findByText('Cámara activa')).toBeTruthy()
+    act(() => lector.actual!.leer('000215'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Impresora multifuncional' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/contar/activo/000215')
   })
 })
