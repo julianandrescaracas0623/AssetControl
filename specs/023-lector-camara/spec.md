@@ -88,6 +88,8 @@ Las cifras de los criterios con banco se fijan en T1 (línea base) y se confirma
 8. **A8 Compatibilidad.** Las pruebas existentes de `Escaner`, `lector`, el flujo de conteo y el diálogo del alta siguen verdes sin cambios en la API de `Escaner`; `npm test`, `lint`, `typecheck` y `build` en verde; el bundle principal no crece.
 
   Nota (T5, 2026-12-05): el bundle principal creció +266 B (1.051,45 → 1.051,71 kB) por el mapa de precarga de Vite y el cableado de `lector.ts`. Ningún módulo del lector está en él (req. 17 se cumple). Aceptado por el reviewer el 2026-12-05.
+
+  Nota (T6, 2026-12-05): tras la T6 el bundle principal creció además +3,52 kB (1.051,71 → 1.055,23 kB) por la interfaz nueva de `Escaner.tsx` (importado de forma estática, requisito de req. 11–15 y A7) y por `regionLectura.ts`, compartido por el visor y el bucle. Ningún código del motor, ZXing, `lectorBucle`, `lectorImagen`, `camara` ni `lectorAyuda` está en él (req. 17 se cumple). Aceptado por el reviewer el 2026-12-05; cargar el visor con `React.lazy` cambiaría tres pantallas y añadiría un viaje de red antes de la cámara.
 9. **A9 Prueba humana (pendiente del humano).** Guía en `tasks.md`: Android con Chrome e iPhone con Safari, luz baja y alta; mejora comparable con la línea de la 004 A6. Cierra la spec pero no bloquea la fusión de T1–T8.
 
 «Al 100 %» no es verificable: la spec promete la tasa del banco, la ausencia de falsos positivos y la guía de prueba humana, no una lectura perfecta con cualquier sticker.

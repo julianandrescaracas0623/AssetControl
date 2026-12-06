@@ -59,6 +59,37 @@ export function puntoEnCuadro(
   }
 }
 
+/**
+ * La región de lectura dibujada sobre la caja del visor (spec 023, T6; req. A7): la misma
+ * `regionDeLectura` llevada de píxeles del video a fracciones (0–1) de la caja, con la escala
+ * y el recorte de `object-cover`. Es el marco que pinta `Escaner`: lo que se ve es lo que se
+ * lee. Sin medidas del video todavía, se toma la caja como cuadro; sin ninguna, la franja
+ * central.
+ */
+export function marcoEnCaja(
+  videoAncho: number,
+  videoAlto: number,
+  cajaAncho: number,
+  cajaAlto: number,
+): { x: number; y: number; ancho: number; alto: number } {
+  if (!(cajaAncho > 0 && cajaAlto > 0)) {
+    cajaAncho = videoAncho > 0 && videoAlto > 0 ? videoAncho : 1
+    cajaAlto = videoAncho > 0 && videoAlto > 0 ? videoAlto : 1
+  }
+  if (!(videoAncho > 0 && videoAlto > 0)) {
+    videoAncho = cajaAncho
+    videoAlto = cajaAlto
+  }
+  const region = regionDeLectura(videoAncho, videoAlto, cajaAncho, cajaAlto)
+  const escala = Math.max(cajaAncho / videoAncho, cajaAlto / videoAlto)
+  return {
+    x: ((cajaAncho - videoAncho * escala) / 2 + region.x * escala) / cajaAncho,
+    y: ((cajaAlto - videoAlto * escala) / 2 + region.y * escala) / cajaAlto,
+    ancho: (region.ancho * escala) / cajaAncho,
+    alto: (region.alto * escala) / cajaAlto,
+  }
+}
+
 /** Cada cuántos intentos se lee el cuadro completo girado 90° en vez de la franja (req. 6). */
 export const GIRAR_CADA = 4
 

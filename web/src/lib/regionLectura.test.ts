@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ALTO_FRANJA, GIRAR_CADA, puntoEnCuadro, regionDeLectura, zonaDelIntento } from './regionLectura'
+import { ALTO_FRANJA, GIRAR_CADA, marcoEnCaja, puntoEnCuadro, regionDeLectura, zonaDelIntento } from './regionLectura'
 
 // Spec 023, req. 6: la región de lectura es la franja central (ancho completo, ~40 % del
 // alto) de lo que se VE en el visor; el <video> usa object-cover, así que se compensa el
@@ -67,5 +67,40 @@ describe('puntoEnCuadro', () => {
     expect(puntoEnCuadro(0.2, 0.7, 1920, 1080, 960, 540)).toEqual({ x: 0.2, y: 0.7 })
     expect(puntoEnCuadro(0.2, 0.7, 1920, 1080, 0, 0)).toEqual({ x: 0.2, y: 0.7 })
     expect(puntoEnCuadro(0.2, 0.7, 0, 0, 400, 400)).toEqual({ x: 0.2, y: 0.7 })
+  })
+})
+
+// Spec 023, T6 (A7): el marco del visor es la región de lectura llevada a la caja.
+describe('marcoEnCaja', () => {
+  it.each([
+    [1920, 1080, 343, 380],
+    [1920, 1080, 960, 540],
+    [1080, 1920, 1440, 600],
+    [640, 480, 560, 420],
+  ])('video %i×%i en caja %i×%i: franja central de ancho completo', (vw, vh, cw, ch) => {
+    const m = marcoEnCaja(vw, vh, cw, ch)
+    expect(m.x).toBeCloseTo(0, 10)
+    expect(m.ancho).toBeCloseTo(1, 10)
+    expect(m.y).toBeCloseTo((1 - ALTO_FRANJA) / 2, 10)
+    expect(m.alto).toBeCloseTo(ALTO_FRANJA, 10)
+  })
+
+  it('es la región de lectura con la escala y el recorte de object-cover', () => {
+    const [vw, vh, cw, ch] = [1920, 1080, 375, 600]
+    const r = regionDeLectura(vw, vh, cw, ch)
+    const escala = ch / vh
+    const m = marcoEnCaja(vw, vh, cw, ch)
+    expect(m.x * cw).toBeCloseTo((cw - vw * escala) / 2 + r.x * escala, 8)
+    expect(m.y * ch).toBeCloseTo(r.y * escala, 8)
+    expect(m.ancho * cw).toBeCloseTo(r.ancho * escala, 8)
+    expect(m.alto * ch).toBeCloseTo(r.alto * escala, 8)
+  })
+
+  it('sin medidas del video o de la caja, no da NaN: franja central', () => {
+    const casos: [number, number, number, number][] = [[0, 0, 0, 0], [0, 0, 343, 380], [1920, 1080, 0, 0]]
+    for (const args of casos) {
+      const m = marcoEnCaja(...args)
+      expect(m).toEqual({ x: 0, y: expect.closeTo(0.3, 10), ancho: 1, alto: expect.closeTo(0.4, 10) })
+    }
   })
 })
