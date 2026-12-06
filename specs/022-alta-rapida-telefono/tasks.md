@@ -404,7 +404,7 @@ En los dos escenarios queda por debajo de la meta de 30 s; el tiempo lo pone qui
 
 ### Hallazgos de la revisión del conteo (T8, req. 23)
 
-> Recorrido a 375 × 667 en Chromium (Playwright), rol contador, sesión abierta, API simulada con datos sintéticos (2026-11-30). Capturas en `capturas/conteo/` (ignoradas por git). Cada uno es una propuesta de `/sdd-change`. **Estado (2026-12-06):** H1–H3 hechos (C1, T11–T14). H5, H6 y H7 aprobados por el humano: cambio C2, T17 y T18. H4 y H8: mejoras futuras (ver «Mejoras futuras» al final).
+> Recorrido a 375 × 667 en Chromium (Playwright), rol contador, sesión abierta, API simulada con datos sintéticos (2026-11-30). Capturas en `capturas/conteo/` (ignoradas por git). Cada uno es una propuesta de `/sdd-change`. **Estado (2026-12-06):** H1–H3 hechos (C1, T11–T14). H5, H6 y H7 hechos (cambio C2: T17 738808a, T18 a7a4c30; docs en T19). H4 y H8: mejoras futuras (ver «Mejoras futuras» al final).
 
 | # | Pantalla | Problema (usuario con poca paciencia) | Propuesta de `/sdd-change` | Captura |
 |---|---|---|---|---|
@@ -705,6 +705,13 @@ Cuatro tareas, cada una de un día como máximo, con las pruebas primero. Requis
 - **Verificación:** lectura del diff contra `spec.md`; `rg -n "ceros|Sin sala" docs` encuentra las entradas. Sin comando de pruebas.
 - **Dependencia:** T16, T17, T18.
 - **Agente y revisión:** implementer; reviewer.
+- **Estado (2026-12-06):** hecha; reviewer APROBADO sin ajustes triviales; commit y push a `develop` en modo commit.
+- **Resultado (2026-12-06, implementer):** dos documentos y este `tasks.md`; `docs/adr/`, `docs/01`, `docs/02` y `docs/03` sin cambios; sin código.
+  - **`docs/07-casos-de-uso-y-modulos.md`:** CU-CAT-01, reglas: la regla de ceros solo con dígitos `0-9` y no solo ceros («123» ↔ «000123»; «0A1» no sugiere «A1»; «A1» sugiere «0A1» por «termina en»); se conserva «123» y «000123» siguen siendo códigos distintos. CU-VER-01: paso 6 (foto después de dónde y cómo está; avance de «Verificado» sin la cifra anterior) y alterno sin sala («Sin sala» enlace a `/contar`; «Escanear» no se bloquea).
+  - **`docs/08-diseno-visual.md`:** §3.2 fila `CountShell` (subtítulo texto o enlace; casos con sala, sin sala y sin sesión); §6.1 fila `/contar/pendientes` (pestañas por ubicación y H8 como mejora futura); §7.1 dos viñetas (cabecera sin sala con el enlace «Sin sala», nombre accesible «Sin sala, elegir sala», cobalto subrayado, 24 px con área táctil de 44 px, primer enlace de texto en una cabecera del conteo; «Escanear» no se bloquea) y mini boceto del encabezado sin sala; §7.2 viñetas «Orden de Verificar» (H5), «Avance de la sala en «Verificado»» (H6, con el hueco «Actualizando el avance…» que puede reaparecer en otra relectura) y H4 como mejora futura; §7.3 viñeta de la regla de ceros solo numérica.
+  - **Comprobado contra el código:** `backend/app/activos/service.py:153-160` (`solo_digitos` con `0-9`), `web/src/lib/conteo.ts:66,77` (`SIN_SALA`, subtítulo `undefined` sin sesión), `web/src/components/app/CountShell.tsx:89-100` (`h-6`, `text-primary` = `#2B50E0`, `underline`, `after:` para el área táctil), `web/src/routes/contar/Verificar.tsx:97-164` (`Guardado`, `isFetching`, `data-avance="releyendo"`) y `:341-417` (orden; foto bajo la tarjeta con dado de baja y en `SoloConsulta`).
+  - **No hay tabla de hallazgos en `docs/08`:** H5–H7 se marcan hechos en la nota de estado de «Hallazgos de la revisión del conteo» de este `tasks.md`; H4 y H8 quedan nombrados como mejora futura en `docs/08` §7.2 y §6.1.
+  - **Pruebas:** ninguna prueba lee `docs/` (búsqueda de `docs/` en `web/src` y `backend/tests`); `npm test` 113 archivos / 2014 pasan, 62 omitidas; `npm run lint` limpio. `rg -n "ceros|Sin sala" docs` encuentra las entradas nuevas.
 
 ### Mejoras futuras (fuera de la 022, decididas el 2026-12-06)
 
