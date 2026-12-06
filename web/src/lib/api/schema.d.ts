@@ -423,7 +423,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el texto (sugerencia; sin precio) */
+        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda (solo si el texto son dígitos) o termina en el texto (sugerencia; sin precio) */
         get: operations["codigosParecidos"];
         put?: never;
         post?: never;
@@ -3285,7 +3285,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. Sin precio para ningún rol. No busca por serial ni por nombre. */
+            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. La regla de ceros solo se aplica si el texto son solo dígitos 0-9 y no solo ceros («0A1» no encuentra «A1»). Sin precio para ningún rol. No busca por serial ni por nombre. */
             200: {
                 headers: {
                     [name: string]: unknown;

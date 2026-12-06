@@ -464,6 +464,14 @@ describe('doble de GET /activos/codigos-parecidos (022-T14)', () => {
     expect(await codigos('123', ['ZZZ'])).toEqual([])
   })
 
+  // Cambio C2 (req. 34): la regla de ceros solo vale si el texto son solo dígitos.
+  it('regla de ceros solo con texto numérico: «0A1» no encuentra «A1»; «A1» encuentra «0A1» por «termina en»', async () => {
+    expect(await codigos('0A1', ['0A1', 'A1'])).toEqual(['0A1'])
+    expect(await codigos('A1', ['0A1', 'A1'])).toEqual(['A1', '0A1'])
+    expect(await codigos('123', ['0A1', 'A1', '000123'])).toEqual(['000123'])
+    expect(await codigos('000123', ['123', '0A1'])).toEqual(['123'])
+  })
+
   it('un texto que no es un código responde 400 codigo_invalido', async () => {
     const { status, cuerpo } = await pedir('con espacio', ['000123'])
     expect(status).toBe(400)

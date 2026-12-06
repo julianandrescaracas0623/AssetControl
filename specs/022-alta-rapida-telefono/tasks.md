@@ -404,7 +404,7 @@ En los dos escenarios queda por debajo de la meta de 30 s; el tiempo lo pone qui
 
 ### Hallazgos de la revisión del conteo (T8, req. 23)
 
-> Recorrido a 375 × 667 en Chromium (Playwright), rol contador, sesión abierta, API simulada con datos sintéticos (2026-11-30). Capturas en `capturas/conteo/` (ignoradas por git). Ninguno se implementó: cada uno es una propuesta de `/sdd-change`.
+> Recorrido a 375 × 667 en Chromium (Playwright), rol contador, sesión abierta, API simulada con datos sintéticos (2026-11-30). Capturas en `capturas/conteo/` (ignoradas por git). Cada uno es una propuesta de `/sdd-change`. **Estado (2026-12-06):** H1–H3 hechos (C1, T11–T14). H5, H6 y H7 aprobados por el humano: cambio C2, T17 y T18. H4 y H8: mejoras futuras (ver «Mejoras futuras» al final).
 
 | # | Pantalla | Problema (usuario con poca paciencia) | Propuesta de `/sdd-change` | Captura |
 |---|---|---|---|---|
@@ -575,6 +575,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **403 `cambio_password_requerido`:** no se declara por ruta; `/activos/por-codigo` y `/activos/sugerencias` tampoco lo hacen. Lo cubre la descripción general de `openapi.yaml` (comprobación central para todo endpoint con `bearerAuth`).
 - **Deuda:** (a) collation: el orden alfabético dentro de cada grupo depende de la de la base; `collate("C")` lo fijaría (es de presentación). (b) Sin índice para «termina en»: escaneo por tenant, aceptable con una clínica. (c) Sin límite de tasa propio, igual que `GET /activos`.
 - **Duda de dominio para el humano:** la regla de ceros también empareja «0A1» con «A1». Cumple la letra del req. 31; si solo debe valer para códigos numéricos, `/sdd-change`.
+- **Resuelta (2026-12-06):** el humano decidió que la regla de ceros vale solo con códigos numéricos. Cambio C2, req. 34, tarea T16.
 
 ### T14 — H1 web: «¿Es alguno de estos?» antes de crear (req. 32, 33)
 
@@ -637,9 +638,69 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 ### Deuda conocida del cambio C1
 
 - Parecidos en el campo del código de las altas (`/contar/nuevo`, `/app/activos/nuevo`) y en el conteo de escritorio (`routes/contar/Escritorio.tsx`): fuera de este cambio.
-- H4 a H8: siguen como propuestas en «Hallazgos de la revisión del conteo».
+- H5, H6 y H7: pasan al cambio C2 (T17 y T18). H4 y H8 siguen como propuestas en «Hallazgos de la revisión del conteo» (ver «Mejoras futuras» al final).
 - El sufijo no usa índice (ver «Riesgos del cambio» en `spec.md`).
 - Deuda T6 (c), (d), (e), (f), (h) e (i): sin cambio.
+
+## Cambio C2 — Regla de ceros solo numérica y hallazgos H5–H7 (2026-12-06, `/sdd-change`)
+
+Cuatro tareas, cada una de un día como máximo, con las pruebas primero. Requisitos 34–37 en `spec.md`; diseño en `plan.md`, «Cambio C2». T16, T17 y T18 son independientes entre sí; T19 va al final. T17 y T18 no se agrupan con T16 (dominio y SQL). T17 agrupa H5 y H6 porque cumplen el criterio de `/feature` (mismo archivo de pantalla, `Verificar.tsx` y su prueba, sin dominio ni esquema). T18 queda aparte: toca el shell y varias pantallas (más de 3 archivos).
+
+### T16 — Regla de ceros solo para códigos numéricos (req. 34)
+
+- **Resultado:** `GET /activos/codigos-parecidos` aplica «sin ceros a la izquierda» solo si el texto son solo dígitos `0-9`; con cualquier otro carácter vale solo «termina en». El doble de la web sigue la misma regla.
+- **Archivos probables:** `backend/app/activos/service.py` (`codigos_parecidos`), `backend/tests/test_activos_parecidos.py`, `backend/openapi.yaml` (descripciones de `GET /activos/codigos-parecidos`, ~847 y ~859; sin cambio de esquema), `web/src/test/catalogo.ts` (doble, ~320-334), `web/src/routes/contar/Verificar.test.tsx` (casos contra el doble). Sin migración ni dependencias; `schema.d.ts` solo se regenera si cambian los comentarios del contrato (`npm run api:types`).
+- **Pruebas primero:** con «000123», «0123», «0A1», «A1» y «A-0123»: `codigo=123` → «0123», «000123», «A-0123» (no «0A1» ni «A1»); `codigo=0A1` → solo «0A1» (hoy devuelve también «A1»: la prueba falla); `codigo=A1` → «A1», «0A1» (por sufijo, el más corto primero); con «123» guardado, `codigo=000123` lo encuentra; `codigo=000` sin regla de ceros; las pruebas de T13 siguen verdes (orden por grupo, tope de 5, `_` literal, sin serial ni nombre, `400`/`401`, ninguna clave `precio_compra`); aislamiento: un «000123» o «0A1» del tenant B no aparece para el tenant A, admin ni contador. En la web, el mismo caso `0A1`/`A1` contra el doble.
+- **Criterio de terminado:** criterios de backend y de doble del cambio C2 en verde; sin SQL de texto; consulta en la `tenant_session`; el orden y los demás criterios de T13 intactos.
+- **Verificación:** `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_activos_parecidos.py tests/test_openapi.py tests/test_roles.py`, `uv run ruff check .`, `uv run ruff format --check .`; `cd web && npm test -- Verificar`, `npm run typecheck`.
+- **Dependencia:** ninguna.
+- **Agente y revisión:** implementer; reviewer + **security-reviewer (obligatorio: cambia una consulta SQL sobre `activo`; confirma tenant, rol y ausencia de precio)**. `domain-guardian` no aplica: la regla ya era una sugerencia (req. 33) y el cambio solo la acota; es opcional si el reviewer ve duda sobre código/serial.
+- **Resultado (2026-12-06, implementer, sin commit; pendiente de reviewer y security-reviewer):** `codigos_parecidos` calcula `sin_ceros` solo si el texto normalizado son solo `0-9` (comparación explícita, no `str.isdigit`, que acepta dígitos Unicode); si no, solo «termina en». Misma consulta, misma `tenant_session`, sin SQL de texto. Pruebas primero: 9 nuevas en `test_activos_parecidos.py` (datos A: «0A1», «A1», «135», «000135»; B: «0A1»); antes del cambio fallaban 2 (`codigo=0A1` devolvía «A1» y «0A1», admin y contador), después 43/43. «Con 123 guardado, 000123 lo encuentra» se probó con el par «135»/«000135» (añadir «123» a A cambiaría las pruebas de T13 con `codigo=123`). Doble `web/src/test/catalogo.ts` con la misma regla y caso nuevo en `Verificar.test.tsx` (falló antes, pasa después). `openapi.yaml` (summary y descripción del 200) y `schema.d.ts` regenerado (solo comentarios). Verificación: backend `test_activo*.py` + `test_openapi.py` + `test_roles.py` 503 pasan; ruff check y format --check limpios; web `npm test` 113 archivos / 1992 pasan, 62 omitidas; lint y typecheck limpios.
+
+### T17 — Verificar: foto después de «Estado físico» (H5) y avance sin cifras viejas (H6) (req. 35, 36)
+
+- **Resultado:** (H5) en Verificar, con el activo sin dar de baja, el bloque de foto va después de «Estado físico» y su nota; (H6) «Verificado» no muestra el avance anterior a la verificación guardada.
+- **Archivos probables:** `web/src/routes/contar/Verificar.tsx`, `web/src/routes/contar/Verificar.test.tsx`; si H6 se corrige en el hook, `web/src/lib/sesiones.ts` (`useVerificar`) o `useDetalleSesion` (máximo 3 archivos; si crece, se parte en dos tareas).
+- **Pruebas primero:** (H5) el orden del DOM: `FotoActivo` después de «Estado físico» con y sin sala; con dado de baja, sin cambio. (H6) primero **confirmar el error**: con el detalle en caché («0 de 1») y la relectura diferida, tras guardar la pantalla muestra «0 de 1» (la prueba falla); luego pasa con: no muestra «0 de 1» y muestra «1 de 1» al llegar la relectura; con la relectura en error no hay fila. Además, **con la API real** (backend local, datos sintéticos) el designer anota si la ventana se ve y cuánto dura; si con la API real no se reproduce de ningún modo, lo informa al coordinator antes de cambiar nada y se queda solo con la parte de la prueba que lo cubre.
+- **Criterio de terminado:** criterios H5 y H6 de `spec.md` en verde; capturas a 375 px en navegador real (Verificar con y sin sala, con la barra a la vista; «Verificado» con el avance correcto) y a 1440 px con puntero táctil; sin desborde horizontal; consola limpia; el `designer` anota en esta tarea lo que cambia respecto de `docs/08` (§7.2).
+- **Verificación:** `cd web && npm test -- Verificar conteoKit maquetas`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** ninguna.
+- **Agente y revisión:** designer; reviewer. No aplican `security-reviewer` ni `domain-guardian` (sin SQL, auth, roles, precios ni regla nueva).
+
+### T18 — Cabecera sin sala: «Sin sala» como enlace al selector (H7) (req. 37)
+
+- **Resultado:** sin sala, el subtítulo de la cabecera del conteo dice «Sin sala», cabe a 375 px y lleva al selector.
+- **Archivos probables:** `web/src/lib/conteo.ts` (`useCabeceraConteo`), el shell de las pantallas del teléfono (el componente que recibe `subtitulo`; el designer lo localiza), `web/src/routes/contar/Escanear.tsx`, `Escribir.tsx`, `Pendientes.tsx`, `Verificar.tsx` solo si hace falta, y sus pruebas (`conteoKit.test.tsx`, `Verificar.test.tsx`).
+- **Pruebas primero:** sin sala, el subtítulo es un enlace «Sin sala» con nombre accesible «Elegir sala» y apunta a `/contar`; con sala, el texto de hoy; sin sesión abierta, sin subtítulo; «Escanear» sigue activo sin sala.
+- **Criterio de terminado:** criterio H7 de `spec.md`; captura a 375 px de `/contar/escanear`, `/contar/escribir` y `/contar/pendientes` sin sala (texto sin cortar) y con sala; consola limpia; el `designer` anota lo que cambia respecto de `docs/08`.
+- **Verificación:** `cd web && npm test -- conteoKit Verificar maquetas`, `npm test`, `npm run lint`, `npm run typecheck`.
+- **Dependencia:** ninguna (en la práctica, después de T17 si ambos tocan `Verificar.tsx`).
+- **Agente y revisión:** designer; reviewer. Sin `security-reviewer` ni `domain-guardian`.
+
+### T19 — Docs del cambio C2 (después de T16–T18)
+
+- **Resultado:** `docs/07` y `docs/08` dicen lo que hace el código: parecidos de ceros solo para códigos numéricos («000123» y «123» sí; «0A1» no se empareja con «A1» por ceros pero «A1» sí encuentra «0A1» por «termina en»); foto de Verificar después de «Estado físico»; avance de «Verificado» sin cifras viejas; «Sin sala» como enlace, más lo que anoten el designer en T17 y T18. Mejoras futuras (H4, H8, parecidos en altas y escritorio) quedan nombradas como tales.
+- **Archivos probables:** `docs/07-casos-de-uso-y-modulos.md`, `docs/08-diseno-visual.md` (§7.1, §7.2, §7.3 y la mención de parecidos ~537), este `tasks.md` (inventario).
+- **Criterio de terminado:** el reviewer comprueba que cada texto coincide con el código y `spec.md`; que ningún texto dice que «123» y «000123» son el mismo código; que el diff no toca `docs/adr/`.
+- **Verificación:** lectura del diff contra `spec.md`; `rg -n "ceros|Sin sala" docs` encuentra las entradas. Sin comando de pruebas.
+- **Dependencia:** T16, T17, T18.
+- **Agente y revisión:** implementer; reviewer.
+
+### Mejoras futuras (fuera de la 022, decididas el 2026-12-06)
+
+- **H4, botón «Estoy en <ubicación esperada>».** Motivo: regla nueva de dominio (dónde queda encontrado un activo sin elegir sala); la decide el humano. Pendiente.
+- **H8, pestañas de Pendientes → selector con conteos.** Motivo: mejora de UX sin decisión; las pestañas funcionan con pocas salas. Pendiente.
+- **Parecidos en las altas (`/contar/nuevo`, `/app/activos/nuevo`) y en el conteo de escritorio (`Escritorio.tsx`).** Motivo: decisión del humano; el escritorio y las altas siguen sin consultar `codigos-parecidos`.
+
+### Pendiente de decisión (no incluidas en T16–T19)
+
+- (a) ¿Igualar «Confirmar» del conteo de escritorio (`Escritorio.tsx:1160`) al del teléfono (deuda (a) de T12)? **[PENDIENTE]**
+- (b) T4 (f) = T7 (b): ¿un «No aplica» tecleado se convierte a NULL en `_texto_opcional`? **[PENDIENTE]**
+- H1–H8 restantes que no figuran arriba: sin cambio.
+
+### Cierre de la spec 022
+
+- **No se marca cerrada.** El cierre sigue exigiendo «Pendiente del humano (C1)»: pruebas en teléfono real (iOS Safari y Android Chrome) y lector de pantalla (VoiceOver, TalkBack), más aprobar los cambios C1 y C2 y, tras T18, ver «Sin sala» y la foto reordenada en el teléfono real.
 
 ### Estado y prioridad (traído de MEMORY.md, 2026-11-30)
 

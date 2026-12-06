@@ -313,7 +313,7 @@ Capturas de T6 y T8: navegador real a 375 y 1440 px, consola limpia, en `specs/0
     | Criterio | Estado | Evidencia |
     |---|---|---|
     | A1 no regresión | cumplido | `npm run banco` verde (A1 estricto por condición, `≥ LINEA_BASE`), T4 «Correcciones» |
-    | A2 mejora | **no cumplido** | moderadas 90 % en conjunto, pero `sobreexpuesta_2` 83 % e `inclinada_10` 67 %; total 54 % → 62 % (+7,7, pide +15). Decisión de `zxing-wasm` pospuesta a A9 (humano, T4); la spec no se cierra hasta entonces |
+    | A2 mejora | **no cumplido, documentado** (decisión del humano, 2026-12-06) | moderadas 90 % en conjunto, pero `sobreexpuesta_2` 83 % e `inclinada_10` 67 %; total 54 % → 62 % (+7,7, pide +15). El banco sintético es solo referencia: lo que decide es A9 con teléfonos reales. No hay más tareas de optimización antes de A9. Si el iPhone lee menos de 8 de 10 con luz normal en A9, se abre un `/sdd-change` para `zxing-wasm`; la spec no se cierra hasta A9 |
     | A3 falsos positivos | cumplido | 0 lecturas en los 36 cuadros sin código (banco); 0 lecturas en el video sin código en el navegador |
     | A4 captura | cumplido | `camara.test.ts` (T2) en la suite verde |
     | A5 motor | cumplido (con el límite conocido aceptado) | `lectorMotor.test.ts`; banco con «0 erróneas salvo la conocida» |

@@ -316,11 +316,12 @@ export function crearCatalogo(
     // Spec 022, T14 (req. 31): las dos reglas del servidor en pequeño. Primero los que
     // coinciden sin ceros a la izquierda, después los que terminan en el texto; dentro de
     // cada grupo, el más corto y luego alfabético; hasta 5. Sin precio, serial ni nombre
-    // en la búsqueda, para ningún rol.
+    // en la búsqueda, para ningún rol. Cambio C2 (req. 34): la regla de ceros solo vale si
+    // el texto son solo dígitos; con otro carácter, solo «termina en».
     if (ruta0 === '/api/activos/codigos-parecidos' && metodo === 'GET') {
       const codigo = (q.get('codigo') ?? '').trim().toUpperCase()
       if (!/^[A-Z0-9._/-]{1,40}$/.test(codigo)) return errorApi(400, 'codigo_invalido', 'El texto no tiene el formato de un código.')
-      const sinCeros = codigo.replace(/^0+/, '')
+      const sinCeros = /^[0-9]+$/.test(codigo) ? codigo.replace(/^0+/, '') : ''
       const grupo = (a: Activo) => (sinCeros !== '' && a.codigo.replace(/^0+/, '') === sinCeros ? 0 : a.codigo.endsWith(codigo) ? 1 : null)
       const parecidos = activos
         .flatMap((a) => {

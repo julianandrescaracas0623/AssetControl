@@ -1,6 +1,6 @@
 # Spec 022 — Alta rápida en el teléfono
 
-**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1–T9 HECHAS (código y docs completos, 95274e8); Cambio C1 (T10–T15) aprobado por el humano el 2026-11-30.
+**Estado:** G1–G3 aprobadas por el humano el 2026-11-29. T1–T9 HECHAS (código y docs completos, 95274e8); Cambio C1 (T10–T15) aprobado por el humano el 2026-11-30; T10–T15 hechas. Cambio C2 (T16–T19) decidido por el humano el 2026-12-06 (ver al final); **la spec no se cierra**: sigue exigiendo C1 del humano (teléfono real y lector de pantalla).
 
 La spec cambia comportamiento ya documentado: el significado de `subtipo` (docs/03, P8 de docs/05), lo que copia «Copiar de un parecido» (CU-CAT-03, docs/08 §7.3) y lo que conserva «Guardar y registrar otro» (spec 015, Q9 = A). Por eso las compuertas las aprobó el humano y no el coordinator. Las dos preguntas de producto y dominio (P-022-1 y P-022-2) las cerró el humano el 2026-11-29 (ver «Decisiones del humano»). Sin migraciones y sin dependencias nuevas. El único cambio de backend es el texto «No aplica» en el Excel de la lista de activos.
 
@@ -309,7 +309,7 @@ Precisiones, no preguntas:
 #### H1 — Código incompleto en «No encontramos ese código» (`/contar/activo/:codigo`)
 
 31. Cuando la web pide `GET /activos/codigos-parecidos?codigo=<texto>`, el servidor debe responder hasta 5 activos **de la clínica de quien pide** cuyo código se parece al texto normalizado (`normalizar_codigo`), por una de dos reglas:
-    - **sin ceros a la izquierda:** el código sin ceros a la izquierda es igual al texto sin ceros a la izquierda («123» encuentra «000123» y «0123»; «000123» encuentra «123»). La regla no se aplica si el texto es solo ceros;
+    - **sin ceros a la izquierda:** el código sin ceros a la izquierda es igual al texto sin ceros a la izquierda («123» encuentra «000123» y «0123»; «000123» encuentra «123»). La regla no se aplica si el texto es solo ceros. **(Acotada por el cambio C2, req. 34: solo se aplica si el texto son solo dígitos.)**
     - **termina en lo escrito:** el código termina en el texto («123» encuentra «A-0123» y «000123»).
     - Orden: primero los de la primera regla, después los de la segunda; dentro de cada grupo, el código más corto primero y después en orden alfabético. Sin repetidos.
     - Cada fila lleva `id`, `codigo`, `nombre`, `estado` y `ubicacion` (`id` y `ruta`). **Ninguna lleva precio, para ningún rol** (P13). No se busca por serial ni por nombre.
@@ -375,3 +375,62 @@ Ninguna de producto, dominio o precios. H1 no exige una regla nueva de dominio: 
 - Req. 26: tras un `200` con cambios, se sigue el camino de éxito con lo guardado y se nombran los campos no guardados. Descartado: dejar al usuario en el formulario con sus cambios, porque el `id` ya está usado y cada «Guardar» volvería a devolver lo mismo.
 - Req. 30 (H3): «Confirmar» activo que lleva al selector, en lugar de una nota en la barra. Motivos: reutiliza la pieza de T1 y cumple el req. 3 (mismo comportamiento que cualquier formulario con obligatorios); un botón deshabilitado no explica nada al lector de pantalla ni recibe el foco; y a 375 px la barra no tiene sitio para una nota sin crecer, y aun con la nota el usuario tendría que subir a buscar el selector.
 - Req. 31: los parecidos incluyen activos dados de baja (marcados), porque un sticker de un activo dado de baja que reaparece también es «ese activo».
+
+## Cambio C2 — Regla de ceros solo numérica y hallazgos H5–H7 del conteo (2026-12-06)
+
+**Estado:** decidido por el humano el 2026-12-06 (`/sdd-change`); escrito por el planner. Tareas T16–T19 en `tasks.md`; diseño en `plan.md`, sección «Cambio C2». Sin migraciones, sin dependencias, sin cambio de esquema ni de contrato salvo el texto de la descripción de `GET /activos/codigos-parecidos`.
+
+**Origen.** Decisiones del humano del 2026-12-06 sobre la duda de dominio de T13 y sobre los hallazgos H4–H8 de la revisión del conteo (T8, req. 23).
+
+### Alcance del cambio
+
+**Incluye:**
+
+- Acotar la regla de ceros de los códigos parecidos a códigos numéricos (req. 34).
+- H5: foto de Verificar fuera de lo que se decide en cada activo (req. 35).
+- H6: avance de la sala correcto al instante en «Verificado» (req. 36).
+- H7: cabecera del conteo sin sala, corta y enlazada al selector (req. 37).
+- Docs del cambio (T19).
+
+**No incluye (mejoras futuras documentadas, con motivo):**
+
+- **H4, botón «Estoy en <ubicación esperada>».** Es una regla nueva de dominio (dónde queda encontrado un activo sin que la persona elija sala): la decide el humano. No hay decisión; queda como propuesta en la tabla «Hallazgos de la revisión del conteo».
+- **H8, pestañas de Pendientes → selector con conteos.** Mejora de UX sin decisión del humano; con pocas salas las pestañas funcionan. Queda como propuesta.
+- **Parecidos en las altas** (`/contar/nuevo`, `/app/activos/nuevo`) **y en el conteo de escritorio** (`Escritorio.tsx`). Decisión del humano del 2026-12-06: fuera de la 022. Hoy la rama «no existe» del escritorio y los campos de código de las altas no consultan `codigos-parecidos`.
+- **Pendientes de decisión (no se implementan):** (a) igualar «Confirmar» del conteo de escritorio (`Escritorio.tsx:1160`, hoy `disabled={!encontrada}`) al del teléfono (deuda (a) de T12); (b) si un «No aplica» tecleado se convierte a NULL en `_texto_opcional` (T4 (f) = T7 (b)). El humano no los decidió el 2026-12-06.
+- Cambiar `normalizar_codigo`, la unicidad o el formato del código; bloquear el alta con parecidos; migraciones; `docs/adr/`.
+
+### Requisitos (EARS) del cambio
+
+34. Cuando el servidor calcula los códigos parecidos (req. 31), la regla de «sin ceros a la izquierda» debe aplicarse solo si el texto normalizado está formado únicamente por dígitos `0-9` (y, como antes, no es solo ceros). Con un texto que tiene cualquier otro carácter, solo vale la regla «termina en lo escrito». Consecuencias, para fijarlas en pruebas:
+    - «000123» y «123» siguen emparejándose en los dos sentidos.
+    - El texto «0A1» ya **no** encuentra «A1» (la regla de ceros no aplica y «A1» no termina en «0A1»).
+    - El texto «A1» sigue encontrando «0A1», pero **por la regla de «termina en»** (grupo 2, después de los de ceros), no por la de ceros; el orden entre grupos y dentro de cada grupo no cambia.
+    - La regla «termina en lo escrito», el tope de 5, el filtro por tenant, el orden, la ausencia de precio, serial y nombre, y `400 codigo_invalido` no cambian. El doble de pruebas de la web (`web/src/test/catalogo.ts`) debe seguir la misma regla.
+35. Cuando se muestra Verificar con un activo que no está dado de baja, la web debe poner el bloque de foto (`FotoActivo`) **después de «Estado físico»** (y de su nota si la hay), no entre la tarjeta del activo y «Encontrada en», de modo que lo que se decide en cada activo quede arriba. Con un activo dado de baja, la pantalla no cambia (no hay nada que decidir). Opción elegida, de menor riesgo: mover el bloque existente; se descarta la fila compacta con miniatura porque exige un componente y un diseño nuevos para una pantalla que ya tiene la foto editable.
+36. Cuando la pantalla «Verificado» pinta el avance de la sala («N de M verificados»), la web no debe mostrar cifras anteriores a la verificación que se acaba de guardar. Hasta que el detalle de la sesión se haya releído después de guardar, no se pinta la fila de avance (o se pinta con la verificación recién guardada, a decisión del designer, siempre sin salto de diseño visible); al llegar el dato nuevo, se pinta una sola vez. Si la relectura falla, la fila no se muestra (no se pinta un dato viejo como actual).
+37. Cuando no hay sala de trabajo, la cabecera del conteo (subtítulo de `useCabeceraConteo`) debe decir «Sin sala», corto para que quepa a 375 px, y ser un enlace al lugar donde se elige la sala (Inicio del conteo, `/contar`, que ya trae el selector; el designer comprueba el destino y puede proponer otro dentro de `/contar/**`). Con sala, el subtítulo no cambia. Con sesión cerrada o sin sesión, no hay subtítulo, como hoy. «Escanear» no cambia.
+
+### Criterios de aceptación del cambio
+
+- Backend, con «000123», «0123», «0A1», «A1» y «A-0123» en el tenant A: `codigo=123` devuelve «0123», «000123» (ceros) y «A-0123» (sufijo) en ese orden y no «0A1» ni «A1»; con «123» guardado (en otra prueba), `codigo=000123` lo encuentra; `codigo=A1` devuelve «A1» y «0A1» (los dos por «termina en», más corto primero) y no «A-0123»; `codigo=0A1` devuelve solo «0A1» y **no** «A1»; `codigo=000` sin regla de ceros. Aislamiento entre tenants y ninguna clave `precio_compra`, como en T13.
+- Web (doble): los mismos casos de ceros y de `0A1`/`A1` contra `catalogo.ts`.
+- H5: en Verificar, con sala o sin ella, el bloque de foto aparece después de «Estado físico» en el orden del DOM y de Tab; con activo dado de baja, la posición no cambia; capturas a 375 px (la barra fija no tapa «Estado físico» y «Confirmar» sigue a la vista).
+- H6: con la caché del detalle con datos viejos («0 de 1»), tras guardar, la pantalla «Verificado» no muestra «0 de 1»: muestra «1 de 1» (o nada hasta tenerlo). Prueba con relectura lenta y con relectura en error.
+- H7: sin sala, el subtítulo dice «Sin sala», es un enlace con nombre accesible claro («Elegir sala»), y a 375 px no se corta; con sala, igual que hoy.
+- Comunes: `npm test`, `npm run lint`, `npm run typecheck`; `pytest` de los archivos tocados, `ruff check` y `ruff format --check` en T16; capturas con navegador real a 375 y 1440 px de H5–H7.
+
+### Reglas de dominio del cambio
+
+- **El código no se normaliza más** y **un parecido es una sugerencia** (req. 33): el cambio solo reduce las sugerencias de ceros a los códigos numéricos; «123» y «000123» siguen siendo códigos distintos.
+- **El serial no deduplica** y **P13 (sin precio)**: sin cambio.
+- **Tenant:** T16 modifica una consulta SQL sobre `activo`; mantiene la sesión del tenant (RLS y `with_loader_criteria`) y su prueba de aislamiento.
+- H5–H7 no introducen ninguna regla de negocio. H6 corrige presentación: el servidor ya cuenta la verificación guardada (la web la relee al guardar).
+
+### Hallazgo al verificar H6 (planner, 2026-12-06)
+
+Se leyó el código antes de pedir el arreglo. `useVerificar` invalida el detalle de la sesión en `onSuccess`, y `Guardado` (`Verificar.tsx:94-96`) pinta `useDetalleSesion(...)` en cuanto monta. Si el detalle estaba en caché (o inactivo: una consulta inactiva solo se marca vieja y no se relee hasta que alguien la monta), la primera pintura usa el dato **anterior** a la verificación y recién después llega la relectura. Es un error real de presentación (una ventana con «0 de 1» antes de «1 de 1»), no un artefacto del doble; con la API real dura lo que tarde la relectura, dentro de los 1,5 s antes de volver a la cámara. T17 lo reproduce primero con una prueba y lo mide con la API real.
+
+### Preguntas abiertas del cambio
+
+Ninguna de producto, dominio ni precios para T16–T19. Quedan **[PENDIENTE] de decisión del humano** (fuera de este cambio, no bloquean T16–T19): (a) «Confirmar» del escritorio igual al del teléfono; (b) «No aplica» tecleado → NULL; (c) H4 y H8. Decisión del planner revisable: en req. 37 el enlace va a `/contar`; la regla del humano fue «que sea enlace al selector».

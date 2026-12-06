@@ -192,7 +192,7 @@ Todo en la web. El servidor del alta no cambia.
 
 - normaliza con `normalizar_codigo`; `None` → `CodigoInvalido`;
 - consulta ORM sobre `Activo` en la `tenant_session` (RLS y `with_loader_criteria`), sin SQL de texto:
-  - regla de ceros: `func.ltrim(Activo.codigo, "0") == codigo.lstrip("0")`, solo si `codigo.lstrip("0")` no es vacío;
+  - regla de ceros: `func.ltrim(Activo.codigo, "0") == codigo.lstrip("0")`, solo si `codigo.lstrip("0")` no es vacío **y el texto son solo dígitos `0-9`** (cambio C2, req. 34, T16);
   - regla del sufijo: `Activo.codigo.endswith(codigo, autoescape=True)` (el `_` es válido en un código y sería comodín en `LIKE`);
   - orden: grupo (0 para la regla de ceros, 1 para el sufijo) con `case`, `func.length(Activo.codigo)`, `Activo.codigo`; `limit(5)`;
 - arma cada fila con `id`, `codigo`, `nombre`, `estado` y `ubicacion` (`id`, `ruta` con `_ruta`), nunca con `vista` (que puede llevar precio).
@@ -308,3 +308,38 @@ Los de `spec.md`, «Riesgos del cambio». Uno más de implementación:
 - **`id` nuevo cuando el usuario cambia el código tras un fallo.** Si el primer intento sí llegó, quedarían dos activos. Se mantiene el `id` y se resuelve con `GET /activos/{id}` (req. 27).
 - **Nota en la barra para H3** («Elige dónde estás contando para confirmar»). No reutiliza la pieza de T1, ocupa sitio en la barra a 375 px y no lleva al selector.
 - **Un código de error nuevo en el servidor para «`id` usado con otro código».** Pediría cambiar el contrato del alta; el req. 27 lo resuelve con una lectura que ya existe.
+
+## Cambio C2 — Regla de ceros solo numérica y hallazgos H5–H7 (2026-12-06)
+
+**Estado:** decidido por el humano el 2026-12-06. Requisitos 34–37 en `spec.md`, sección «Cambio C2». Tareas T16–T19. Sin migraciones, sin esquema, sin dependencias.
+
+### Arquitectura
+
+- **T16 (req. 34), backend y doble.** En `codigos_parecidos` (`backend/app/activos/service.py`) la rama `sin_ceros` pasa a exigir que `normalizado` sea solo `0-9` (comprobación ASCII, p. ej. `re.fullmatch(r"[0-9]+", normalizado)`, no `str.isdigit`, que acepta dígitos Unicode). Si no lo es, `coincide = sufijo` y `grupo = literal(1)`, igual que hoy con «solo ceros». Un texto numérico implica que el código emparejado por `ltrim` también lo es. Misma consulta ORM en la `tenant_session`; sin SQL de texto. `web/src/test/catalogo.ts` (línea ~323) aplica la misma condición para que el doble no diverja. Se actualizan las descripciones de `backend/openapi.yaml` (~847, ~859) y la docstring/cabecera de las pruebas.
+- **T17 (req. 35 y 36), `web/src/routes/contar/Verificar.tsx`.** H5: se mueve la línea `<FotoActivo activo={activo} editable={!deBaja} />` (hoy debajo de `AssetCard`) a después de `EstadoFisico` y la nota, solo cuando `!deBaja`; con `deBaja` queda donde está. H6: `Guardado` deja de pintar la fila mientras el detalle esté releyéndose tras guardar (`detalle.isFetching` o dato anterior a la verificación); si la relectura falla, no hay fila. Alternativa elegida para el diseño final: la del designer, con la prueba primero.
+- **T18 (req. 37), `web/src/lib/conteo.ts` y la cabecera.** `useCabeceraConteo` devuelve «Sin sala» cuando hay sesión y no hay sala; el subtítulo pasa a poder ser un enlace (hoy es un texto) en el shell de las pantallas del teléfono (`Escanear`, `Escribir`, `Pendientes`, `Verificar`). Toca más de tres archivos: no cumple el criterio de `/feature`.
+- **T19, docs.** `docs/07` y `docs/08` (parecidos solo con ceros numéricos; posición de la foto; «Sin sala» y el avance).
+
+### Tablas afectadas, endpoints, permisos y migraciones
+
+Ninguna tabla cambia. `GET /activos/codigos-parecidos` (admin y contador, sin precio) cambia solo su comportamiento y su descripción. Sin migraciones ni dependencias.
+
+### Estrategia de pruebas (C2)
+
+- **T16:** pruebas primero en `backend/tests/test_activos_parecidos.py` (casos del req. 34: «0A1»/«A1», «000123»/«123», `codigo=000`, aislamiento entre tenants para los dos roles, sin `precio_compra`); y en `Verificar.test.tsx` contra el doble.
+- **T17:** orden del DOM de la foto con y sin sala y con dado de baja; con la caché del detalle vieja y relectura diferida, «Verificado» no muestra «0 de 1»; con relectura en error no hay fila.
+- **T18:** «Sin sala» es un enlace con nombre accesible; con sala, el texto de hoy; sin sesión, sin subtítulo.
+- Capturas a 375 y 1440 px en navegador real (skill `browser-qa`) en T17 y T18.
+
+### Riesgos (C2)
+
+- **«0A1» seguirá apareciendo con el texto «A1»** por la regla de «termina en»; es lo esperado (req. 34). Quien espere que desaparezca del todo debe decirlo.
+- **H5 reordena una pantalla de uso intenso**: la foto, antes de 130 px sobre la decisión, queda abajo y se ve menos; es el costo pedido. Se verifica que «Confirmar» y el campo de estado queden a la vista a 375 × 667.
+- **H6 y el avance de la ubicación**: hay que cuidar que la fila no «salte» al llegar el dato.
+- **T18** cambia el tipo del subtítulo del shell: se revisan todas las pantallas que lo usan.
+
+### Alternativas descartadas (C2)
+
+- **Fila compacta con miniatura para H5**: un componente y un diseño nuevos; mover el bloque existente cumple el objetivo con menos riesgo.
+- **Actualización optimista del avance (sumar 1 en caché) para H6**: inventaría una cifra que el servidor calcula (constitución 3) y fallaría con una verificación repetida del mismo activo (cuenta una vez). Se espera el dato del servidor.
+- **Aplicar la regla de ceros también a códigos alfanuméricos con «prefijo cero»**: es justo lo que el humano descartó.

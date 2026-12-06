@@ -132,6 +132,11 @@ def datos(par_app) -> dict:
         "A88",
         "B88",
         "C88",
+        # Cambio C2 (req. 34): la regla de ceros solo con texto de dígitos.
+        "0A1",
+        "A1",
+        "135",
+        "000135",
     ]
     for codigo in codigos_a:
         ids[codigo] = _alta(client, ADMIN, cat_a, codigo, box=codigo == "A-0123")
@@ -150,6 +155,7 @@ def datos(par_app) -> dict:
     ids_b = {codigo: _alta(client, ADMIN_OTRO, cat_b, codigo) for codigo in ("000123", "000789")}
     # Mismos nombres de ubicación que en A («Sede › Sala › Box»): no cruzan por el JOIN.
     ids_b["0314"] = _alta(client, ADMIN_OTRO, cat_b, "0314", box=True)
+    ids_b["0A1"] = _alta(client, ADMIN_OTRO, cat_b, "0A1")
     return {"a": ids, "b": ids_b, "cat_a": cat_a, "cat_b": cat_b}
 
 
@@ -350,3 +356,66 @@ def test_platform_token_is_401(client, datos):
         assert response.status_code == 401
         assert response.get_json()["error"]["code"] == "no_autenticado"
         assert "parecidos" not in response.get_json()
+
+
+# --- Cambio C2, T16 (req. 34): regla de ceros solo con texto de dígitos ----------------
+
+
+@pytest.mark.parametrize("headers", [ADMIN, CONTADOR], ids=["admin", "contador"])
+def test_alphanumeric_text_does_not_apply_the_zero_rule(client, datos, headers):
+    """«0A1» ya no encuentra «A1»: la regla de ceros no aplica y «A1» no termina en
+    «0A1». Solo sale «0A1» del propio tenant."""
+    filas = parecidos(client, "0A1", headers)
+    assert [(f["id"], f["codigo"]) for f in filas] == [(datos["a"]["0A1"], "0A1")]
+
+
+@pytest.mark.parametrize("headers", [ADMIN, CONTADOR], ids=["admin", "contador"])
+def test_alphanumeric_text_still_finds_by_suffix(client, datos, headers):
+    """«A1» sigue encontrando «0A1», pero por «termina en» (el más corto primero)."""
+    filas = parecidos(client, "A1", headers)
+    assert [(f["id"], f["codigo"]) for f in filas] == [
+        (datos["a"]["A1"], "A1"),
+        (datos["a"]["0A1"], "0A1"),
+    ]
+
+
+def test_numeric_text_does_not_find_alphanumeric_codes(client, datos):
+    """«123» no encuentra «0A1» ni «A1» (ni por ceros ni por sufijo)."""
+    resultado = codigos(client, "123")
+    assert "0A1" not in resultado
+    assert "A1" not in resultado
+    assert resultado == ["0123", "000123", "A-0123"]
+
+
+def test_numeric_zero_rule_still_works_both_ways(client, datos):
+    """«000135» y «135» siguen emparejándose en los dos sentidos (grupo de ceros, el más
+    corto primero)."""
+    assert codigos(client, "135") == ["135", "000135"]
+    assert codigos(client, "000135") == ["135", "000135"]
+    assert codigos(client, "000456") == ["456"]
+
+
+def test_only_zeros_still_skips_the_zero_rule_after_c2(client, datos):
+    assert codigos(client, "000") == ["000", "1000"]
+    assert codigos(client, "0") == ["0", "00", "000", "1000"]
+
+
+@pytest.mark.parametrize("headers", [ADMIN, CONTADOR], ids=["admin", "contador"])
+def test_other_tenant_0a1_is_invisible(client, datos, headers):
+    """El «0A1» y el «000123» del tenant B no aparecen para A, ni admin ni contador."""
+    ajenos = set(datos["b"].values())
+    for texto in ("0A1", "A1", "123", "000123"):
+        filas = parecidos(client, texto, headers)
+        assert not ajenos & {f["id"] for f in filas}
+        cuerpo = client.get(RUTA, query_string={"codigo": texto}, headers=headers)
+        assert "precio" not in cuerpo.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("headers", [ADMIN_OTRO, CONTADOR_OTRO], ids=["admin", "contador"])
+def test_other_tenant_sees_only_its_own_0a1(client, datos, headers):
+    assert [(f["id"], f["codigo"]) for f in parecidos(client, "0A1", headers)] == [
+        (datos["b"]["0A1"], "0A1")
+    ]
+    assert [(f["id"], f["codigo"]) for f in parecidos(client, "A1", headers)] == [
+        (datos["b"]["0A1"], "0A1")
+    ]
