@@ -313,6 +313,25 @@ export function crearCatalogo(
       const a = activos.find((x) => x.codigo === codigo)
       return a ? json(200, { activo: conFoto(a) }) : errorApi(404, 'no_encontrado', 'El recurso no existe.')
     }
+    // Spec 022, T14 (req. 31): las dos reglas del servidor en pequeño. Primero los que
+    // coinciden sin ceros a la izquierda, después los que terminan en el texto; dentro de
+    // cada grupo, el más corto y luego alfabético; hasta 5. Sin precio, serial ni nombre
+    // en la búsqueda, para ningún rol.
+    if (ruta0 === '/api/activos/codigos-parecidos' && metodo === 'GET') {
+      const codigo = (q.get('codigo') ?? '').trim().toUpperCase()
+      if (!/^[A-Z0-9._/-]{1,40}$/.test(codigo)) return errorApi(400, 'codigo_invalido', 'El texto no tiene el formato de un código.')
+      const sinCeros = codigo.replace(/^0+/, '')
+      const grupo = (a: Activo) => (sinCeros !== '' && a.codigo.replace(/^0+/, '') === sinCeros ? 0 : a.codigo.endsWith(codigo) ? 1 : null)
+      const parecidos = activos
+        .flatMap((a) => {
+          const g = grupo(a)
+          return g === null ? [] : [{ a, g }]
+        })
+        .sort((x, y) => x.g - y.g || x.a.codigo.length - y.a.codigo.length || (x.a.codigo < y.a.codigo ? -1 : x.a.codigo > y.a.codigo ? 1 : 0))
+        .slice(0, 5)
+        .map(({ a }) => ({ id: a.id, codigo: a.codigo, nombre: a.nombre, estado: a.estado, ubicacion: { id: a.ubicacion.id, ruta: a.ubicacion.ruta } }))
+      return json(200, { parecidos })
+    }
     if (ruta0 === '/api/activos/sugerencias' && metodo === 'GET') {
       const campo = q.get('campo') as 'nombre' | 'marca' | 'modelo' | 'subtipo'
       const texto = (q.get('q') ?? '').toLowerCase()

@@ -1,4 +1,4 @@
-import { Archive, ArrowLeftRight, Camera, Check, CircleAlert, History, Info, Lock, MapPin, Plus, RefreshCw, ScanBarcode, SearchX, TriangleAlert } from 'lucide-react'
+import { Archive, ArrowLeftRight, Camera, Check, ChevronRight, CircleAlert, History, Info, Lock, MapPin, Plus, RefreshCw, ScanBarcode, SearchX, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -6,12 +6,13 @@ import { AssetCard } from '@/components/app/AssetCard'
 import { EstadoFoto } from '@/components/app/CampoFoto'
 import { FotoActivo } from '@/components/app/FotoActivo'
 import { CountShell } from '@/components/app/CountShell'
+import { EstadoActivoBadge } from '@/components/app/EstadoActivoBadge'
 import { LocationPicker } from '@/components/app/LocationPicker'
 import { CodigoNoEncontrado, Mensaje } from '@/components/app/MensajeConteo'
 import type { EstadoRed } from '@/components/app/NetworkStatus'
 import { OtraUbicacion } from '@/components/app/OtraUbicacion'
 import { Aviso, Boton, Campo, Estado, ListaDatos, MarcoCampo, Panel, Progreso, Tecla, useIrAlPrimerError } from '@/components/kit'
-import { type Activo, aTarjeta, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
+import { type Activo, aTarjeta, type CodigoParecido, normalizarCodigo, useActivoPorCodigo, useCodigosParecidos } from '@/lib/activos'
 import { api, mensajeDeError } from '@/lib/api/cliente'
 import { rutaDe } from '@/lib/catalogo'
 import { useCabeceraConteo, useConfirmarVerificacion, useSalaDeTrabajo } from '@/lib/conteo'
@@ -35,6 +36,12 @@ import { cn } from '@/lib/utils'
 // envía y lleva al selector «¿Dónde estás contando?» con su error (`useIrAlPrimerError`).
 // Un botón deshabilitado no explicaba nada ni recibía el foco, y la explicación quedaba
 // arriba, lejos de la barra. Elegir la sala quita el error; no envía ni mueve el foco.
+// Spec 022, Cambio C1, T14 (req. 32, 33, H1): si el código no existe, la pantalla pide los
+// códigos parecidos antes de ofrecer crear (un sticker leído a medias, o escrito sin los
+// ceros). Con parecidos pregunta «¿Es alguno de estos?»: las filas son lo primero y abren
+// ese activo; «Crear activo con este código» sigue en la barra, como secundaria. Es una
+// sugerencia: no cambia el código escrito ni bloquea crear. Sin parecidos, o si la consulta
+// falla, queda la pantalla de siempre. Las filas no llevan precio ni serial, para ningún rol.
 
 // Tecla de un atajo (spec 015, T8): desde la T6 de la 016 vive en el kit.
 export { Mensaje, OtraUbicacion, Tecla }
@@ -437,9 +444,41 @@ function SoloConsulta({ activo }: { activo: Activo }) {
   )
 }
 
+/** Filas de «¿Es alguno de estos?»: código, nombre y ubicación; cada una abre su activo. */
+function ListaParecidos({ parecidos }: { parecidos: CodigoParecido[] }) {
+  return (
+    <ul aria-label="Códigos parecidos" className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
+      {parecidos.map((parecido) => (
+        <li key={parecido.id}>
+          <Link
+            to={`/contar/activo/${encodeURIComponent(parecido.codigo)}`}
+            className="flex min-h-fila items-center gap-3 px-4 py-3 transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-cuerpo">
+                <span className="font-mono font-medium break-all">{parecido.codigo}</span>{' '}
+                <span className="max-w-full min-w-0 truncate">{parecido.nombre}</span>
+              </span>{' '}
+              <span className="truncate text-etiqueta font-normal text-muted-foreground">{parecido.ubicacion.ruta}</span>
+              {parecido.estado === 'dado_de_baja' && (
+                <span className="flex pt-1">
+                  <EstadoActivoBadge estado="dado_de_baja" />
+                </span>
+              )}
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function PantallaVerificar({ codigo }: { codigo: string }) {
   const cabecera = useCabeceraConteo()
   const consulta = useActivoPorCodigo(codigo)
+  // Solo cuando el código ya se buscó y no existe (req. 32).
+  const parecidos = useCodigosParecidos(codigo, consulta.data === null)
   const sesion = useSesionAbierta()
   const shell = { titulo: cabecera.titulo, subtitulo: cabecera.subtitulo, volver: '/contar/escanear', estadoRed: 'en_linea' as const }
 
@@ -483,6 +522,46 @@ function PantallaVerificar({ codigo }: { codigo: string }) {
 
   const activo = consulta.data
   if (!activo) {
+    // Mientras llegan los parecidos no se ofrece crear todavía.
+    if (parecidos.isPending) {
+      return (
+        <CountShell {...shell}>
+          <Estado.Cargando etiqueta="Buscando el código" filas={3} className="pt-2" />
+        </CountShell>
+      )
+    }
+    const crear = (
+      <Link to={`/contar/nuevo?codigo=${encodeURIComponent(codigo)}`}>
+        <Plus />
+        Crear activo con este código
+      </Link>
+    )
+    // Un fallo de la consulta no bloquea ni se muestra: sigue la pantalla sin parecidos.
+    const lista = parecidos.data ?? []
+    if (lista.length > 0) {
+      return (
+        <CountShell
+          {...shell}
+          secundaria={
+            <Boton asChild variante="fantasma">
+              <Link to="/contar/escribir">Escribir otro</Link>
+            </Boton>
+          }
+          principal={
+            <Boton asChild variante="secundario" tamano="accion">
+              {crear}
+            </Boton>
+          }
+        >
+          {/* Sin el ícono: la lista es el contenido y debe quedar a la vista sobre la barra. */}
+          <CodigoNoEncontrado titulo="¿Es alguno de estos?">
+            El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta clínica. Si es uno de estos, tócalo para
+            abrirlo; si no, créalo como nuevo.
+          </CodigoNoEncontrado>
+          <ListaParecidos parecidos={lista} />
+        </CountShell>
+      )
+    }
     return (
       <CountShell
         {...shell}
@@ -493,10 +572,7 @@ function PantallaVerificar({ codigo }: { codigo: string }) {
         }
         principal={
           <Boton asChild tamano="accion">
-            <Link to={`/contar/nuevo?codigo=${encodeURIComponent(codigo)}`}>
-              <Plus />
-              Crear activo con este código
-            </Link>
+            {crear}
           </Boton>
         }
       >

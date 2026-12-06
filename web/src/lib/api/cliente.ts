@@ -345,6 +345,9 @@ export const api = {
   // Spec 004: activos.
   resolverCodigo: (token: string, codigo: string) =>
     pedir('get', '/activos/por-codigo', { token, consulta: { codigo } }),
+  // Spec 022, T14 (req. 31): hasta 5 códigos parecidos (sugerencia; sin precio ni serial).
+  codigosParecidos: (token: string, codigo: string) =>
+    pedir('get', '/activos/codigos-parecidos', { token, consulta: { codigo } }),
   fichaActivo: (token: string, id: string) => pedir('get', '/activos/{id}', { token, parametros: { id } }),
   buscarActivos: (
     token: string,
