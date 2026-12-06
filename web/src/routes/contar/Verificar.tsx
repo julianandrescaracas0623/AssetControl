@@ -11,7 +11,7 @@ import { LocationPicker } from '@/components/app/LocationPicker'
 import { CodigoNoEncontrado, Mensaje } from '@/components/app/MensajeConteo'
 import type { EstadoRed } from '@/components/app/NetworkStatus'
 import { OtraUbicacion } from '@/components/app/OtraUbicacion'
-import { Aviso, Boton, Campo, Estado, ListaDatos, MarcoCampo, Panel, Progreso, Tecla, useIrAlPrimerError } from '@/components/kit'
+import { Aviso, Boton, Campo, Esqueleto, Estado, ListaDatos, MarcoCampo, Panel, Progreso, Tecla, useIrAlPrimerError } from '@/components/kit'
 import { type Activo, aTarjeta, type CodigoParecido, normalizarCodigo, useActivoPorCodigo, useCodigosParecidos } from '@/lib/activos'
 import { api, mensajeDeError } from '@/lib/api/cliente'
 import { rutaDe } from '@/lib/catalogo'
@@ -42,6 +42,9 @@ import { cn } from '@/lib/utils'
 // ese activo; «Crear activo con este código» sigue en la barra, como secundaria. Es una
 // sugerencia: no cambia el código escrito ni bloquea crear. Sin parecidos, o si la consulta
 // falla, queda la pantalla de siempre. Las filas no llevan precio ni serial, para ningún rol.
+// Spec 022, Cambio C2, T17 (req. 35, 36; H5, H6): la foto del activo va después de «Estado
+// físico» y su nota (con un dado de baja sigue bajo la tarjeta), y «Verificado» no pinta el
+// avance de la sala hasta releer el detalle de la sesión.
 
 // Tecla de un atajo (spec 015, T8): desde la T6 de la 016 vive en el kit.
 export { Mensaje, OtraUbicacion, Tecla }
@@ -93,7 +96,14 @@ export function AvisoYaVerificado({ verificacion }: { verificacion: Verificacion
 
 function Guardado({ verificacion, sesion, conFotoPrincipal }: { verificacion: Verificacion; sesion: SesionConteo; conFotoPrincipal: boolean }) {
   const detalle = useDetalleSesion(sesion.id)
-  const fila = detalle.data?.avance.por_ubicacion.find((f) => f.ubicacion.id === verificacion.ubicacion_encontrada.id)
+  // H6: guardar invalida el detalle y esta pantalla lo vuelve a pedir. Mientras llega, el
+  // que hay en caché es anterior a esta verificación: no se pinta (ni se le suma uno: la
+  // cifra la calcula el servidor). Si la relectura falla, tampoco: no hay fila.
+  const releyendo = detalle.isFetching
+  const fila =
+    !releyendo && detalle.isSuccess
+      ? detalle.data.avance.por_ubicacion.find((f) => f.ubicacion.id === verificacion.ubicacion_encontrada.id)
+      : undefined
   const navegar = useNavigate()
   // Spec 012 (R6): una foto opcional de esta verificación. Tocar el botón detiene la
   // vuelta automática a la cámara hasta que la persona termine. Si el activo ya tiene foto
@@ -129,6 +139,18 @@ function Guardado({ verificacion, sesion, conFotoPrincipal }: { verificacion: Ve
           ]}
         />
       </Panel>
+      {releyendo && (
+        // El mismo alto que la fila de avance: al llegar la cifra, lo de abajo no salta.
+        <Panel data-avance="releyendo">
+          <div className="flex items-center gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-etiqueta font-normal text-muted-foreground">{verificacion.ubicacion_encontrada.ruta}</p>
+              <p className="text-cuerpo text-muted-foreground">Actualizando el avance…</p>
+            </div>
+            <Esqueleto className="h-2 w-24 shrink-0 rounded-full" />
+          </div>
+        </Panel>
+      )}
       {fila && (
         <Panel>
           <div className="flex items-center gap-4">
@@ -317,11 +339,13 @@ function Verificando({ activo, sesion }: { activo: Activo; sesion: SesionConteo 
       }
     >
       <AssetCard activo={aTarjeta(activo)} rol={rol} titulo="h1" />
-      <FotoActivo activo={activo} editable={!deBaja} />
       {deBaja ? (
-        <Aviso tono="aviso" icono={<Archive aria-hidden="true" />} titulo="Dado de baja">
-          Un activo dado de baja no se verifica. Si apareció, pídele al administrador que lo reactive.
-        </Aviso>
+        <>
+          <FotoActivo activo={activo} editable={false} />
+          <Aviso tono="aviso" icono={<Archive aria-hidden="true" />} titulo="Dado de baja">
+            Un activo dado de baja no se verifica. Si apareció, pídele al administrador que lo reactive.
+          </Aviso>
+        </>
       ) : (
         <>
           {resultado.tipo === 'error' && (
@@ -386,6 +410,8 @@ function Verificando({ activo, sesion }: { activo: Activo; sesion: SesionConteo 
             maxLength={120}
             autoComplete="off"
           />
+          {/* H5: la foto no se decide en cada activo; va después de dónde está y cómo está. */}
+          <FotoActivo activo={activo} editable />
         </>
       )}
       <EnlaceHistorial codigo={activo.codigo} />

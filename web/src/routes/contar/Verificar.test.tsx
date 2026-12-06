@@ -293,6 +293,117 @@ describe('Confirmar sin sala lleva al selector (022-T12)', () => {
   })
 })
 
+// Spec 022, Cambio C2, T17 (req. 35, H5): lo que se decide en cada activo (dónde está y
+// cómo está) va arriba; el bloque de foto pasa después de «Estado físico» y su nota.
+describe('la foto va después de «Estado físico» (022-T17, H5)', () => {
+  const sigue = (antes: Element, despues: Element) => Boolean(antes.compareDocumentPosition(despues) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  for (const sala of [ADMINISTRACION, null]) {
+    it(`${sala ? 'con sala' : 'sin sala'}: «Estado físico» y la nota quedan antes de la foto, en el DOM y con Tab`, async () => {
+      abrir('/contar/activo/000215', { sala })
+      const estado = await screen.findByRole('radiogroup', { name: 'Estado físico' })
+      const nota = screen.getByLabelText(/Nota/)
+      const foto = screen.getByRole('region', { name: 'Foto del activo' })
+      const lugar = sala ? screen.getByText('Encontrada en') : screen.getByRole('combobox', { name: '¿Dónde estás contando?' })
+      expect(sigue(lugar, estado)).toBe(true)
+      expect(sigue(estado, nota)).toBe(true)
+      expect(sigue(nota, foto)).toBe(true)
+      // Tab: el botón de la foto llega después de la nota y antes del historial.
+      const agregar = within(foto).getByRole('button', { name: 'Agregar foto' })
+      expect(sigue(nota, agregar)).toBe(true)
+      expect(sigue(agregar, screen.getByRole('link', { name: /Ver historial del activo/ }))).toBe(true)
+      expect(screen.getAllByRole('region', { name: 'Foto del activo' })).toHaveLength(1)
+    })
+  }
+
+  it('un dado de baja no cambia: la foto sigue debajo de la tarjeta, antes del aviso, y sin editar', async () => {
+    abrir('/contar/activo/000215', {
+      preparar: (catalogo) => {
+        catalogo.activos[0].estado = 'dado_de_baja'
+      },
+    })
+    const aviso = await screen.findByText('Dado de baja', { selector: '[data-slot=alert-title]' })
+    const foto = screen.getByRole('region', { name: 'Foto del activo' })
+    expect(sigue(screen.getByRole('heading', { level: 1, name: 'Impresora multifuncional' }), foto)).toBe(true)
+    expect(sigue(foto, aviso)).toBe(true)
+    expect(within(foto).queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Estado físico' })).toBeNull()
+  })
+})
+
+// Spec 022, Cambio C2, T17 (req. 36, H6): `useVerificar` invalida el detalle de la sesión
+// al guardar y «Verificado» lo vuelve a pedir. Si el detalle ya estaba en caché (el Inicio
+// lo pide), no se pinta ese avance viejo mientras llega el nuevo: las cifras las calcula
+// el servidor y la web no las adelanta. Si la relectura falla, no hay fila.
+describe('«Verificado» no muestra el avance anterior (022-T17, H6)', () => {
+  const DETALLE = `/api/sesiones/${SESION}`
+  const avance = (texto: string) => screen.queryByText((_, el) => el?.tagName === 'P' && el.textContent === texto)
+
+  /** Pasa por el Inicio, que deja el detalle («0 de 1») en caché, y abre Verificar. */
+  async function conDetalleEnCache() {
+    const abierto = abrir('/contar')
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Avance del conteo' })).toBeTruthy())
+    expect(document.body.textContent).toContain('0 de 2 verificados')
+    await act(async () => {
+      await abierto.router.navigate('/contar/activo/000215')
+    })
+    await screen.findByRole('button', { name: 'Confirmar' })
+    return abierto
+  }
+
+  it('con el detalle en caché y la relectura lenta, no pinta «0 de 1» y al llegar pinta «1 de 1»', async () => {
+    const { catalogo } = await conDetalleEnCache()
+    let soltar!: () => void
+    const espera = new Promise<void>((r) => {
+      soltar = r
+    })
+    const f = simularSesion('contador', (url, init) =>
+      url === DETALLE && (init?.method ?? 'GET') === 'GET' ? espera.then(() => catalogo.manejador(url, init)!) : catalogo.manejador(url, init),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Verificado' })).toBeTruthy()
+    await waitFor(() => expect(f.mock.calls.some(([url]) => url === DETALLE)).toBe(true))
+    expect(avance('0 de 1 verificados')).toBeNull()
+    expect(avance('1 de 1 verificados')).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    // El hueco de la fila se reserva: al llegar la cifra, lo de abajo no salta.
+    expect(document.querySelector('[data-avance="releyendo"]')).toBeTruthy()
+
+    await act(async () => {
+      soltar()
+    })
+    await waitFor(() => expect(avance('1 de 1 verificados')).toBeTruthy())
+    expect(avance('0 de 1 verificados')).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Avance en Administración' }).getAttribute('aria-valuenow')).toBe('100')
+    expect(document.querySelector('[data-avance="releyendo"]')).toBeNull()
+  })
+
+  it('con el detalle en caché y la relectura en error, no hay fila de avance', async () => {
+    const { f, catalogo } = await conDetalleEnCache()
+    const antes = f.mock.calls.filter(([url]) => url === DETALLE).length
+    catalogo.fallar(`GET ${DETALLE}`, () => errorApi(500, 'error_interno', 'No se pudo leer la sesión.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Verificado' })).toBeTruthy()
+    await waitFor(() => expect(f.mock.calls.filter(([url]) => url === DETALLE).length).toBe(antes + 1))
+    await waitFor(() => expect(document.querySelector('[data-avance="releyendo"]')).toBeNull())
+    expect(document.body.textContent).not.toContain('verificados')
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    // La verificación sí quedó guardada: el resto de la pantalla no cambia.
+    expect(screen.getByText('Encontrada en')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Escanear siguiente/ })).toBeTruthy()
+  })
+
+  it('sin detalle en caché, pinta el avance una sola vez con el dato del servidor', async () => {
+    abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+    await screen.findByRole('heading', { level: 1, name: 'Verificado' })
+    await waitFor(() => expect(avance('1 de 1 verificados')).toBeTruthy())
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+  })
+})
+
 // Spec 022, Cambio C1, T14 (req. 32, 33; H1): cuando el código no existe, la pantalla pide
 // los códigos parecidos antes de ofrecer crear. Con parecidos pregunta «¿Es alguno de
 // estos?» y «Crear» pasa a secundaria; sin parecidos o con la consulta en error, la de hoy.
