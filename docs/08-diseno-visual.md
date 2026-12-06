@@ -460,6 +460,8 @@ Cámara denegada
 - Denegada: el campo pasa a principal y se enfoca solo; `inputmode` `[PENDIENTE: según P9]`.
 - Lectura repetida del mismo código en < 1 s = una sola consulta (CU-CAT-01). "Linterna" solo si el navegador la expone.
 - Se teclea: nada con cámara; solo el código si falla.
+- **«Escribir código»** (`/contar/escribir`; spec 022, T11): al abrir, el foco está en el campo del código, con o sin la cámara denegada (`?estado=error`); en el teléfono abre el teclado en mayúsculas y sin autocorrector (`autocapitalize="characters"`, `autocorrect="off"`, sin corrector ortográfico). Lo propio de esta pantalla (`Escribir.tsx:93-95`) es el foco inicial (`autoFocus`), las mayúsculas (`autoCapitalize="characters"`) y el autocorrector apagado (`autoCorrect="off"`); el corrector ortográfico ya viene apagado en `Campo tipo="codigo"` (`spellCheck={false}`, `Campo.tsx:224`).
+- **«No encontramos ese código»** (resultado de escanear o escribir un código que no existe; `/contar/activo/:codigo`): antes de ofrecer crear pide los códigos parecidos al servidor (`GET /activos/codigos-parecidos`). Con parecidos la pantalla pregunta «¿Es alguno de estos?»; sin ellos, queda como antes. Ver 7.3.
 
 Cambios de la spec 023, T6 (2026-12-05; `web/src/components/app/Escaner.tsx`):
 
@@ -492,12 +494,50 @@ Contador (sin precio)             Admin (con precio de referencia)
 ```
 
 - Acción principal: **Confirmar**, fija abajo, ancho completo. Ubicación = la de la sala de trabajo; estado = `ok` por defecto.
-- Confirmar genera el UUID en el cliente; el botón pasa a "Guardando…" y no admite doble toque; el chip `●` muestra "Enviando…".
+- **Sin sala elegida** (spec 022, T12): la tarjeta muestra el selector «¿Dónde estás contando?» con la ayuda «Elígela una vez: queda para los siguientes activos.», unida al selector con `aria-describedby`. «Confirmar» está **activo**: al tocarlo no envía y aplica «Ir al primer error» (8) sobre el selector, que queda con `aria-invalid` y el error «Elige dónde estás contando para confirmar» (unido con `aria-describedby` en lugar de la ayuda), desplazado fuera de la barra fija y con el foco. Elegir la sala quita el error sin enviar. Mientras envía, «Confirmar» muestra «Confirmando…» y no admite doble toque. «Está en otra ubicación» sigue deshabilitado sin sala. Un dado de baja no cambia. En el conteo de escritorio «Confirmar» sigue deshabilitado sin sala (deuda de la spec 022).
+- Confirmar genera el UUID en el cliente; el botón pasa a "Confirmando…" y no admite doble toque; el chip `●` muestra "Enviando…".
 - Éxito: banda verde "Verificado" + vuelta al escáner en ≤ 1 s. Vibración/sonido `[PENDIENTE]`.
 - Ubicación distinta: sheet inferior con `LocationPicker`; se guarda como observación (CU-VER-02): "Se registra como diferencia; no mueve el activo".
 - Ya verificado: aviso "Ya verificado a las 10:42. Si confirmas de nuevo, se guarda otra verificación y cuenta la más reciente" (solo `INSERT`; cuenta la de mayor `seq`).
 
 ### 7.3 (c) Sticker NO encontrado: alta por escaneo (375 px)
+
+**Antes del alta: «No encontramos ese código» y «¿Es alguno de estos?»** (`/contar/activo/:codigo`; spec 022, T14):
+
+```
+Con parecidos                     Sin parecidos (o la consulta falla)
+┌─────────────────────────┐      ┌─────────────────────────┐
+│ ←  Conteo nov · Sala 2 ●│      │ ←  Conteo nov · Sala 2 ●│
+├─────────────────────────┤      ├─────────────────────────┤
+│ ¿Es alguno de estos?    │      │ ⌕ No encontramos ese    │
+│ El sticker 123 no está  │      │   código                │
+│ registrado en esta      │      │ El sticker 123 no está  │
+│ clínica. Si es uno de   │      │ registrado en esta      │
+│ estos, tócalo para      │      │ clínica. Si es un activo│
+│ abrirlo; si no, créalo  │      │ nuevo, regístralo.      │
+│ como nuevo.             │      │                         │
+│ ┌─────────────────────┐ │      │                         │
+│ │ 0123 Silla        › │ │      │                         │
+│ │ Sede > Sala 2       │ │      │                         │
+│ ├─────────────────────┤ │      │                         │
+│ │ 000123 Autoclave  › │ │      │                         │
+│ │ Sede > Sala 1       │ │      │                         │
+│ │ [Dado de baja]      │ │      │                         │
+│ └─────────────────────┘ │      │                         │
+├─────────────────────────┤      ├─────────────────────────┤
+│     Escribir otro       │      │ [    Escribir otro    ] │
+│ [Crear con este código] │      │▓[Crear con este código]▓│
+└─────────────────────────┘      └─────────────────────────┘
+```
+
+- Si el código no existe, la pantalla pide los parecidos al servidor y, mientras llegan, sigue en «Buscando el código» (esqueleto, sin barra de acción): no ofrece crear todavía.
+- **Con parecidos**: el título (h1) pasa a ser «¿Es alguno de estos?», **sin** el ícono de «No encontramos ese código», para que la lista quede a la vista sobre la barra (a 375 × 667 caben tres filas sin desplazar). Texto: «El sticker <código> no está registrado en esta clínica. Si es uno de estos, tócalo para abrirlo; si no, créalo como nuevo.», con el código tal como se escribió. Debajo, una lista (`aria-label` «Códigos parecidos») de **hasta 5** filas enlazadas, en el orden del servidor: código en Geist Mono y nombre en la primera línea (el nombre baja de línea y se corta con puntos suspensivos si no cabe; un código largo parte en varias líneas), la ruta de la ubicación atenuada debajo y la insignia «Dado de baja» del kit (`EstadoActivoBadge`) si aplica; «En reparación» no se marca. Flecha a la derecha; alto mínimo de fila del kit. Sin precio para ningún rol. Tocar una fila abre `/contar/activo/<código>` (verificación o consulta, como un escaneo).
+- **Barra sin cobalto con parecidos**: «Crear activo con este código» (abreviado en el boceto) ocupa el lugar de la acción (56 px) con la variante `secundario`, y «Escribir otro» va encima como `fantasma`. Orden visual y de Tab: filas → «Escribir otro» → «Crear». Es una **excepción justificada** a «una acción principal cobalto por pantalla» (1, principio 5): aquí la acción principal son las filas, en el contenido, y un botón cobalto en la barra empujaría a crear un duplicado de un activo que ya existe.
+- **Sin parecidos, o si la consulta falla** (`500`, red o `400 codigo_invalido`): vuelve la pantalla de antes, con el ícono y el título «No encontramos ese código», «Crear activo con este código» **cobalto** como principal y «Escribir otro» `secundario`. El fallo no muestra error ni reintento y no bloquea crear.
+- Los parecidos son una sugerencia del servidor, no una regla: el mismo código sin ceros a la izquierda (no se aplica si lo escrito es solo ceros) o un código que termina en lo escrito; nunca por serial ni por nombre. No cambian el código escrito ni impiden crear: «123» y «000123» siguen siendo códigos distintos.
+- No cambia tokens, tipografía ni componentes del kit (`CodigoNoEncontrado` admite `titulo` e `icono` opcionales). Solo esta pantalla del teléfono muestra parecidos: el conteo de escritorio (`Escritorio.tsx`, que sustituye esta ruta con ratón desde 1024 px) y el campo del código de las altas (`/contar/nuevo`, `/app/activos/nuevo`) no los muestran todavía (deuda de la spec 022).
+
+**Alta por escaneo** (`/contar/nuevo`):
 
 ```
 ┌─────────────────────────┐
@@ -656,8 +696,8 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 | Pantalla | Cargando | Vacío (con acción) | Error (con reintento) | Éxito visible |
 |---|---|---|---|---|
 | Escáner | "Abriendo cámara…" | — | "No pudimos leer el código. Acércate o escríbelo." [Escribir código] · "Sin acceso a la cámara" [Reintentar cámara] | Ficha del activo; vibración/sonido `[PENDIENTE]` |
-| Ficha / verificar | Esqueleto de tarjeta | "No encontramos ese código." [Crear activo] [Escribir otro] | "No se pudo confirmar" [Reintentar] · "La sesión se cerró; esta verificación no se guardó" | "Verificado" (banda verde, 1 s) |
-| Alta por escaneo (las dos altas; spec 022, D6) | "Guardando…" | — | `toast` "No se guardó: <mensaje>" con [Reintentar] (mismo `id`) y la X si es de red o 5xx, sin cerrarse solo; un error de un campo lleva además a ese campo · "Escribe el precio" (junto al campo, sin `toast`) · "Ese código ya existe" [Abrir activo] · Foto: `toast` "La foto de <nombre> · <código> no se subió. <motivo>" con [Reintentar] (mismo `id` de foto), persistente | `toast` "Activo creado: <nombre> · <código>" (sin precio), más "El formulario está listo para el siguiente sticker." tras «Guardar y registrar otro» o «Varias unidades» · `toast` "Foto guardada: …" · "Activo creado" [Escanear otro] |
+| Ficha / verificar | Esqueleto de tarjeta ("Buscando el código", también mientras llegan los códigos parecidos) | Con códigos parecidos: "¿Es alguno de estos?" con hasta 5 filas que abren cada activo, [Escribir otro] y [Crear activo con este código] sin cobalto (7.3) · Sin parecidos o si su consulta falla: "No encontramos ese código." [Crear activo con este código] [Escribir otro] · Sin sala: "Elige dónde estás contando para confirmar" junto al selector, al tocar [Confirmar] (7.2) | "No se pudo confirmar" [Reintentar] · "La sesión se cerró; esta verificación no se guardó" | "Verificado" (banda verde, 1 s) |
+| Alta por escaneo (las dos altas; spec 022, D6) | "Guardando…" | — | `toast` "No se guardó: <mensaje>" con [Reintentar] (reenvía el intento que falló: mismo `id`, cuerpo, opciones y foto) y la X si es de red o 5xx, sin cerrarse solo; un error de un campo lleva además a ese campo · Advertencia persistente "Ya se había guardado tu primer intento: <nombre> · <código>. No se guardaron tus cambios en: <campos>." (más "El código de un activo no se puede cambiar." si cambió el código) con [Ver activo] · "No se pudo comprobar si el primer intento se guardó." [Reintentar] · "Escribe el precio" (junto al campo, sin `toast`) · "Ese código ya existe" [Abrir activo] · Foto: `toast` "La foto de <nombre> · <código> no se subió. <motivo>" con [Reintentar] (mismo `id` de foto), persistente | `toast` "Activo creado: <nombre> · <código>" (sin precio), más "El formulario está listo para el siguiente sticker." tras «Guardar y registrar otro» o «Varias unidades» · `toast` "Foto guardada: …" · "Activo creado" [Escanear otro] |
 | Pendientes | Esqueleto de lista | "No quedan activos por verificar" | "No se pudo cargar" [Reintentar] | — |
 | Inicio de conteo | Esqueleto | "No hay una sesión abierta. Pídele al administrador que abra una." | "No se pudo cargar" [Reintentar] | — |
 | Inicio admin | Esqueleto de tarjetas, gráficas y filas | "Aún no hay activos ni sesiones." [Ir a escanear] · Evolución: "Aún no hay conteos cerrados" · Último informe: "Todavía no hay un informe cerrado" | "No se pudo cargar" [Reintentar] (por tarjeta o gráfica, sin tumbar la página) | — |
@@ -687,13 +727,15 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 - El resultado de guardar (creado, «No se guardó», foto) se avisa con el `toast` de sonner (`Notificaciones` del kit), en la pantalla «Activo creado» y en segundo plano. Las altas ya no muestran el `Aviso` en línea «No se guardó».
 - En el teléfono los avisos de `/app/**` van **arriba al centro**, como en `/contar/**`; en escritorio, los de `/app/**` siguen abajo a la derecha. A 375 px se ven enteros y no tapan «Guardar activo» de forma permanente.
 - Un error con «Reintentar» o una foto fallida no se cierran solos; un error sin «Reintentar» dura 8 s; los de éxito, 4 s (por defecto de sonner). Cada intento abre un aviso propio y cierra el del intento anterior.
+- **«Reintentar» reenvía el intento** (spec 022, T10, req. 24–28): tras un fallo de red o 5xx, «Reintentar» del aviso manda el mismo cuerpo con el mismo `id`, las opciones con que se envió («Guardar activo», «Guardar y registrar otro» o «Varias unidades iguales») y la foto de ese momento, sin leer el formulario; un doble toque hace un solo envío. Si el usuario cambia el formulario después del fallo (un campo del cuerpo, «coincide con el sticker», «Varias unidades iguales» o la foto), el aviso con «Reintentar» se cierra y el siguiente «Guardar» envía lo nuevo con el mismo `id`. Cambiar el foco o desplazarse no lo cierra.
+- **Advertencia «Ya se había guardado tu primer intento»** (req. 26 y 27): si ese siguiente envío descubre que el primer intento sí se guardó y lo nuevo difiere, la pantalla sigue como un éxito con lo **guardado** y muestra un `toast` de advertencia que no se cierra solo: «Ya se había guardado tu primer intento: <nombre> · <código>. No se guardaron tus cambios en: <campos>.», con los rótulos («Nombre», «Precio», «Categoría», «Ubicación», «Marca», «Modelo», «Serial», «Subtipo», «Fecha de compra», «Código») y ningún valor; el precio se nombra sin cifra para los dos roles. Si cambió el código, añade «El código de un activo no se puede cambiar.». Su acción, «Ver activo», abre la ficha del activo guardado para corregirlo con «Editar». Puede nombrar de más (unión de diferencias de varios intentos fallidos): se prefiere a perder un cambio en silencio. Como todo aviso persistente, en el teléfono tapa la cabecera de `/app` hasta cerrarlo (deuda T6 (c)).
 - Un mismo resultado no se anuncia dos veces: solo anuncia la región de sonner («Avisos», con el botón «Cerrar aviso»); `AvisoRegistrado`, «Activo creado», el estado de la foto y «Ese código ya está registrado» se ven sin anunciarse. «Subiendo la foto…» sí se anuncia. `Aviso` y `EstadoFoto` aceptan `anunciar={false}`.
 
 **Ir al primer error** (spec 022, D5; pieza del kit `primerError.ts`, `useIrAlPrimerError`):
 
 - Al intentar guardar con un obligatorio vacío o inválido, o con un error de un campo devuelto por el servidor, la pantalla va al **primer** campo con error en el orden visual: lo desplaza sin que lo tapen la cabecera ni la barra fija (los campos inválidos llevan `scroll-margin` de 5rem arriba y 11rem abajo), pone el foco al terminar el desplazamiento (`scrollend`, o 700 ms si el navegador no lo emite) y abre «Más datos» si estaba plegado (`Panel` con `montarCerrado`). Con `prefers-reduced-motion`, el desplazamiento es inmediato.
 - Mientras se escribe el foco no salta; un `focusin` o `pointerdown` dentro del formulario cancela el foco pendiente.
-- Vale para las dos altas, los formularios de la clínica y de acceso (Editar activo, Mover, Dar de baja, Reactivar, Abrir sesión, Empresa, Nueva y Cambiar contraseña), «Escribir el código» del conteo (`routes/contar/Escribir.tsx`) y los de la consola `/plataforma` (Nueva y Editar empresa, Editar usuario, Restablecer contraseña). Los que validan los vacíos con el navegador (`required` sin `noValidate`: Login, Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar, Entrar de la consola) ya cumplen; los errores de campo del servidor, donde los hay, usan la pieza.
+- Vale para las dos altas, los formularios de la clínica y de acceso (Editar activo, Mover, Dar de baja, Reactivar, Abrir sesión, Empresa, Nueva y Cambiar contraseña), «Escribir el código» del conteo (`routes/contar/Escribir.tsx`), «Confirmar» de Verificar sin sala (`routes/contar/Verificar.tsx`, lleva al selector «¿Dónde estás contando?»; spec 022, T12) y los de la consola `/plataforma` (Nueva y Editar empresa, Editar usuario, Restablecer contraseña). Los que validan los vacíos con el navegador (`required` sin `noValidate`: Login, Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar, Entrar de la consola) ya cumplen; los errores de campo del servidor, donde los hay, usan la pieza.
 - En Dar de baja y Reactivar, el aviso «Con «Otro», escribe una nota» sale bajo la Nota.
 
 ## 9. Accesibilidad y móvil

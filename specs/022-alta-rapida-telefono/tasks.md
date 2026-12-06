@@ -586,7 +586,7 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Dependencia:** T13.
 - **Agente y revisión:** designer; reviewer + domain-guardian («Crear» sigue disponible y nada bloquea; sin serial; sin precio).
 
-> **Estado (2026-12-05):** implementada por el designer, **sin commit**; pendiente de la revisión del reviewer y del domain-guardian.
+> **Estado (2026-12-05):** hecha por el designer; **en develop (b8b7827)**, con revisión del reviewer y del domain-guardian aprobada.
 
 **Inventario de T14 (pendiente de revisión):**
 - **Archivos:** `web/src/routes/contar/Verificar.tsx` (`ListaParecidos`, rama «no existe» de `PantallaVerificar`), `web/src/components/app/MensajeConteo.tsx` (`CodigoNoEncontrado`: `titulo` opcional e `icono` opcional), `web/src/lib/activos.ts` (`useCodigosParecidos`, tipo `CodigoParecido`), `web/src/lib/api/cliente.ts` (`api.codigosParecidos`), `web/src/test/catalogo.ts` (doble de `GET /api/activos/codigos-parecidos`), `web/src/routes/contar/Verificar.test.tsx` (14 pruebas nuevas). Sin dependencias, sin backend, sin `docs/`.
@@ -617,6 +617,17 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 - **Dependencia:** T10–T14.
 - **Agente y revisión:** implementer; reviewer.
 
+> **Estado (2026-12-05):** hecha por el implementer, **sin commit**; pendiente de la revisión del reviewer. El cambio C1 **no** queda cerrado: sigue «Pendiente del humano (C1)» y la duda «0A1»/«A1» de T13.
+
+**Inventario de T15 (pendiente de revisión):**
+- **Ajustes del reviewer aplicados (2026-12-05, modo commit):** la errata de «Guardando…» en docs/08 §7.2 se corrigió a «Confirmando…» (el código usa `textoCargando="Confirmando…"` en `Verificar.tsx:313` y `Escritorio.tsx:1160`); y la frase de `Campo tipo="codigo"` en §7.1 se precisó (`spellCheck={false}` ya viene en `Campo.tsx:224`).
+- **Archivos:** `docs/07-casos-de-uso-y-modulos.md`, `docs/08-diseno-visual.md`, este `tasks.md`. `docs/02` no enumera los endpoints de activos (solo cita `PATCH /activos/{id}` de pasada): no cambia. `docs/03`, `docs/01-alcance-mvp.md` y `docs/adr/` sin cambios. Sin enlaces markdown nuevos.
+- **docs/07:** CU-CAT-01 paso 3b (parecidos antes de crear, «Buscando el código» mientras llegan, «Crear» secundaria con parecidos y principal sin ellos o si la consulta falla) y sus reglas (sugerencia del servidor, solo por código, sin serial ni nombre, «123» y «000123» distintos; escritorio y altas sin parecidos, deuda); CU-VER-05 (foco y mayúsculas al abrir; paso 3 igual que CU-CAT-01; alterno de código incompleto); CU-VER-01 alterno sin sala («Confirmar» lleva al selector con «Elige dónde estás contando para confirmar»; en escritorio sigue deshabilitado, deuda (a) de T12); CU-CAT-02 alternos (req. 24–28).
+- **docs/08:** §7.1 (dos viñetas: «Escribir código» con foco, mayúsculas y sin autocorrector; «No encontramos ese código» con parecidos); §7.2 (viñeta «Sin sala elegida»); §7.3 (bloque nuevo «Antes del alta» con boceto de las dos variantes y la excepción justificada a «una acción principal cobalto por pantalla»; el boceto abrevia «Crear activo con este código»); §8 (fila «Ficha / verificar», fila del alta, viñetas «Reintentar» reenvía el intento y advertencia persistente con «Ver activo»; Verificar añadido a «Ir al primer error»).
+- **Comprobado contra el código:** `routes/contar/Verificar.tsx` (`PantallaVerificar`, `ListaParecidos`, `Verificando`), `routes/contar/Escribir.tsx`, `lib/altaActivo.ts` (textos de la advertencia y de «No se pudo comprobar…», rótulos), `Escritorio.tsx:1160` (`disabled={!encontrada}`); ninguna de las altas ni `Escritorio.tsx` usa `useCodigosParecidos`.
+- **Observación sin tocar:** §7.2 dice que «Confirmar» pasa a «Guardando…»; el código muestra «Confirmando…» (la viñeta nueva lo dice bien). Corregirlo queda para quien lo decida.
+- **Pruebas:** ninguna prueba lee `docs/`; sin código, sin comando de pruebas.
+
 ### Pendiente del humano (C1)
 
 - Aprobar G1–G3 del cambio.
@@ -633,5 +644,6 @@ Sin hallazgo: Historial (una pantalla de consulta con «Volver a escanear»); «
 ### Estado y prioridad (traído de MEMORY.md, 2026-11-30)
 
 - **Commits en `develop`:** T1 97936a4, T2 1cdd3aa, T3 33fe162, T4 07fb519, T5 b481fcd, T6 3eb4a5e, T7 cb66bb0, T8 87ee65b, T9 95274e8; C1: T10 21dbb09, T11 61dd661, T12 90a8280, T13 fa56926. CI 5/5 en verde en T8 y T9. Web tras T12: 106 archivos / 1779 pruebas.
-- **En pausa antes de la T14 (decisión del humano, 2026-11-30):** la T13 se terminó y se subió (fa56926); el siguiente bloque es producción (respaldo con ensayo de restauración, límites de Supabase Free, cierre de la 018 y TOTP de la consola). La 022 se retoma en la T14.
+- **Retomada (2026-12-05):** T14 en `develop` (b8b7827); T15 hecha, pendiente de revisión.
+- **(Histórico) En pausa antes de la T14 (decisión del humano, 2026-11-30):** la T13 se terminó y se subió (fa56926); el siguiente bloque es producción (respaldo con ensayo de restauración, límites de Supabase Free, cierre de la 018 y TOTP de la consola). La 022 se retoma en la T14.
 - **Cambios sin commit de la T13:** resuelto el 2026-11-30; eran de la T13 y se subieron en fa56926.
