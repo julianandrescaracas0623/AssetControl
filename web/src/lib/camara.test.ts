@@ -282,6 +282,49 @@ describe('reductorExposicion', () => {
     const { pista, applyConstraints } = pistaConExposicion({ ...EXPOSICION, torch: true }, 0)
     const bajar = reductorExposicion(pista)!
     for (let i = 0; i < 3; i++) await bajar()
+    await bajar.restaurar()
     expect(JSON.stringify(applyConstraints.mock.calls)).not.toContain('torch')
+  })
+
+  // Spec 023, T9 (req. 12 matizado): la bajada es reversible.
+  it('restaurar vuelve al valor original tras la bajada; una segunda llamada no hace nada', async () => {
+    const { pista, applyConstraints } = pistaConExposicion(EXPOSICION, 0.5)
+    const bajar = reductorExposicion(pista)!
+    await bajar()
+    await bajar()
+    await bajar.restaurar()
+    await bajar.restaurar()
+    expect(opcionesAplicadas(applyConstraints)).toEqual([
+      { exposureCompensation: 0 },
+      { exposureCompensation: -0.5 },
+      { exposureCompensation: 0.5 },
+    ])
+  })
+
+  it('restaurar sin bajada previa no toca la cámara', async () => {
+    const { pista, applyConstraints } = pistaConExposicion(EXPOSICION, 0)
+    const bajar = reductorExposicion(pista)!
+    await expect(bajar.restaurar()).resolves.toBeUndefined()
+    expect(applyConstraints).not.toHaveBeenCalled()
+  })
+
+  it('si la cámara rechaza al restaurar, no lanza', async () => {
+    let rechazar = false
+    const { pista, applyConstraints } = pistaConExposicion(EXPOSICION, 0, () => rechazar)
+    const bajar = reductorExposicion(pista)!
+    await bajar()
+    rechazar = true
+    await expect(bajar.restaurar()).resolves.toBeUndefined()
+    expect(opcionesAplicadas(applyConstraints)).toEqual([{ exposureCompensation: -0.5 }, { exposureCompensation: 0 }])
+  })
+
+  it('tras restaurar, un reflejo nuevo vuelve a bajar desde el original con su propio tope', async () => {
+    const { pista, applyConstraints } = pistaConExposicion({ exposureCompensation: { min: -10, max: 10, step: 0.5 } }, 0)
+    const bajar = reductorExposicion(pista)!
+    for (let i = 0; i < PASOS_EXPOSICION_MAXIMOS + 1; i++) await bajar()
+    await bajar.restaurar()
+    await bajar()
+    const valores = opcionesAplicadas(applyConstraints).map((o) => o.exposureCompensation)
+    expect(valores).toEqual([-0.5, -1, -1.5, -2, 0, -0.5])
   })
 })

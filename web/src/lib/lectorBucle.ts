@@ -19,6 +19,14 @@ export const INTERVALO_MS = 120
  */
 export const LADO_MAXIMO = 1280
 
+/**
+ * Con una lectura exitosa más reciente que esto no se baja la exposición ante reflejo (spec
+ * 023, req. 12, T9): un sticker blanco bien iluminado puede pasar el umbral de saturados y
+ * leerse bien; bajarla entonces solo estorba. El aviso sale igual. Valor inicial, a calibrar
+ * en la prueba humana (A9).
+ */
+export const VENTANA_LECTURA_RECIENTE_MS = 2000
+
 type Contexto = Pick<CanvasRenderingContext2D, 'drawImage' | 'getImageData'>
 
 interface Lienzo {
@@ -61,9 +69,15 @@ export interface OpcionesBucle {
   ayuda?: (estado: EstadoAyuda | null) => void
   /**
    * Bajar un paso la exposición (req. 12): se llama al entrar en reflejo y una vez por segundo
-   * mientras siga. Nunca rechaza (`reductorExposicion`).
+   * mientras siga, salvo con una lectura en los últimos `VENTANA_LECTURA_RECIENTE_MS`. Nunca
+   * rechaza (`reductorExposicion`).
    */
   alReflejo?: () => Promise<void>
+  /**
+   * Deshacer la bajada (req. 12, T9): se llama cuando el aviso de reflejo se va y al detener
+   * el bucle. Nunca rechaza y sin bajada no hace nada (`reductorExposicion().restaurar`).
+   */
+  restaurarExposicion?: () => Promise<void>
 }
 
 /**
@@ -71,7 +85,15 @@ export interface OpcionesBucle {
  * cuadro mientras el motor trabaja, se descarta (el siguiente intento toma el cuadro más
  * reciente). Con la pestaña oculta no se pide ningún cuadro; al volver, se sigue.
  */
-export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.now(), ayuda, alReflejo }: OpcionesBucle): () => void {
+export function iniciarBucle({
+  video,
+  motor,
+  alLeer,
+  ahora = () => performance.now(),
+  ayuda,
+  alReflejo,
+  restaurarExposicion,
+}: OpcionesBucle): () => void {
   const dibujo = crearLienzo()
   const usaRvfc = typeof video.requestVideoFrameCallback === 'function'
   let activo = true
@@ -85,9 +107,12 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
   const maquina = crearAyuda()
   const ritmoExposicion = crearRitmoExposicion()
   let avisoActual: EstadoAyuda | null = null
+  let ultimaLectura: number | null = null
 
   function avisar(estado: EstadoAyuda | null) {
     if (estado === avisoActual) return
+    // El reflejo se fue (con la histéresis de la ayuda, o al volver a la pestaña): se deshace la bajada.
+    if (avisoActual === 'reflejo') void restaurarExposicion?.()
     avisoActual = estado
     ayuda?.(estado)
   }
@@ -95,7 +120,9 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
   function actualizarAyuda(luz: Luz | null, hayLectura: boolean, momento: number) {
     const estado = maquina.actualizar({ luz: luz?.media ?? null, saturacion: luz?.saturados ?? null, hayLectura, ahora: momento })
     avisar(estado)
-    if (alReflejo && ritmoExposicion(estado, momento)) void alReflejo()
+    if (hayLectura) ultimaLectura = momento
+    const leyoHacePoco = ultimaLectura !== null && momento - ultimaLectura < VENTANA_LECTURA_RECIENTE_MS
+    if (alReflejo && !leyoHacePoco && ritmoExposicion(estado, momento)) void alReflejo()
   }
 
   function capturar(): { imagen: ImageData; girar: boolean } | null {
@@ -185,6 +212,7 @@ export function iniciarBucle({ video, motor, alLeer, ahora = () => performance.n
   programar()
 
   return () => {
+    if (activo) void restaurarExposicion?.()
     activo = false
     cancelarPedido()
     document.removeEventListener('visibilitychange', alCambiarVisibilidad)

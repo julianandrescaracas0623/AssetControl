@@ -77,7 +77,9 @@ export function Escaner({
       const ahora = Date.now()
       if (ultima.current && ultima.current.texto === texto && ahora - ultima.current.en < ANTIRREBOTE_MS) return
       ultima.current = { texto, en: ahora }
-      navigator.vibrate?.(40)
+      // Sin un toque previo el navegador bloquea la vibración y lo anota como error en la
+      // consola (spec 023, T9): solo se vibra con activación del usuario, o si no se puede saber.
+      if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(40)
       alLeer.current(texto)
     }, corte.signal, {
       ayuda: (aviso) => {

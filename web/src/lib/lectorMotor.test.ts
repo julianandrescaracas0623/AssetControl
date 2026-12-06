@@ -38,6 +38,16 @@ function aImageData(cuadro: Cuadro): ImageData {
 
 const VACIA = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as unknown as ImageData
 
+/**
+ * Límite propio de las pruebas que pasan varios cuadros reales del banco por ZXing (CPU pura,
+ * sin esperas). Medido en T9 (2026-12-05) en el equipo de desarrollo: ~7,6 s la más lenta con
+ * la suite sola, ~10 s con `npm run banco` en paralelo y ~12,3 s con dos suites y el banco a la
+ * vez, contra los 15 s generales de `vitest.config.ts`: son las más cercanas al límite y las
+ * candidatas del fallo intermitente de la T8 (suite corrida tras el banco y el navegador). El
+ * margen es de unas tres veces la medida con carga; no cambia lo que comprueban.
+ */
+const LIMITE_ZXING_MS = 40_000
+
 /** BarcodeDetector simulado: `detect` responde lo que diga la prueba. */
 function detectorFalso(soportados: string[], detect: (imagen: ImageData) => Promise<{ rawValue: string; format: string }[]>) {
   const creado = vi.fn()
@@ -307,6 +317,7 @@ describe('falsos positivos medidos en el banco (T1, T3)', () => {
       }
       expect(entregas).not.toContain(erronea.texto)
     },
+    LIMITE_ZXING_MS,
   )
 
   it('límite conocido: ni las tres lecturas de EAN-8 protegen de un error estable de la escena', () => {
@@ -362,7 +373,7 @@ describe('ZXing en el motor', () => {
     }
     expect(aviso).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
-  })
+  }, LIMITE_ZXING_MS)
 
   it('una imagen vacía no se decodifica', () => {
     expect(crearDecodificadorZxing()(new Uint8ClampedArray(0), 0, 0)).toBeNull()

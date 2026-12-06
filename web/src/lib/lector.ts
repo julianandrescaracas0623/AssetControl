@@ -75,13 +75,23 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal, opcio
   }
   // La cámara se pide aquí para poder soltarla si, mientras la persona respondía al permiso,
   // la pantalla dejó de necesitarla. Motor, bucle y cámara van por import dinámico (plan 023
-  // §1: nada del lector en el bundle principal) y se cargan en paralelo.
+  // §1: nada del lector en el bundle principal) y se cargan en paralelo. Se espera a todo
+  // (`allSettled`): si un import falla con la cámara ya abierta, se apaga antes de relanzar
+  // (spec 023, T9). Con varios fallos manda el de la cámara, que es el que `Escaner` explica.
   const dispositivos = navigator.mediaDevices
-  const [motor, { enfocador, iniciarBucle }, [flujo, { aplicarMejoras, linterna, reductorExposicion }]] = await Promise.all([
+  const [camaraLista, motorListo, bucleListo] = await Promise.allSettled([
+    import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
     import('./lectorMotor').then((modulo) => modulo.crearMotor()),
     import('./lectorBucle'),
-    import('./camara').then(async (modulo) => [await modulo.abrirCamara(dispositivos), modulo] as const),
   ])
+  if (camaraLista.status === 'rejected') throw camaraLista.reason
+  const [flujo, { aplicarMejoras, linterna, reductorExposicion }] = camaraLista.value
+  if (motorListo.status === 'rejected' || bucleListo.status === 'rejected') {
+    apagar(flujo)
+    throw motorListo.status === 'rejected' ? motorListo.reason : (bucleListo as PromiseRejectedResult).reason
+  }
+  const motor = motorListo.value
+  const { enfocador, iniciarBucle } = bucleListo.value
   if (señal.aborted) {
     apagar(flujo)
     throw cancelado()
@@ -94,13 +104,16 @@ export const crearLectorZxing: CrearLector = async (video, alLeer, señal, opcio
     .then(() => video.play())
     .catch(() => {})
   const pista = flujo.getVideoTracks()[0]
-  // Reflejo (req. 12): el bucle pide bajar la exposición; la linterna nunca la toca el bucle.
+  // Reflejo (req. 12): el bucle pide bajar la exposición y la restaura al irse el reflejo y al
+  // detenerse (antes de apagar la pista); la linterna nunca la toca el bucle.
+  const exposicion = pista ? reductorExposicion(pista) : undefined
   const cancelarBucle = iniciarBucle({
     video,
     motor,
     alLeer,
     ayuda: opciones.ayuda,
-    alReflejo: pista ? reductorExposicion(pista) : undefined,
+    alReflejo: exposicion,
+    restaurarExposicion: exposicion?.restaurar,
   })
   // Solo se suelta el <video> si sigue mostrando esta cámara: si ya lo tomó otro arranque, se
   // le deja su imagen.

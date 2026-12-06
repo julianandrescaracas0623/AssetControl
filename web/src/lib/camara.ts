@@ -164,14 +164,18 @@ export const PASOS_EXPOSICION_MAXIMOS = 4
 /** Paso de exposición si la cámara no dice uno válido (EV). */
 const PASO_EXPOSICION_POR_DEFECTO = 0.5
 
+/** Bajar un paso la exposición; `restaurar()` la devuelve al valor con que empezó. */
+export type ReductorExposicion = (() => Promise<void>) & { restaurar: () => Promise<void> }
+
 /**
  * Reflejo (req. 12): devuelve la función que baja la compensación de exposición un paso (el
  * `step` de la cámara) desde el valor actual, como mucho `PASOS_EXPOSICION_MAXIMOS` veces y
- * nunca por debajo del mínimo. `undefined` si la cámara no expone `exposureCompensation`. La
- * función nunca rechaza. No la vuelve a subir: si el reflejo se va, se queda como está (a
- * revisar en la prueba humana, A9).
+ * nunca por debajo del mínimo. `undefined` si la cámara no expone `exposureCompensation`.
+ * La bajada es reversible (spec 023, T9): `restaurar()` vuelve al valor original y deja el
+ * tope a cero para un reflejo nuevo; sin bajada previa no hace nada (dos llamadas seguidas
+ * son inocuas). Ninguna de las dos rechaza.
  */
-export function reductorExposicion(pista: MediaStreamTrack): (() => Promise<void>) | undefined {
+export function reductorExposicion(pista: MediaStreamTrack): ReductorExposicion | undefined {
   const camara = capacidadesDe(pista)
   if (!camara) return undefined
   const rango = camara.capacidades.exposureCompensation
@@ -187,12 +191,20 @@ export function reductorExposicion(pista: MediaStreamTrack): (() => Promise<void
     // Sin ajustes legibles se parte de 0.
   }
   actual = Math.min(Math.max(actual, min), max)
+  const original = actual
   let pasos = 0
-  return async () => {
+  const bajar = async () => {
     const siguiente = Math.max(min, actual - paso)
     if (pasos >= PASOS_EXPOSICION_MAXIMOS || siguiente >= actual) return
     pasos++
     actual = siguiente
     await intentar(camara.ajustable, { exposureCompensation: siguiente })
   }
+  const restaurar = async () => {
+    if (pasos === 0) return
+    pasos = 0
+    actual = original
+    await intentar(camara.ajustable, { exposureCompensation: original })
+  }
+  return Object.assign(bajar, { restaurar })
 }

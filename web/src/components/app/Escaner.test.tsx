@@ -241,4 +241,39 @@ describe('Escaner', () => {
     // Un aviso que llega después de salir no rompe nada.
     expect(() => lector.ayudar('poca_luz')).not.toThrow()
   })
+
+  // Spec 023, T9 (hallazgo 2 de T8): sin un toque previo, Chromium bloquea `vibrate` y lo
+  // escribe en la consola como error; solo se vibra si la página ya tuvo activación del usuario.
+  describe('vibración al leer', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'vibrate')
+      Reflect.deleteProperty(navigator, 'userActivation')
+    })
+
+    async function leerCon(activacion: { hasBeenActive: boolean } | undefined) {
+      const vibrate = vi.fn(() => true)
+      Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+      if (activacion) Object.defineProperty(navigator, 'userActivation', { value: activacion, configurable: true })
+      const lector = lectorFalso()
+      const alLeer = vi.fn()
+      render(<Escaner onLectura={alLeer} crearLector={lector.crear} />)
+      await screen.findByText('Cámara activa')
+      act(() => lector.leer('000215'))
+      expect(alLeer).toHaveBeenCalledWith('000215')
+      return vibrate
+    }
+
+    it('sin activación del usuario no vibra (pero la lectura se entrega)', async () => {
+      expect(await leerCon({ hasBeenActive: false })).not.toHaveBeenCalled()
+    })
+
+    it('con activación del usuario vibra 40 ms', async () => {
+      expect(await leerCon({ hasBeenActive: true })).toHaveBeenCalledWith(40)
+    })
+
+    it('si el navegador no tiene userActivation, vibra como antes', async () => {
+      expect('userActivation' in navigator).toBe(false)
+      expect(await leerCon(undefined)).toHaveBeenCalledWith(40)
+    })
+  })
 })
