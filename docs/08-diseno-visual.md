@@ -133,7 +133,7 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 | `CountShell` | Encabezado compacto (sesión, sala, estado de red) + contenido + barra de acción fija abajo (ver 5) |
 | `Cifra` (kit; antes `StatCard`, borrado en la spec 016) | Indicador: rótulo, cifra del servidor, contexto ("de 200", "hace 5 min"), enlace al detalle |
 | `TablaDatos` (kit; antes `DataTable`) | Tabla de datos con búsqueda, filtros, orden, paginación y acciones por fila (ver 4.3) |
-| `ScannerView` | Visor de cámara (ZXing sobre `getUserMedia`), marco de lectura, estados: pidiendo permiso, activo, poca luz, denegado, sin cámara. **Siempre** incluye "Escribir código" |
+| `ScannerView` | Visor de cámara (`BarcodeDetector` nativo o ZXing sobre `getUserMedia`, spec 023), marco de lectura = región que se lee (7.1), estados: pidiendo permiso, activo, poca luz, reflejo, pistas, denegado, sin cámara. **Siempre** incluye "Escribir código" |
 | `AssetCard` | Nombre, código, categoría, ubicación esperada, estado. Precio **solo si el rol es admin** y el dato viene del servidor |
 | `NetworkStatus` | Chip de envío: enviando, guardado, "No se pudo confirmar" + `Reintentar`; "Sin conexión" si el navegador lo reporta. Conserva el UUID pendiente |
 | `ThreeFiguresCard` | Tres cifras (encontrado, no encontrado, total registrado) con fecha de corte y sesión; rótulo "Informe congelado". Desde la spec 016 es un envoltorio de `CifrasCongeladas` del kit |
@@ -419,27 +419,56 @@ Convención: `[ Botón ]` = objetivo ≥ 44 px; `( )` = campo; `▓` = acción p
 ### 7.1 (a) Escáner, entrada manual y cámara denegada (375 px)
 
 ```
-Cámara activa                     Cámara denegada
+Cámara activa                     Poca luz (cámara con linterna)
 ┌─────────────────────────┐      ┌─────────────────────────┐
 │ ←  Conteo nov · Sala 2 ●│      │ ←  Conteo nov · Sala 2 ●│
 ├─────────────────────────┤      ├─────────────────────────┤
 │ ┌─────────────────────┐ │      │ ┌─────────────────────┐ │
-│ │   ┌─────────────┐   │ │      │ │ ⚠ Sin acceso a la   │ │
-│ │   │ ▌▌▐▌▐▐▌▌▐▌  │   │ │      │ │   cámara. Actívala  │ │
-│ │   └─────────────┘   │ │      │ │   en el navegador.  │ │
-│ │  Apunta al sticker  │ │      │ └─────────────────────┘ │
-│ └─────────────────────┘ │      │ [ Reintentar cámara ]   │
-│ Verificados hoy  12     │      │ Código del sticker      │
-│ Poca luz   [ Linterna ] │      │ (_____________________) │
+│ │░(● Cámara activa)░░░│ │      │ │░(● Cámara activa)░░░│ │
+│ │░░░░░░░░░░░░░░░░░░░░░│ │      │ │░░░░░░░░░░░░░░░░░░░░░│ │
+│ │┌                   ┐│ │      │ │┌                   ┐│ │
+│ │ ─── ▌▌▐▌▐▐▌▌▐▌ ───  │ │      │ │ ───            ───  │ │
+│ │└                   ┘│ │      │ │└                   ┘│ │
+│ │░░░Apunta al sticker░│ │      │ │░░░░(⚠ Poca luz)░░░░░│ │
+│ │░░░░░░░░░░░░░░░░░░░░░│ │      │ │░Enciende la linterna│ │
+│ └─────────────────────┘ │      │ └─────────────────────┘ │
+│            [ Linterna ] │      │ ▓[ Encender linterna ]▓ │
 ├─────────────────────────┤      ├─────────────────────────┤
-│ [   Escribir código   ] │      │ ▓[       Buscar      ]▓ │
+│ [   Escribir código   ] │      │ [   Escribir código   ] │
 └─────────────────────────┘      └─────────────────────────┘
+
+Cámara denegada
+┌─────────────────────────┐
+│ ←  Conteo nov · Sala 2 ●│
+├─────────────────────────┤
+│ ┌─────────────────────┐ │
+│ │ ⚠ Sin acceso a la   │ │
+│ │   cámara. Actívala  │ │
+│ │   en el navegador.  │ │
+│ └─────────────────────┘ │
+│ [ Reintentar cámara ]   │
+│ Código del sticker      │
+│ (_____________________) │
+├─────────────────────────┤
+│ ▓[       Buscar      ]▓ │
+└─────────────────────────┘
 ```
+
+`░` = zona del video fuera de la región que se lee (atenuada).
 
 - Con cámara la acción es **apuntar** (lee sola); "Escribir código" queda en la barra inferior como secundaria `outline`, siempre visible.
 - Denegada: el campo pasa a principal y se enfoca solo; `inputmode` `[PENDIENTE: según P9]`.
 - Lectura repetida del mismo código en < 1 s = una sola consulta (CU-CAT-01). "Linterna" solo si el navegador la expone.
 - Se teclea: nada con cámara; solo el código si falla.
+
+Cambios de la spec 023, T6 (2026-12-05; `web/src/components/app/Escaner.tsx`):
+
+1. **El marco es la región que se lee.** Ya no es un recuadro fijo centrado: es la franja que el lector analiza (ancho completo del visor y el 40 % central del alto del video, con el recorte de `object-cover`; función `marcoEnCaja` de `web/src/lib/regionLectura.ts`, la misma región que usa el bucle), con cuatro esquinas y una línea guía horizontal en cobalto claro (`brand-border`) en el centro. Lo de arriba y lo de abajo del marco se atenúa (`bg-ink/70`). El marco se recalcula al llegar las medidas del video, al girar el teléfono o al cambiar el tamaño del visor.
+2. **Avisos dentro del visor.** «Poca luz», «Reflejo: inclina el sticker» y las pistas van debajo del marco, en una píldora (`bg-ink/85`), anunciadas con `role="status"`: borde e icono de advertencia (`warning-border`, triángulo) para «Poca luz» y «Reflejo»; borde neutro e icono de información para las pistas. Mientras hay aviso sustituyen a «Apunta al sticker / Se lee solo, sin tocar nada». Las cuatro pistas: «Acerca el sticker», «Aleja un poco el sticker», «Inclínalo para evitar el reflejo» y «Mantén el teléfono quieto». No tapan «Escribir código» ni «Reintentar la cámara».
+3. **Segunda línea bajo «Poca luz»:** «Enciende la linterna» si la cámara tiene linterna y está apagada; «Acércate a una luz» si no la tiene. Con la linterna encendida no aparece.
+4. **Linterna destacada.** Con «Poca luz», linterna disponible y apagada, el botón de linterna pasa de secundario a la derecha («Linterna») a principal cobalto de ancho completo con «Encender linterna». Encendida dice «Apagar linterna» (secundario). Nunca se enciende sola: siempre es un toque de la persona. Solo aparece si la cámara expone la linterna.
+5. **Toque para enfocar.** Tocar o hacer clic en el visor con la cámara activa pide enfocar en ese punto (si la cámara no lo soporta, no da error ni aviso) y muestra un anillo durante 800 ms (sin animación con `prefers-reduced-motion`). Sin equivalente de teclado (opcional; el enfoque continuo sigue activo).
+6. **Insignia y «Verificados hoy».** La insignia «Cámara activa» («Abriendo la cámara…» mientras arranca) queda sobre la franja atenuada de arriba. «Verificados hoy» del boceto anterior no existe en `Escaner` ni en otra pantalla y no se añadió; se quita del boceto.
 
 ### 7.2 (b) Sticker encontrado: verificar con un toque (375 px)
 
@@ -672,7 +701,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 - **Foco**: anillo visible (`--ring`, 2 px) en todo control; en las pestañas, contorno cobalto de 2 px por dentro para que el carril desplazable no lo recorte (3.4, spec 020); orden de tabulación = orden visual; tras confirmar una verificación el foco vuelve al visor o a "Escanear otro". En admin, la barra lateral y el buscador son operables con teclado.
 - **Toque**: ≥ 44 × 44 px en `/contar/**` y en `/admin/**` por debajo de `md`, ≥ 8 px entre objetivos; acción principal a ancho completo. Sin gestos como única vía.
 - **Una mano**: acciones principales y sheets en el tercio inferior; navegación superior solo de retroceso.
-- **Poca luz**: "Linterna" si el navegador lo permite; "Poca luz" tras ~3 s sin lectura `[PENDIENTE: umbral]`; siempre queda "Escribir código".
+- **Poca luz**: "Linterna" si el navegador lo permite; "Poca luz" cuando la luminancia media de la región leída queda bajo 55/255 durante 1 s (spec 023, valor inicial a ajustar en la prueba con teléfonos reales; ver 7.1), y el botón de linterna se destaca sin encenderse solo; siempre queda "Escribir código".
 - **Sol directo**: texto principal en `--foreground` casi negro, 16 px o más, sin gris claro para datos críticos; la acción principal es un botón sólido, no de contorno.
 - **Color no es el único canal**: ícono + texto en éxito, error y aviso.
 - **Lectores de pantalla**: resultados de verificación en `aria-live="polite"`; errores con `aria-describedby`; botones de ícono con `aria-label`; tablas con encabezados reales y orden anunciado (`aria-sort`).
@@ -707,7 +736,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 12. Rutas definitivas (sección 6) y `inputmode` del campo de código (P9).
 13. Nombre y logo del producto (T9); hasta entonces, texto "AssetControl". El lienzo trae un logo provisional de barras, no aprobado como marca.
 14. ~~Contador: ¿ve discrepancias de su conteo? (CU-DIS-01), ¿sesiones pasadas? (CU-HIS-02), ¿qué ve en su Inicio? (P25)~~: resuelta (2026-11-25): ve sesiones y discrepancias en solo lectura y sin cifras de valor (P37); su Inicio, en P25 y P38. ~~¿Puede editar el precio al duplicar sin verlo? (CU-CAT-03, P13)~~: resuelta (spec 022, 2026-11-29): «Copiar de un parecido» ya no copia el precio; el contador lo escribe, como el admin, y después no lo ve.
-15. Vista previa "no definitiva" del informe con sesión abierta; "buscado y no hallado" frente a "sin verificar" (P16); umbral de "Poca luz".
+15. Vista previa "no definitiva" del informe con sesión abierta; "buscado y no hallado" frente a "sin verificar" (P16); umbral de "Poca luz" (valor inicial fijado en la spec 023: media < 55/255 durante 1 s; se calibra en la prueba con teléfonos reales, A9).
 16. ~~Nombre y número de la spec de sistema de diseño y app shell~~: `specs/001b-sistema-de-diseno/` (decisión del humano, 2026-11-13), implementada el 2026-11-14.
 17. Inicio de admin: fuente por defecto de las gráficas por categoría y ubicación (P23), cuántos conteos muestra la evolución (P22) y base del % encontrado (P24).
 18. ~~`/contar/**` en computador~~: columna de 480 px (D5). Pendiente: tamaño de íconos de admin por debajo de `md` (la spec 001b usa 16 px dentro de objetivos de 44 px).
