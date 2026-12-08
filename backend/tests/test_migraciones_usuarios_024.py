@@ -34,6 +34,7 @@ from test_migrations import (
 app_role = test_migrations.app_role
 empty_database = test_migrations.empty_database
 migrate_env = test_migrations.migrate_env
+temp_roles = test_migrations.temp_roles
 
 VERSIONS = BACKEND_DIR / "migrations" / "versions"
 MIGRATION_0026 = VERSIONS / "0026_sesiones_validas_desde.py"
@@ -445,15 +446,34 @@ def test_0034_without_auth_owner_fails_with_a_clear_message(
     assert "membresia_auditoria" not in message
 
 
-def test_0034_downgrade_today_drops_the_audit_rows(migrate_env, app_database_url):
-    """Documenta R4/H2 tal como está hoy: el downgrade de 0034 borra el historial.
+# --- T7 (C1, H2): el downgrade de 0034 no borra el historial sin permiso explícito (A30, R10) --
 
-    Solo sobre la base temporal. T7 (C1) añade la guarda: con filas y sin
-    ``DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si`` el downgrade se negará y esta prueba
-    tendrá que cambiar (fijar la variable o esperar el ``RuntimeError``).
-    """
-    config = alembic_config()
-    command.upgrade(config, REV_0034)
+CONSENT_VAR = "DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA"
+AUDIT_TABLE = "membresia_auditoria"
+# Huella de la lista de sentencias de ``upgrade()`` de 0034 con nombres fijos: T7 solo cambia
+# ``downgrade()`` y el ``upgrade()`` de una migración ya aplicada no puede cambiar.
+UPGRADE_0034_SHA = "f059e25040025efac55e8c4801d05e6741d6f036a2249644eb11d845316cae77"
+
+
+def _audit_force(url: URL) -> tuple[bool, bool] | None:
+    """(RLS habilitada, RLS forzada) de la tabla de auditoría; ``None`` si no existe."""
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "select relrowsecurity, relforcerowsecurity from pg_class "
+                    "where oid = to_regclass('public.membresia_auditoria')"
+                )
+            ).one_or_none()
+    finally:
+        engine.dispose()
+    return None if row is None else tuple(row)
+
+
+def _company_with_audit_rows(migrate_env, app_database_url) -> dict[str, uuid.UUID]:
+    """Sube a 0034 y deja dos filas de auditoría escritas por la función (como la app)."""
+    command.upgrade(alembic_config(), REV_0034)
     ids = _seed_company(migrate_env)
     app_url = app_database_url.set(database=migrate_env.database)
     _change_as_app(app_url, ids, "otro_admin", "contador", True)
@@ -464,11 +484,75 @@ def test_0034_downgrade_today_drops_the_audit_rows(migrate_env, app_database_url
             (ids["contador"], "usuario_desactivado", None, None),
         ]
     )
+    return ids
 
-    command.downgrade(config, REV_0033)
 
-    # Hoy: baja sin quejarse y la tabla (con su historial) desaparece. Los cambios de rol y
-    # activación sí se conservan.
+def _migrator_skips_rls(url: URL) -> bool:
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            return bool(
+                conn.scalar(
+                    text(
+                        "select rolsuper or rolbypassrls from pg_roles where rolname = current_user"
+                    )
+                )
+            )
+    finally:
+        engine.dispose()
+
+
+def _assert_no_sql(message: str) -> None:
+    for word in ("SELECT", "ALTER", "FORCE", "DROP", "select", "exists", "tenant_id"):
+        assert word not in message, word
+
+
+@pytest.mark.parametrize("value", [None, "1", "SI", "true", "sí", " si"])
+def test_0034_downgrade_refuses_while_the_audit_has_rows(
+    migrate_env, app_database_url, monkeypatch, value
+):
+    ids = _company_with_audit_rows(migrate_env, app_database_url)
+    if value is None:
+        monkeypatch.delenv(CONSENT_VAR, raising=False)
+    else:
+        monkeypatch.setenv(CONSENT_VAR, value)
+    if not _migrator_skips_rls(migrate_env):
+        # R10: con FORCE el migrador (dueño, sin BYPASSRLS ni política) no ve las filas;
+        # la guarda tiene que quitar FORCE dentro de su transacción para verlas.
+        engine = create_engine(migrate_env, poolclass=NullPool)
+        try:
+            with engine.connect() as conn:
+                assert not conn.scalar(text("select exists (select 1 from membresia_auditoria)"))
+        finally:
+            engine.dispose()
+
+    with pytest.raises(RuntimeError) as excinfo:
+        command.downgrade(alembic_config(), REV_0033)
+
+    message = str(excinfo.value)
+    assert message == (
+        "El downgrade de 0034 borraría el historial de membresia_auditoria. "
+        "Si es intencional, define DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si."
+    )
+    _assert_no_sql(message)
+    assert str(ids["tenant"]) not in message
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
+    # Nada cambió: sigue en 0034, con la tabla, sus filas, la RLS forzada y la función nueva.
+    assert _public_state(migrate_env)[1] == [REV_0034]
+    assert _audit_force(migrate_env) == (True, True)
+    assert len(_audit_rows(migrate_env, ids["tenant"])) == 2
+    assert _function_meta(migrate_env)["owner"] == "auth_owner"
+
+
+def test_0034_downgrade_with_consent_drops_the_audit(migrate_env, app_database_url, monkeypatch):
+    ids = _company_with_audit_rows(migrate_env, app_database_url)
+    monkeypatch.setenv(CONSENT_VAR, "si")
+
+    command.downgrade(alembic_config(), REV_0033)
+
+    # Baja como antes: la tabla (con su historial) desaparece y los cambios de rol y
+    # activación se conservan.
     assert _public_state(migrate_env)[1] == [REV_0033]
     assert not _audit_table_exists(migrate_env)
     assert _company_state(migrate_env, ids["tenant"])[0] == sorted(
@@ -478,3 +562,345 @@ def test_0034_downgrade_today_drops_the_audit_rows(migrate_env, app_database_url
             (ids["contador"], "contador", False),
         ]
     )
+
+
+def test_0034_downgrade_without_rows_needs_no_consent(migrate_env, monkeypatch):
+    monkeypatch.delenv(CONSENT_VAR, raising=False)
+    config = alembic_config()
+    command.upgrade(config, REV_0034)
+    assert _audit_force(migrate_env) == (True, True)
+
+    command.downgrade(config, REV_0033)
+
+    assert _public_state(migrate_env)[1] == [REV_0033]
+    assert not _audit_table_exists(migrate_env)
+
+
+def test_0034_downgrade_refuses_if_it_cannot_check_the_rows(
+    migration_database_url, temp_roles, monkeypatch
+):
+    # Falla cerrada (req. 23): si la tabla no existe o no se puede consultar, la guarda no
+    # cuenta las filas a ciegas: se niega. Todo se revierte con la transacción.
+    # (El caso «tabla presente, rol no dueño» tiene su prueba propia más abajo.)
+    monkeypatch.setenv(CONSENT_VAR, "si")
+    migration = _load_migration(MIGRATION_0034, "migration_0034_check_024")
+    other = temp_roles()
+    engine = create_engine(migration_database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                quote = conn.dialect.identifier_preparer.quote
+                conn.exec_driver_sql(f"SET LOCAL ROLE {quote(other)}")
+                with pytest.raises(RuntimeError) as excinfo:
+                    migration._require_history_consent(conn)
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert message == (
+        "El downgrade de 0034 no pudo comprobar si membresia_auditoria tiene historial "
+        "(el rol migrador debe ser su dueño): no se borra nada."
+    )
+    _assert_no_sql(message)
+    assert other not in message
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
+
+
+def test_0034_downgrade_refuses_if_the_role_does_not_own_the_table(
+    migrate_env, app_database_url, temp_roles, monkeypatch
+):
+    # Tabla presente con filas y rol que no es dueño: no puede quitar FORCE, así que la
+    # guarda no cuenta a ciegas. Aun con consentimiento se niega: el consentimiento no salta
+    # la verificación. La transacción revierte el GRANT y el SET ROLE.
+    ids = _company_with_audit_rows(migrate_env, app_database_url)
+    monkeypatch.setenv(CONSENT_VAR, "si")
+    migration = _load_migration(MIGRATION_0034, "migration_0034_no_owner_024")
+    other = temp_roles()
+    engine = create_engine(migrate_env, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                quote = conn.dialect.identifier_preparer.quote
+                conn.exec_driver_sql(f"GRANT SELECT ON {AUDIT_TABLE} TO {quote(other)}")
+                conn.exec_driver_sql(f"SET LOCAL ROLE {quote(other)}")
+                with pytest.raises(RuntimeError) as excinfo:
+                    migration._require_history_consent(conn)
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert message == migration._HISTORY_UNCHECKED
+    _assert_no_sql(message)
+    assert other not in message
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
+    assert _audit_force(migrate_env) == (True, True)
+    assert len(_audit_rows(migrate_env, ids["tenant"])) == 2
+
+
+def test_0034_downgrade_guard_sees_the_rows_as_an_owner_without_bypassrls(
+    migrate_env, app_database_url, temp_roles, monkeypatch
+):
+    # R10 con un dueño sin SUPERUSER ni BYPASSRLS (en local el migrador es superusuario y
+    # la RLS no le aplica): con FORCE no ve las filas; la guarda las ve y se niega. El cambio
+    # de dueño y el NO FORCE se revierten con la transacción.
+    ids = _company_with_audit_rows(migrate_env, app_database_url)
+    monkeypatch.delenv(CONSENT_VAR, raising=False)
+    migration = _load_migration(MIGRATION_0034, "migration_0034_owner_rls_024")
+    owner = temp_roles()
+    engine = create_engine(migrate_env, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                quote = conn.dialect.identifier_preparer.quote
+                conn.exec_driver_sql(f"ALTER TABLE {AUDIT_TABLE} OWNER TO {quote(owner)}")
+                conn.exec_driver_sql(f"SET LOCAL ROLE {quote(owner)}")
+                assert not conn.scalar(text("select exists (select 1 from membresia_auditoria)"))
+                with pytest.raises(RuntimeError) as excinfo:
+                    migration._require_history_consent(conn)
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    assert str(excinfo.value) == migration._HISTORY_KEPT
+    assert _audit_force(migrate_env) == (True, True)
+    assert len(_audit_rows(migrate_env, ids["tenant"])) == 2
+
+
+def _upgrade_statements_0034(monkeypatch) -> list[str]:
+    """Sentencias de ``upgrade()`` de 0034 con nombres fijos y sin roles de Supabase."""
+    from sqlalchemy.dialects import postgresql
+
+    class _Conn:
+        dialect = postgresql.dialect()
+
+        def scalar(self, *_args, **_kwargs):
+            return False
+
+    migration = _load_migration(MIGRATION_0034, "migration_0034_upgrade_024")
+    captured: list[str] = []
+    monkeypatch.setattr(migration, "op", _FakeOp(_Conn()))
+    monkeypatch.setattr(migration, "_roles", lambda _conn: ("app_fija", "auth_owner", "migrador"))
+    monkeypatch.setattr(migration, "_execute", lambda _conn, sts: captured.extend(sts))
+    monkeypatch.setattr(migration, "_require_no_leftovers", lambda _conn: None)
+    migration.upgrade()
+    return captured
+
+
+def test_0034_upgrade_statements_do_not_change(monkeypatch):
+    import hashlib
+
+    statements = _upgrade_statements_0034(monkeypatch)
+    digest = hashlib.sha256("\n--\n".join(statements).encode("utf-8")).hexdigest()
+    assert digest == UPGRADE_0034_SHA
+    assert not any("NO FORCE" in s for s in statements)
+
+
+# --- T7: 0034 up/down/up sobre membresia_auditoria (permisos, RLS y políticas) --------------
+
+
+def _audit_table_meta(url: URL) -> dict[str, object]:
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            owner = conn.scalar(
+                text(
+                    "select pg_get_userbyid(relowner) from pg_class "
+                    "where oid = 'public.membresia_auditoria'::regclass"
+                )
+            )
+            table_privs = sorted(
+                tuple(row)
+                for row in conn.execute(
+                    text(
+                        "select coalesce(r.rolname, 'PUBLIC'), a.privilege_type "
+                        "from pg_class c cross join lateral aclexplode(c.relacl) a "
+                        "left join pg_roles r on r.oid = a.grantee "
+                        "where c.oid = 'public.membresia_auditoria'::regclass "
+                        "and a.grantee <> c.relowner"
+                    )
+                )
+            )
+            column_privs = sorted(
+                tuple(row)
+                for row in conn.execute(
+                    text(
+                        "select coalesce(r.rolname, 'PUBLIC'), att.attname, a.privilege_type "
+                        "from pg_attribute att cross join lateral aclexplode(att.attacl) a "
+                        "left join pg_roles r on r.oid = a.grantee "
+                        "where att.attrelid = 'public.membresia_auditoria'::regclass "
+                        "and att.attacl is not null"
+                    )
+                )
+            )
+            policies = sorted(
+                tuple(row)
+                for row in conn.execute(
+                    text(
+                        "select policyname, cmd, roles::text, permissive from pg_policies "
+                        "where schemaname = 'public' and tablename = 'membresia_auditoria'"
+                    )
+                )
+            )
+    finally:
+        engine.dispose()
+    return {
+        "owner": owner,
+        "rls": _audit_force(url),
+        "table_privs": table_privs,
+        "column_privs": column_privs,
+        "policies": policies,
+    }
+
+
+def test_0034_up_down_up_audit_table_permissions(migrate_env, app_role, monkeypatch):
+    monkeypatch.delenv(CONSENT_VAR, raising=False)
+    config = alembic_config()
+    command.upgrade(config, REV_0033)
+    assert not _audit_table_exists(migrate_env)
+
+    command.upgrade(config, REV_0034)
+    meta = _audit_table_meta(migrate_env)
+    migration = _load_migration(MIGRATION_0034, "migration_0034_meta_024")
+    # RLS habilitada y forzada; la app solo lee; auth_owner solo inserta columnas fijas.
+    assert meta["rls"] == (True, True)
+    assert meta["table_privs"] == [(app_role, "SELECT")]
+    assert meta["column_privs"] == sorted(
+        ("auth_owner", column, "INSERT") for column in migration.INSERT_COLUMNS
+    )
+    grantees = {p[0] for p in meta["table_privs"]} | {p[0] for p in meta["column_privs"]}
+    assert not grantees & {"PUBLIC", "anon", "authenticated", "service_role"}
+    # Solo las dos políticas: lectura de la app e inserción del dueño (ninguna FOR ALL).
+    assert meta["policies"] == [
+        ("dueno_auditoria_insertar", "INSERT", "{auth_owner}", "PERMISSIVE"),
+        ("tenant_isolation", "SELECT", "{" + app_role + "}", "PERMISSIVE"),
+    ]
+    assert meta["owner"] not in (app_role, "auth_owner")
+
+    command.downgrade(config, REV_0033)
+    assert not _audit_table_exists(migrate_env)
+    assert _public_state(migrate_env)[1] == [REV_0033]
+
+    command.upgrade(config, REV_0034)
+    assert _audit_table_meta(migrate_env) == meta
+
+
+# --- T7: guardas de entorno de 0033 (patrón de 0004 en test_migrations.py) -------------------
+
+
+def _run_0033_guard(migration_database_url, mp, step, *, app_name, owner=None):
+    """Ejecuta ``upgrade``/``downgrade`` de 0033 con otro rol de app (y dueño); se revierte."""
+    migration = _load_migration(MIGRATION_0033, f"migration_0033_guard_{step}_024")
+    mp.setenv(APP_ROLE_VAR, app_name)
+    engine = create_engine(migration_database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                mp.setattr(migration, "op", _FakeOp(conn))
+                if owner is not None:
+                    mp.setattr(migration, "AUTH_OWNER", owner)
+                with pytest.raises(RuntimeError) as excinfo:
+                    getattr(migration, step)()
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert "0033" not in message  # no llegó a ejecutar ninguna sentencia
+    assert excinfo.value.__cause__ is None
+    return message
+
+
+STEPS = ["upgrade", "downgrade"]
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_0033_refuses_an_app_role_member_of_auth_owner(
+    migration_database_url, temp_roles, monkeypatch, step
+):
+    owner, app = temp_roles(), temp_roles()
+    temp_roles.grant(owner, app)
+    message = _run_0033_guard(migration_database_url, monkeypatch, step, app_name=app, owner=owner)
+    assert "miembro" in message
+    assert APP_ROLE_VAR in message
+    assert app not in message
+    assert owner not in message
+
+
+@pytest.mark.parametrize("attribute", ["LOGIN", "BYPASSRLS"])
+@pytest.mark.parametrize("step", STEPS)
+def test_0033_refuses_an_unsafe_auth_owner(
+    migration_database_url, app_database_url, temp_roles, monkeypatch, step, attribute
+):
+    owner = temp_roles(attribute)
+    message = _run_0033_guard(
+        migration_database_url,
+        monkeypatch,
+        step,
+        app_name=app_database_url.username,
+        owner=owner,
+    )
+    assert attribute in message
+    assert "no es seguro" in message
+    assert owner not in message
+    assert app_database_url.username not in message
+
+
+@pytest.mark.parametrize("attribute", ["SUPERUSER", "BYPASSRLS"])
+@pytest.mark.parametrize("step", STEPS)
+def test_0033_refuses_an_app_role_that_skips_rls(
+    migration_database_url, temp_roles, monkeypatch, step, attribute
+):
+    app = temp_roles(attribute)
+    message = _run_0033_guard(migration_database_url, monkeypatch, step, app_name=app)
+    assert "BYPASSRLS" in message
+    assert "superusuario" in message
+    assert app not in message
+
+
+@pytest.mark.parametrize("who", ["auth_owner", "migrator"])
+@pytest.mark.parametrize("step", STEPS)
+def test_0033_refuses_an_app_role_equal_to_the_owner_or_the_migrator(
+    migration_database_url, monkeypatch, step, who
+):
+    name = "auth_owner" if who == "auth_owner" else migration_database_url.username
+    message = _run_0033_guard(migration_database_url, monkeypatch, step, app_name=name)
+    assert message == (
+        f"{APP_ROLE_VAR} no puede ser auth_owner ni el rol migrador que ejecuta Alembic."
+    )
+    assert migration_database_url.username not in message
+
+
+def test_0033_fails_if_the_migrator_stays_member_of_auth_owner(
+    migration_database_url, temp_roles, monkeypatch
+):
+    # C8: una membresía previa del migrador en el dueño no se da por buena. El GRANT se
+    # revierte con la transacción.
+    owner = temp_roles()
+    migration = _load_migration(MIGRATION_0033, "migration_0033_c8_024")
+    engine = create_engine(migration_database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                quote = conn.dialect.identifier_preparer.quote
+                migrator = conn.scalar(text("select current_user"))
+                conn.exec_driver_sql(f"GRANT {quote(owner)} TO {quote(migrator)}")
+                monkeypatch.setattr(migration, "AUTH_OWNER", owner)
+                with pytest.raises(RuntimeError) as excinfo:
+                    migration.require_no_leftover_privileges(conn)
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert "C8" in message
+    assert owner not in message
+    assert migrator not in message

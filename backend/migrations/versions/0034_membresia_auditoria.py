@@ -19,7 +19,11 @@ No guarda nombres, correos ni contraseñas: la auditoría no expone datos person
   ``SECURITY DEFINER``, dueña ``auth_owner``, ``EXECUTE`` solo para la aplicación).
 
 ``downgrade``: restaura el cuerpo de 0033, borra las políticas, los ``GRANT`` y la tabla. Al
-borrar la tabla se pierde el historial de auditoría: el downgrade no conserva datos.
+borrar la tabla se pierde el historial de auditoría, así que antes de cualquier sentencia que
+cambie algo comprueba si la tabla tiene filas (como su dueño, quitando ``FORCE`` dentro de la
+misma transacción: con ``FORCE`` el migrador sin ``BYPASSRLS`` no las vería) y se niega si
+las tiene, salvo ``DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si``. Si no puede comprobarlo, se niega
+igual (spec 024, C1/H2). La excepción revierte la transacción y con ella el ``NO FORCE``.
 
 Revision ID: 0034_membresia_auditoria
 Revises: 0033_usuarios_cambiar_membresia
@@ -27,10 +31,12 @@ Create Date: 2026-11-25
 """
 
 import importlib.util
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
 from alembic import op
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -174,6 +180,20 @@ _ROLE_LEFTOVERS = (
 )
 
 
+# Guarda del downgrade (C1, H2): borrar el historial exige este valor exacto.
+CONSENT_VAR = "DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA"
+CONSENT_VALUE = "si"
+_HISTORY_KEPT = (
+    f"El downgrade de 0034 borraría el historial de {TABLE}. "
+    f"Si es intencional, define {CONSENT_VAR}={CONSENT_VALUE}."
+)
+_HISTORY_UNCHECKED = (
+    f"El downgrade de 0034 no pudo comprobar si {TABLE} tiene historial "
+    "(el rol migrador debe ser su dueño): no se borra nada."
+)
+_HAS_ROWS = text(f"select exists (select 1 from public.{TABLE})")  # noqa: S608 - constante
+
+
 def _policies(app: str, owner: str) -> list[str]:
     return [
         f"CREATE POLICY {POLICY_APP} ON {TABLE} FOR SELECT TO {app} "  # noqa: S608
@@ -278,9 +298,34 @@ def upgrade() -> None:
     _require_no_leftovers(conn)
 
 
+def _require_history_consent(conn: Connection) -> None:
+    """Se niega a seguir si la auditoría tiene filas y no hay permiso explícito (H2).
+
+    Cuenta como dueño sin ``FORCE`` (R10): con la RLS forzada el migrador sin ``BYPASSRLS``
+    no ve ninguna fila y la guarda daría falsa seguridad. El ``NO FORCE`` vive solo en esta
+    transacción. Si no puede quitarlo o contar, se niega (falla cerrada). Los mensajes no
+    llevan SQL ni datos.
+    """
+    has_rows = None
+    try:
+        conn.exec_driver_sql(
+            f"ALTER TABLE public.{TABLE} NO FORCE ROW LEVEL SECURITY",
+            execution_options={"no_parameters": True},
+        )
+        has_rows = conn.scalar(_HAS_ROWS)
+    except SQLAlchemyError:
+        has_rows = None
+    if has_rows is None:
+        raise RuntimeError(_HISTORY_UNCHECKED)
+    if has_rows and os.environ.get(CONSENT_VAR) != CONSENT_VALUE:
+        raise RuntimeError(_HISTORY_KEPT)
+
+
 def downgrade() -> None:
     conn = op.get_bind()
     _app, owner, migrator = _roles(conn)
+    # Antes de cualquier sentencia que cambie algo (las de ``_roles`` solo leen el catálogo).
+    _require_history_consent(conn)
     opening, closing = _m33._transient_membership(owner, migrator)
     # Vuelve el cuerpo exacto de 0033 (sin INSERT de auditoría) como dueño.
     restored = _m33.CREATE_FUNCTION.replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", 1)
