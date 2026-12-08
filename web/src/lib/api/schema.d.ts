@@ -590,7 +590,7 @@ export interface paths {
         /** Sesiones de conteo; la abierta primero y luego las más recientes */
         get: operations["listarSesiones"];
         put?: never;
-        /** Abrir una sesión de conteo (solo admin; una abierta por clínica) */
+        /** Abrir una sesión de conteo (solo admin; una abierta por empresa) */
         post: operations["abrirSesion"];
         delete?: never;
         options?: never;
@@ -1170,7 +1170,7 @@ export interface paths {
         get: operations["plataformaLeerFichaEmpresa"];
         /**
          * Editar la ficha de una empresa (sin cambios, 200 sin escribir)
-         * @description Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la pantalla Empresa de la clínica (422 con campo, sin cambios). Con la ficha bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién la actualizó) y, si cambia el nombre, también el nombre de la empresa en la consola y en las listas; escribe empresa_editada sin valores en la misma transacción. Si ningún valor cambia, responde 200 sin escribir ni auditar. Los informes cerrados no cambian (guardan su copia de la empresa). Sin If-Match: si el admin edita a la vez, gana la última escritura. Se permite también con la empresa desactivada. Cuenta en plat_accion antes de validar.
+         * @description Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la pantalla Empresa del admin (422 con campo, sin cambios). Con la ficha bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién la actualizó) y, si cambia el nombre, también el nombre de la empresa en la consola y en las listas; escribe empresa_editada sin valores en la misma transacción. Si ningún valor cambia, responde 200 sin escribir ni auditar. Los informes cerrados no cambian (guardan su copia de la empresa). Sin If-Match: si el admin edita a la vez, gana la última escritura. Se permite también con la empresa desactivada. Cuenta en plat_accion antes de validar.
          */
         put: operations["plataformaEditarFichaEmpresa"];
         post?: never;
@@ -2986,7 +2986,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Lista cerrada de la clínica. */
+            /** @description Lista cerrada de la empresa. */
             200: {
                 headers: {
                     [name: string]: unknown;

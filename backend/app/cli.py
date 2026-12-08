@@ -27,11 +27,11 @@ migrador no es superusuario (Supabase), con el usuario y la contraseña solo por
 (``app.roles``).
 
 ``flask sembrar-demo <email>`` (solo development/test) siembra categorías sugeridas,
-ubicaciones de prueba y activos sintéticos ``DEMO-*`` en la clínica del admin
+ubicaciones de prueba y activos sintéticos ``DEMO-*`` en la empresa del admin
 indicado. Idempotente. No corre en production/staging ni usa datos de la clínica.
 
 ``flask sembrar-contador <email>`` (solo development/test) crea un contador sintético
-en esa clínica por invitación de dominio. Idempotente. Muestra el correo y la
+en esa empresa por invitación de dominio. Idempotente. Muestra el correo y la
 contraseña de siembra una vez por la salida estándar.
 
 Cuentas de desarrollador de la consola de plataforma (spec 017, T1; R7–R10; plan.md
@@ -436,7 +436,7 @@ def desactivar_desarrollador_command(email: str, reactivar: bool) -> None:
 @click.argument("email")
 @with_appcontext
 def sembrar_demo_command(email: str) -> None:
-    """Siembra activos sintéticos DEMO-* en la clínica del admin (solo local)."""
+    """Siembra activos sintéticos DEMO-* en la empresa del admin (solo local)."""
     if get_config(current_app).environment not in LOCAL_ENVIRONMENTS:
         raise click.ClickException("sembrar-demo solo se admite en development y pruebas locales.")
     failure: str | None = None
@@ -455,7 +455,7 @@ def sembrar_demo_command(email: str) -> None:
 @click.argument("email")
 @with_appcontext
 def sembrar_contador_command(email: str) -> None:
-    """Crea un contador sintético en la clínica del admin (solo local)."""
+    """Crea un contador sintético en la empresa del admin (solo local)."""
     if get_config(current_app).environment not in LOCAL_ENVIRONMENTS:
         raise click.ClickException(
             "sembrar-contador solo se admite en development y pruebas locales."

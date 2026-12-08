@@ -1,7 +1,7 @@
 """Plantillas del correo de recuperación (spec 014, R5 y R6; plan §7 «Mensaje») y del aviso
 de contraseña temporal (spec 017, C1d; R62, R63), con el mismo marco HTML.
 
-En español, con asunto fijo y sin datos de la clínica ni de la persona. Va como
+En español, con asunto fijo y sin datos de la empresa ni de la persona. Va como
 ``multipart/alternative``: primero el texto plano (lo que leen los clientes sin HTML y
 las pruebas) y después una versión HTML con la marca del producto («Grafito y
 Cobalto», docs/08-diseno-visual.md): solo estilos en línea y tablas, sin imágenes,

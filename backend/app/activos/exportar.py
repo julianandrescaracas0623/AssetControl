@@ -64,7 +64,7 @@ COLUMNAS = (
 
 
 def nombre_archivo(hoy: date | None = None) -> str:
-    """Nombre fijo y ASCII: ``activos-AAAAMMDD.xlsx`` (sin datos de la clínica)."""
+    """Nombre fijo y ASCII: ``activos-AAAAMMDD.xlsx`` (sin datos de la empresa)."""
     dia = hoy or datetime.now(HORA_COLOMBIA).date()
     return f"activos-{dia:%Y%m%d}.xlsx"
 

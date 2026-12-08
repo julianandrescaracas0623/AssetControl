@@ -546,7 +546,7 @@ paths:
         - bearerAuth: []
       responses:
         "200":
-          description: Lista cerrada de la clínica.
+          description: Lista cerrada de la empresa.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListaCategorias" }
@@ -1249,7 +1249,7 @@ paths:
     post:
       tags: [conteo]
       operationId: abrirSesion
-      summary: Abrir una sesión de conteo (solo admin; una abierta por clínica)
+      summary: Abrir una sesión de conteo (solo admin; una abierta por empresa)
       security:
         - bearerAuth: []
       requestBody:
@@ -2473,7 +2473,7 @@ paths:
       description: >-
         Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null
         o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la
-        pantalla Empresa de la clínica (422 con campo, sin cambios). Con la ficha
+        pantalla Empresa del admin (422 con campo, sin cambios). Con la ficha
         bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién
         la actualizó) y, si cambia el nombre, también el nombre de la empresa en la
         consola y en las listas; escribe empresa_editada sin valores en la misma
@@ -2609,8 +2609,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >-
-        Token de acceso de plataforma (10 minutos; no sirve en las rutas de una clínica,
-        ni el de una clínica aquí). Guárdalo solo en memoria.
+        Token de acceso de plataforma (10 minutos; no sirve en las rutas de una empresa,
+        ni el de una empresa aquí). Guárdalo solo en memoria.
 
   parameters:
     IfMatch:
