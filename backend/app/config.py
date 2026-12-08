@@ -113,8 +113,10 @@ class RateLimits:
     fallidos por cuenta y 20 por IP; validar y aceptar 10 por IP; refresh 30 por IP), de
     la spec 014 (R12: recuperar 10 por IP y 3 por cuenta; restablecer 10 por IP) y de la
     spec 017 (R3: login de plataforma 5 fallidos por cuenta y 10 por IP; O1 de T3b:
-    60 acciones de Empresas por desarrollador y 30 refresh de plataforma por IP); se
-    ajustan con ``RATE_LIMIT_*``.
+    60 acciones de Empresas por desarrollador y 30 refresh de plataforma por IP) y de la
+    spec 026 (D2: 30 invitaciones por admin y 60 por empresa en su propia ventana de 24 h,
+    ``invitar_window_seconds``; las demás usan ``window_seconds``); se ajustan con
+    ``RATE_LIMIT_*``.
     """
 
     window_seconds: int = 900
@@ -130,6 +132,9 @@ class RateLimits:
     plat_login_ip: int = 10
     plat_accion: int = 60
     plat_refresh_ip: int = 30
+    invitar_creador: int = 30
+    invitar_empresa: int = 60
+    invitar_window_seconds: int = 86400
 
 
 # Variable de entorno -> (campo de RateLimits, mínimo, máximo). La ventana máxima es un día:
@@ -148,6 +153,9 @@ RATE_LIMIT_VARS: dict[str, tuple[str, int, int]] = {
     "RATE_LIMIT_PLAT_LOGIN_IP": ("plat_login_ip", 1, 10000),
     "RATE_LIMIT_PLAT_ACCION": ("plat_accion", 1, 10000),
     "RATE_LIMIT_PLAT_REFRESH_IP": ("plat_refresh_ip", 1, 10000),
+    "RATE_LIMIT_INVITAR_CREADOR": ("invitar_creador", 1, 10000),
+    "RATE_LIMIT_INVITAR_EMPRESA": ("invitar_empresa", 1, 10000),
+    "RATE_LIMIT_INVITAR_WINDOW_SECONDS": ("invitar_window_seconds", 60, 86400),
 }
 TRUSTED_PROXY_HOPS_VAR = "TRUSTED_PROXY_HOPS"
 TRUSTED_PROXY_HOPS_RANGE = (0, 5)

@@ -40,6 +40,11 @@ R13, Q10 y A13; contadores en la tabla de infraestructura ``limite_tasa``
   (``limit_recover_and_request``; M1 de la auditoría de T2): el ``upsert`` es una
   escritura en todas las ramas. Superado: ``429`` sin llamar a la función; si no se
   puede contar, ``503``.
+- **Crear invitaciones (spec 026, T2; D2).** Por admin (``invitar_creador``, HMAC del
+  ``usuario_id``) y por empresa (``invitar_empresa``, HMAC del ``tenant_id``), cada uno con
+  su contexto propio de ``derive_key``. Cuentan todas las peticiones, sin ``give_back``, en
+  su **propia ventana** (``invitar_window_seconds``, 24 h por defecto): el ``Retry-After``
+  del ``429`` es esa ventana. Las demás funciones siguen con la ventana global.
 
 Nada de este módulo registra IP, email, claves ni el mensaje de un error de base.
 """
@@ -91,6 +96,11 @@ PLAT_LOGIN_ACCOUNT = "plat_login_cuenta"
 PLAT_ACTION = "plat_accion"
 PLAT_REFRESH_IP = "plat_refresh_ip"
 DEVELOPER_KEY_CONTEXT = "limite-tasa-desarrollador"
+# Spec 026, T2 (migración 0035): crear invitaciones por admin y por empresa.
+INVITE_CREATOR = "invitar_creador"
+INVITE_TENANT = "invitar_empresa"
+INVITE_CREATOR_KEY_CONTEXT = "limite-tasa-invitar-creador"
+INVITE_TENANT_KEY_CONTEXT = "limite-tasa-invitar-empresa"
 
 
 def client_address(raw: str | None) -> str:
@@ -133,6 +143,18 @@ def developer_key(secret_key: str, desarrollador_id: object) -> bytes:
     return hmac.new(key, str(desarrollador_id).encode(), hashlib.sha256).digest()
 
 
+def invite_creator_key(secret_key: str, usuario_id: object) -> bytes:
+    """HMAC del id del admin que invita (``invitar_creador``); 32 bytes, contexto propio."""
+    key = derive_key(secret_key, INVITE_CREATOR_KEY_CONTEXT)
+    return hmac.new(key, str(usuario_id).encode(), hashlib.sha256).digest()
+
+
+def invite_tenant_key(secret_key: str, tenant_id: object) -> bytes:
+    """HMAC del id de la empresa (``invitar_empresa``); 32 bytes, contexto propio."""
+    key = derive_key(secret_key, INVITE_TENANT_KEY_CONTEXT)
+    return hmac.new(key, str(tenant_id).encode(), hashlib.sha256).digest()
+
+
 @dataclass(frozen=True)
 class Counter:
     """Un contador tras sumar el intento de esta petición."""
@@ -165,17 +187,23 @@ def _unavailable(failure: tuple[str, str]) -> ServiceUnavailableError:
     return ServiceUnavailableError()
 
 
-def _enforce(items: Sequence[tuple[str, bytes, int]], limits: RateLimits) -> list[Counter]:
+def _enforce(
+    items: Sequence[tuple[str, bytes, int]],
+    limits: RateLimits,
+    window_seconds: int | None = None,
+) -> list[Counter]:
+    """Cuenta y comprueba; ``window_seconds`` por defecto es la ventana global."""
+    window = limits.window_seconds if window_seconds is None else window_seconds
     failure: tuple[str, str] | None = None
     counters: list[Counter] = []
     try:
-        counters = increment_attempts(items, limits.window_seconds)
+        counters = increment_attempts(items, window)
     except Exception as exc:  # noqa: BLE001 - falla cerrado ante cualquier error
         failure = error_summary(exc)
     if failure is not None:
         # Fuera del except: sin causa ni contexto que arrastren SQL, parámetros o valores.
         raise _unavailable(failure)
-    return _check(counters, limits)
+    return _check(counters, window)
 
 
 def _counters(items: Sequence[tuple[str, bytes, int]], rows: Sequence[CounterRow]) -> list[Counter]:
@@ -191,8 +219,8 @@ def _counters(items: Sequence[tuple[str, bytes, int]], rows: Sequence[CounterRow
     ]
 
 
-def _check(counters: list[Counter], limits: RateLimits) -> list[Counter]:
-    """``429`` si algún contador superó su umbral; si no, los contadores."""
+def _check(counters: list[Counter], window_seconds: int) -> list[Counter]:
+    """``429`` (``Retry-After`` = la ventana) si algún contador superó su umbral."""
     exceeded = sorted({counter.ambito for counter in counters if counter.exceeded})
     if exceeded:
         current_app.logger.warning(
@@ -200,7 +228,7 @@ def _check(counters: list[Counter], limits: RateLimits) -> list[Counter]:
             current_request_id(),
             ",".join(exceeded),
         )
-        raise TooManyRequestsError(limits.window_seconds)
+        raise TooManyRequestsError(window_seconds)
     return counters
 
 
@@ -273,6 +301,24 @@ def limit_reset() -> list[Counter]:
     return _enforce([(RESET_IP, ip_key(secret, _ip()), limits.reset_ip)], limits)
 
 
+def limit_invite(tenant_id: object, usuario_id: object) -> list[Counter]:
+    """Crear invitación (spec 026, req. 11): por admin y por empresa, en su propia ventana.
+
+    Cuenta toda petición válida (sin ``give_back``), después de validar el cuerpo y antes del
+    ``INSERT``. ``429`` con ``Retry-After`` = ``invitar_window_seconds`` si se supera un
+    umbral; ``503`` si no se puede contar.
+    """
+    secret, limits = _settings()
+    return _enforce(
+        [
+            (INVITE_CREATOR, invite_creator_key(secret, usuario_id), limits.invitar_creador),
+            (INVITE_TENANT, invite_tenant_key(secret, tenant_id), limits.invitar_empresa),
+        ],
+        limits,
+        limits.invitar_window_seconds,
+    )
+
+
 def limit_recover_and_request(email: str, destino: str, clave: str) -> bool:
     """Recuperar contraseña: cuenta por IP y por cuenta y, si cabe, pide el enlace.
 
@@ -307,7 +353,7 @@ def limit_recover_and_request(email: str, destino: str, clave: str) -> bool:
         failure = (exc.tipo, exc.sqlstate)
     if failure is not None:
         raise _unavailable(failure)
-    _check(_counters(items, rows), limits)
+    _check(_counters(items, rows), limits.window_seconds)
     return created is True
 
 

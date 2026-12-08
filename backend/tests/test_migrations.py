@@ -13,6 +13,7 @@ borran al terminar: la base de pruebas compartida no recibe ``alembic_version``
 
 import importlib.util
 import os
+import re
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -78,8 +79,10 @@ PLATAFORMA_PASSWORD_USUARIO = "0032_plataforma_password_usuario"
 USUARIOS_CAMBIAR_MEMBRESIA = "0033_usuarios_cambiar_membresia"
 # Auditoría de cambios de rol y activación de la empresa (0034): tabla inmutable.
 MEMBRESIA_AUDITORIA = "0034_membresia_auditoria"
+# Spec 026, T2: ámbitos de invitar (por admin y por empresa) en limite_tasa.
+LIMITE_TASA_INVITAR = "0035_limite_tasa_invitar"
 AUDIT_TABLES = ["membresia_auditoria"]
-HEAD = MEMBRESIA_AUDITORIA
+HEAD = LIMITE_TASA_INVITAR
 MIGRATION_0002 = BACKEND_DIR / "migrations" / "versions" / "0002_acceso_y_usuarios.py"
 MIGRATION_0003 = BACKEND_DIR / "migrations" / "versions" / "0003_politicas_del_dueno.py"
 MIGRATION_0004 = BACKEND_DIR / "migrations" / "versions" / "0004_funciones_de_acceso.py"
@@ -234,6 +237,7 @@ def test_revision_chain():
 
     assert script.get_heads() == [HEAD]
     assert [r.revision for r in revisions] == [
+        LIMITE_TASA_INVITAR,
         MEMBRESIA_AUDITORIA,
         USUARIOS_CAMBIAR_MEMBRESIA,
         PLATAFORMA_PASSWORD_USUARIO,
@@ -265,36 +269,37 @@ def test_revision_chain():
         ACCESO,
         BASELINE,
     ]
-    assert revisions[0].down_revision == USUARIOS_CAMBIAR_MEMBRESIA
-    assert revisions[1].down_revision == PLATAFORMA_PASSWORD_USUARIO
-    assert revisions[2].down_revision == PLATAFORMA_EDITAR_USUARIO
-    assert revisions[3].down_revision == PLATAFORMA_EDICION
-    assert revisions[4].down_revision == PLATAFORMA_LOGO
-    assert revisions[5].down_revision == PLATAFORMA_ACTIVIDAD
-    assert revisions[6].down_revision == PLATAFORMA_USUARIOS
-    assert revisions[7].down_revision == SESIONES_VALIDAS_DESDE
-    assert revisions[8].down_revision == LIMITE_TASA_PLATAFORMA
-    assert revisions[9].down_revision == CAMBIO_PASSWORD
-    assert revisions[10].down_revision == INVITACION_TENANT_ACTIVO
-    assert revisions[11].down_revision == FUNCIONES_PLATAFORMA
-    assert revisions[12].down_revision == PLATAFORMA
-    assert revisions[13].down_revision == FUNCIONES_RECUPERACION
-    assert revisions[14].down_revision == RECUPERACION
-    assert revisions[15].down_revision == EMPRESA
-    assert revisions[16].down_revision == FOTOS
-    assert revisions[17].down_revision == SUPABASE_FUNCIONES
-    assert revisions[18].down_revision == CIERRE
-    assert revisions[19].down_revision == DISCREPANCIAS
-    assert revisions[20].down_revision == CONTEO
-    assert revisions[21].down_revision == CAMBIOS
-    assert revisions[22].down_revision == ACTIVOS
-    assert revisions[23].down_revision == CATALOGO
-    assert revisions[24].down_revision == LIMITE_TASA
-    assert revisions[25].down_revision == FUNCIONES
-    assert revisions[26].down_revision == POLITICAS
-    assert revisions[27].down_revision == ACCESO
-    assert revisions[28].down_revision == BASELINE
-    assert revisions[29].down_revision is None
+    assert revisions[0].down_revision == MEMBRESIA_AUDITORIA
+    assert revisions[1].down_revision == USUARIOS_CAMBIAR_MEMBRESIA
+    assert revisions[2].down_revision == PLATAFORMA_PASSWORD_USUARIO
+    assert revisions[3].down_revision == PLATAFORMA_EDITAR_USUARIO
+    assert revisions[4].down_revision == PLATAFORMA_EDICION
+    assert revisions[5].down_revision == PLATAFORMA_LOGO
+    assert revisions[6].down_revision == PLATAFORMA_ACTIVIDAD
+    assert revisions[7].down_revision == PLATAFORMA_USUARIOS
+    assert revisions[8].down_revision == SESIONES_VALIDAS_DESDE
+    assert revisions[9].down_revision == LIMITE_TASA_PLATAFORMA
+    assert revisions[10].down_revision == CAMBIO_PASSWORD
+    assert revisions[11].down_revision == INVITACION_TENANT_ACTIVO
+    assert revisions[12].down_revision == FUNCIONES_PLATAFORMA
+    assert revisions[13].down_revision == PLATAFORMA
+    assert revisions[14].down_revision == FUNCIONES_RECUPERACION
+    assert revisions[15].down_revision == RECUPERACION
+    assert revisions[16].down_revision == EMPRESA
+    assert revisions[17].down_revision == FOTOS
+    assert revisions[18].down_revision == SUPABASE_FUNCIONES
+    assert revisions[19].down_revision == CIERRE
+    assert revisions[20].down_revision == DISCREPANCIAS
+    assert revisions[21].down_revision == CONTEO
+    assert revisions[22].down_revision == CAMBIOS
+    assert revisions[23].down_revision == ACTIVOS
+    assert revisions[24].down_revision == CATALOGO
+    assert revisions[25].down_revision == LIMITE_TASA
+    assert revisions[26].down_revision == FUNCIONES
+    assert revisions[27].down_revision == POLITICAS
+    assert revisions[28].down_revision == ACCESO
+    assert revisions[29].down_revision == BASELINE
+    assert revisions[30].down_revision is None
 
 
 def test_migrations_readme_documents_the_business_table_pattern():
@@ -4035,3 +4040,86 @@ def test_downgrade_0034_restores_the_0033_body_and_drops_the_audit_table(migrate
     command.upgrade(config, "head")
     assert _function_source(migrate_env) == nuevo
     assert "membresia_auditoria" in _public_state(migrate_env)[0]
+
+
+# --- Spec 026, T2: 0035_limite_tasa_invitar (A7) -------------------------------------------
+
+MIGRATION_0035 = BACKEND_DIR / "migrations" / "versions" / "0035_limite_tasa_invitar.py"
+INVITE_SCOPES = ("invitar_creador", "invitar_empresa")
+
+
+def test_limite_tasa_invitar_up_down_up_changes_only_the_scope_check(migrate_env):
+    config = alembic_config()
+    command.upgrade(config, MEMBRESIA_AUDITORIA)
+    tables_before = _public_state(migrate_env)[0]
+    check_before = _limite_tasa_scope_check(migrate_env)
+    state_before = _empresas_state(migrate_env)
+    assert not any(scope in check_before[0][1] for scope in INVITE_SCOPES)
+
+    command.upgrade(config, LIMITE_TASA_INVITAR)
+    check_after = _limite_tasa_scope_check(migrate_env)
+    assert _public_state(migrate_env) == (tables_before, [LIMITE_TASA_INVITAR])
+    # Mismo nombre de CHECK; conserva todos los ámbitos anteriores y suma los dos nuevos.
+    assert [name for name, _ in check_after] == [check_before[0][0]]
+    old_scopes = re.findall(r"'(\w+)'::text", check_before[0][1])
+    assert re.findall(r"'(\w+)'::text", check_after[0][1]) == [*old_scopes, *INVITE_SCOPES]
+    assert _empresas_state(migrate_env) == state_before
+
+    # El downgrade borra solo los contadores de los dos ámbitos nuevos.
+    _count(migrate_env, ("login_ip", "plat_accion", *INVITE_SCOPES))
+    command.downgrade(config, MEMBRESIA_AUDITORIA)
+    assert _limite_tasa_scope_check(migrate_env) == check_before
+    assert _limite_tasa_scopes(migrate_env) == ["login_ip", "plat_accion"]
+    assert _public_state(migrate_env) == (tables_before, [MEMBRESIA_AUDITORIA])
+    assert _empresas_state(migrate_env) == state_before
+
+    command.upgrade(config, LIMITE_TASA_INVITAR)
+    assert _limite_tasa_scope_check(migrate_env) == check_after
+
+
+def test_limite_tasa_invitar_failed_statement_does_not_leak_the_sql(migration_database_url):
+    migration = _load_migration(MIGRATION_0035, "migration_0035_leak")
+    secret = f"centinela_{uuid.uuid4().hex[:8]}"
+    engine = create_engine(migration_database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            with pytest.raises(RuntimeError) as excinfo:
+                migration.execute_statements(conn, [f'GRANT SELECT ON no_existe TO "{secret}"'])
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert "0035" in message
+    assert "centinela" not in message
+    assert excinfo.value.__cause__ is None
+
+
+def test_limite_tasa_invitar_downgrade_fails_clearly_if_it_cannot_delete(migrate_env, monkeypatch):
+    # Sin superusuario, la RLS de la purga solo deja borrar ventanas de más de un día: un
+    # contador reciente sobrevive al DELETE. Se simula dejando un ámbito fuera del DELETE.
+    config = alembic_config()
+    command.upgrade(config, LIMITE_TASA_INVITAR)
+    _count(migrate_env, INVITE_SCOPES)
+    check_before = _limite_tasa_scope_check(migrate_env)
+    migration = _load_migration(MIGRATION_0035, "migration_0035_blocked")
+    monkeypatch.setattr(migration, "NEW_SCOPES", ("invitar_creador",))
+    engine = create_engine(migrate_env, poolclass=NullPool)
+    try:
+        with engine.connect() as conn:
+            tx = conn.begin()
+            try:
+                monkeypatch.setattr(migration, "op", _FakeOp(conn))
+                with pytest.raises(RuntimeError) as excinfo:
+                    migration.downgrade()
+            finally:
+                tx.rollback()
+    finally:
+        engine.dispose()
+    message = str(excinfo.value)
+    assert "0035" in message
+    assert "no puede revertirse" in message
+    assert "purgar-limite-tasa" in message
+    assert "ALTER" not in message and "CHECK (" not in message
+    assert excinfo.value.__cause__ is None
+    # Alembic corre el downgrade en una transacción: nada cambia.
+    assert _limite_tasa_scope_check(migrate_env) == check_before
+    assert _limite_tasa_scopes(migrate_env) == sorted(INVITE_SCOPES)

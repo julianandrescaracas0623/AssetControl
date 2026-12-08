@@ -41,8 +41,11 @@ import pytest
 from acceso_db import (
     ADMIN_A,
     ADMIN_B,
+    CAMBIANTE_A,
     PASSWORD,
     SECRET_KEY,
+    TENANT_A,
+    TENANT_B,
     AccesoDb,
     dispose,
     temporary_acceso_db,
@@ -991,3 +994,203 @@ def test_app_role_cannot_purge_under_the_purge_policies(owner_migrator, statemen
     nested.rollback()
     assert excinfo.value.orig.sqlstate == "42501"
     assert _remaining(owner_migrator) == _keys({**OLD_WINDOWS, **YOUNG_WINDOWS})
+
+
+# --- Spec 026, T2: límite de invitaciones (req. 11 y 12, D2; A6 a nivel de función) -------
+
+INVITE_LIMITS = replace(LIMITS, invitar_creador=2, invitar_empresa=3, invitar_window_seconds=7200)
+
+
+@pytest.fixture(scope="module")
+def invite_app(db) -> Iterator[Flask]:
+    flask_app = build_app(db, rate_limits=INVITE_LIMITS)
+
+    # Ruta solo de prueba: la de verdad (POST /invitaciones) se conecta en la T3.
+    @flask_app.post("/_prueba/invitar/<tenant>/<usuario>")
+    def _invitar(tenant: str, usuario: str):
+        limits.limit_invite(uuid.UUID(tenant), uuid.UUID(usuario))
+        return {"ok": True}
+
+    yield flask_app
+    dispose(flask_app)
+
+
+def invite(app: Flask, tenant: uuid.UUID, usuario: uuid.UUID):
+    return app.test_client(use_cookies=False).post(f"/_prueba/invitar/{tenant}/{usuario}")
+
+
+def test_invite_defaults_are_those_of_d2():
+    assert (RateLimits().invitar_creador, RateLimits().invitar_empresa) == (30, 60)
+    assert RateLimits().invitar_window_seconds == 86400
+
+
+def test_invite_keys_are_hmacs_with_their_own_contexts():
+    creator = limits.invite_creator_key(SECRET_KEY, ADMIN_A.usuario_id)
+    tenant = limits.invite_tenant_key(SECRET_KEY, TENANT_A)
+    assert len(creator) == len(tenant) == 32
+    assert (
+        creator
+        == hmac.new(
+            derive_key(SECRET_KEY, limits.INVITE_CREATOR_KEY_CONTEXT),
+            str(ADMIN_A.usuario_id).encode(),
+            hashlib.sha256,
+        ).digest()
+    )
+    assert (
+        tenant
+        == hmac.new(
+            derive_key(SECRET_KEY, limits.INVITE_TENANT_KEY_CONTEXT),
+            str(TENANT_A).encode(),
+            hashlib.sha256,
+        ).digest()
+    )
+    contexts = {
+        limits.IP_KEY_CONTEXT,
+        limits.ACCOUNT_KEY_CONTEXT,
+        limits.DEVELOPER_KEY_CONTEXT,
+        limits.INVITE_CREATOR_KEY_CONTEXT,
+        limits.INVITE_TENANT_KEY_CONTEXT,
+    }
+    assert len(contexts) == 5
+    # El mismo id da claves distintas según el tipo; nunca el id ni su SHA en claro.
+    same = uuid.UUID(int=7)
+    assert limits.invite_creator_key(SECRET_KEY, same) != limits.invite_tenant_key(SECRET_KEY, same)
+    assert limits.invite_creator_key(SECRET_KEY, same) != limits.developer_key(SECRET_KEY, same)
+    assert creator != hashlib.sha256(str(ADMIN_A.usuario_id).encode()).digest()
+    assert creator != limits.invite_creator_key(SECRET_KEY + "x", ADMIN_A.usuario_id)
+
+
+def test_invite_counts_per_admin_and_answers_the_generic_429(invite_app, db):
+    for _ in range(INVITE_LIMITS.invitar_creador):
+        assert invite(invite_app, TENANT_A, ADMIN_A.usuario_id).status_code == 200
+    assert total(db, "invitar_creador") == INVITE_LIMITS.invitar_creador
+
+    response = invite(invite_app, TENANT_A, ADMIN_A.usuario_id)
+
+    assert response.status_code == 429
+    assert error_of(response) == RATE_LIMITED
+    # Retry-After es la ventana de invitaciones, constante (no la global de 15 min).
+    assert response.headers["Retry-After"] == str(INVITE_LIMITS.invitar_window_seconds)
+    assert response.headers["Retry-After"] != str(INVITE_LIMITS.window_seconds)
+    # Cache-Control/Referrer-Policy dependen de la ruta (las de auth); se prueban en la T3.
+    assert "Set-Cookie" not in response.headers
+    keys = {row["clave_hash"] for row in counters(db)}
+    assert keys == {
+        limits.invite_creator_key(SECRET_KEY, ADMIN_A.usuario_id),
+        limits.invite_tenant_key(SECRET_KEY, TENANT_A),
+    }
+
+
+def test_invite_counters_use_their_own_window(invite_app, db):
+    assert invite(invite_app, TENANT_A, ADMIN_A.usuario_id).status_code == 200
+    rows = {row["ambito"]: row for row in counters(db)}
+    assert set(rows) == {"invitar_creador", "invitar_empresa"}
+    window = INVITE_LIMITS.invitar_window_seconds
+    for row in rows.values():
+        assert row["intentos"] == 1
+        assert int(row["ventana_inicio"].timestamp()) % window == 0
+
+
+def test_the_counter_of_one_admin_does_not_affect_another_tenant(invite_app):
+    for _ in range(INVITE_LIMITS.invitar_creador):
+        invite(invite_app, TENANT_A, ADMIN_A.usuario_id)
+    assert invite(invite_app, TENANT_A, ADMIN_A.usuario_id).status_code == 429
+
+    assert invite(invite_app, TENANT_B, ADMIN_B.usuario_id).status_code == 200
+
+
+def test_the_tenant_counter_adds_up_all_its_admins(invite_app, db):
+    for _ in range(INVITE_LIMITS.invitar_creador):
+        assert invite(invite_app, TENANT_A, ADMIN_A.usuario_id).status_code == 200
+    assert invite(invite_app, TENANT_A, CAMBIANTE_A.usuario_id).status_code == 200
+    assert total(db, "invitar_empresa") == INVITE_LIMITS.invitar_empresa
+
+    # Otro admin de la misma empresa, con su propio cupo libre: lo frena la empresa.
+    assert invite(invite_app, TENANT_A, CAMBIANTE_A.usuario_id).status_code == 429
+    # La otra empresa sigue libre.
+    assert invite(invite_app, TENANT_B, ADMIN_B.usuario_id).status_code == 200
+
+
+@pytest.mark.parametrize("error", ["operational", "programming", "unexpected"])
+def test_invite_limit_fails_closed(invite_app, db, monkeypatch, caplog, error):
+    def broken(*args, **kwargs):
+        if error == "operational":
+            raise OperationalError("select 'centinela'", {}, Exception("sin base"))
+        if error == "programming":
+            raise DBAPIError("insert 'centinela'", {}, Exception("permiso denegado"))
+        raise RuntimeError("centinela inesperado")
+
+    monkeypatch.setattr(limits, "increment_attempts", broken)
+
+    response = invite(invite_app, TENANT_A, ADMIN_A.usuario_id)
+
+    assert response.status_code == 503
+    assert error_of(response)["code"] == "servicio_no_disponible"
+    assert response.headers["Retry-After"] == "10"
+    assert counters(db) == []
+    assert "centinela" not in caplog.text
+    assert str(ADMIN_A.usuario_id) not in caplog.text
+    assert str(TENANT_A) not in caplog.text
+
+
+def _windows_used(flask_app, monkeypatch, call) -> list[int]:
+    used: list[int] = []
+    real = limits.contar_intentos
+
+    def spy(items, window_seconds):
+        used.append(window_seconds)
+        return real(items, window_seconds)
+
+    monkeypatch.setattr(limits, "contar_intentos", spy)
+    with flask_app.test_request_context(environ_base=env("203.0.113.77")):
+        call()
+    return used
+
+
+def test_invite_limit_uses_the_invite_window(invite_app, monkeypatch):
+    used = _windows_used(
+        invite_app, monkeypatch, lambda: limits.limit_invite(TENANT_A, ADMIN_A.usuario_id)
+    )
+    assert used == [INVITE_LIMITS.invitar_window_seconds]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: limits.limit_login(nobody()),
+        limits.limit_refresh,
+        limits.limit_validate,
+        limits.limit_accept,
+        limits.limit_reset,
+        lambda: limits.limit_platform_login(nobody()),
+        lambda: limits.limit_platform_action(uuid.uuid4()),
+        limits.limit_platform_refresh,
+    ],
+)
+def test_the_other_limits_keep_the_global_window(invite_app, monkeypatch, call):
+    assert _windows_used(invite_app, monkeypatch, call) == [INVITE_LIMITS.window_seconds]
+
+
+def test_recover_limit_keeps_the_global_window(invite_app, monkeypatch):
+    # limit_recover_and_request usa contar_y_solicitar_recuperacion (no contar_intentos):
+    # la ventana va como segundo argumento posicional.
+    used: list[int] = []
+    real = limits.contar_y_solicitar_recuperacion
+
+    def spy(items, window_seconds, *args, **kwargs):
+        used.append(window_seconds)
+        return real(items, window_seconds, *args, **kwargs)
+
+    monkeypatch.setattr(limits, "contar_y_solicitar_recuperacion", spy)
+    with invite_app.test_request_context(environ_base=env("203.0.113.77")):
+        limits.limit_recover_and_request(nobody(), "", "0" * 64)
+    assert used == [INVITE_LIMITS.window_seconds]
+
+
+def test_the_app_cannot_delete_invite_counters(invite_app, app_conn, db):
+    assert invite(invite_app, TENANT_A, ADMIN_A.usuario_id).status_code == 200
+    with pytest.raises(DBAPIError) as excinfo:
+        app_conn.execute(text("delete from limite_tasa where ambito like 'invitar_%'"))
+    app_conn.rollback()
+    assert excinfo.value.orig.sqlstate == "42501"
+    assert total(db, "invitar_creador") == total(db, "invitar_empresa") == 1

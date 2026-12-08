@@ -11,11 +11,14 @@ from sqlalchemy.pool import NullPool
 from app import create_app
 from app.auth.http import AUTH_MAX_BODY_BYTES, refresh_cookie_options
 from app.config import (
+    RATE_LIMIT_VARS,
     REQUIRED_VARS,
     SECRET_KEY_MIN_BYTES,
     Config,
+    InvalidSettingError,
     MissingConfigError,
     PlataformaSinRedesError,
+    RateLimits,
     WeakSecretKeyError,
     load_config,
 )
@@ -440,3 +443,49 @@ def test_engine_recycles_pooled_connections_every_30_minutes():
         engine = _get_database().engine
         assert engine.pool._recycle == POOL_RECYCLE_SECONDS
         assert engine.pool._pre_ping is True
+
+
+# --- Spec 026, T2: límite de invitaciones (D2, req. 12) -------------------------------------
+
+INVITE_SETTINGS = {
+    "RATE_LIMIT_INVITAR_CREADOR": ("invitar_creador", 1, 10000),
+    "RATE_LIMIT_INVITAR_EMPRESA": ("invitar_empresa", 1, 10000),
+    "RATE_LIMIT_INVITAR_WINDOW_SECONDS": ("invitar_window_seconds", 60, 86400),
+}
+
+
+def test_invite_limits_default_to_d2():
+    # D2: 30 por admin y 60 por empresa en 24 h; la ventana global no cambia.
+    limits = load_config(VALID_ENV).rate_limits
+    assert (limits.invitar_creador, limits.invitar_empresa) == (30, 60)
+    assert limits.invitar_window_seconds == 86400
+    assert limits.window_seconds == RateLimits().window_seconds == 900
+
+
+def test_invite_variables_are_registered_with_their_ranges():
+    for name, expected in INVITE_SETTINGS.items():
+        assert RATE_LIMIT_VARS[name] == expected
+
+
+@pytest.mark.parametrize("name", sorted(INVITE_SETTINGS))
+def test_invite_limits_are_tunable_within_their_range(name):
+    attribute, low, high = INVITE_SETTINGS[name]
+    for value in (low, high):
+        config = load_config({**VALID_ENV, name: f" {value} "})
+        assert getattr(config.rate_limits, attribute) == value
+    assert getattr(load_config({**VALID_ENV, name: ""}).rate_limits, attribute) == getattr(
+        RateLimits(), attribute
+    )
+
+
+@pytest.mark.parametrize("name", sorted(INVITE_SETTINGS))
+@pytest.mark.parametrize("kind", ["below", "above", "text", "decimal"])
+def test_invalid_invite_limits_fail_naming_the_variable_without_the_value(name, kind):
+    _, low, high = INVITE_SETTINGS[name]
+    value = {"below": str(low - 1), "above": str(high + 1), "text": "treinta", "decimal": "1.5"}[
+        kind
+    ]
+    with pytest.raises(InvalidSettingError) as excinfo:
+        load_config({**VALID_ENV, name: value})
+    # Nombra la variable y su rango, nunca el valor recibido.
+    assert str(excinfo.value) == f"{name} no es válida: debe ser un entero entre {low} y {high}."

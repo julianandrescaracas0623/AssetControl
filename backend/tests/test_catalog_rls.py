@@ -1954,7 +1954,9 @@ def test_keys_and_checks(conn):
         "'recuperar_ip'::text, 'recuperar_cuenta'::text, 'restablecer_ip'::text, "
         # Spec 017, T1 (0017): login de plataforma; T4 (0025): acciones y refresh.
         "'plat_login_ip'::text, 'plat_login_cuenta'::text, "
-        "'plat_accion'::text, 'plat_refresh_ip'::text])))",
+        "'plat_accion'::text, 'plat_refresh_ip'::text, "
+        # Spec 026, T2 (0035): crear invitaciones por admin y por empresa.
+        "'invitar_creador'::text, 'invitar_empresa'::text])))",
         "CHECK ((octet_length(clave_hash) = 32))",
         "CHECK ((intentos >= 0))",
     }

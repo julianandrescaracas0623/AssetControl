@@ -1514,8 +1514,9 @@ def test_limite_tasa_accepts_the_platform_login_scopes(conn):
     )
     scopes = re.findall(r"'(\w+)'::text", check)
     # Spec 017, T4 (0025): después, las acciones y el refresh de plataforma (O1).
-    assert scopes[-4:] == ["plat_login_ip", "plat_login_cuenta", "plat_accion", "plat_refresh_ip"]
-    assert len(scopes) == 12
+    assert scopes[8:12] == ["plat_login_ip", "plat_login_cuenta", "plat_accion", "plat_refresh_ip"]
+    # Spec 026, T2 (0035): al final, los dos de crear invitaciones.
+    assert scopes[12:] == ["invitar_creador", "invitar_empresa"]
 
 
 # --- Políticas ------------------------------------------------------------------------
