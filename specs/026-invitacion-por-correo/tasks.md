@@ -66,8 +66,17 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
   - `limit_invite` antes del `INSERT` y de programar el envío; un 429/503 no llama a `enviar_invitacion`.
   - Alinear la plantilla con H-3: en `plantillas.py` (~:206), rechazar con `DatoNoValido` lo que `normalize_display_name` no acepte; pruebas con `"A\x85B"`, `"A B"`, `"A‮B"`.
   - Si un nombre guardado no es válido para la plantilla, el correo no sale y la respuesta igual dice `enviando`: decidir si se valida antes del `COMMIT` o se acepta y documenta.
-  - **Pendiente de decisión** (cupo compartido `MAX_CONCURRENCIA = 4` con la recuperación; una ráfaga de invitaciones con SMTP lento puede hacer descartar recuperaciones de otros tenants): (a) reservar hilos para la recuperación (semáforo propio de invitación de 2–3 dentro del de 4), recomendado; o (b) aceptar el riesgo y documentarlo. En ambos casos, prueba de que el descarte solo registra tipo, `request_id` y `descartados`.
+  - **Decidido: A, humano, 2026-12-08** (cupo compartido `MAX_CONCURRENCIA = 4` con la recuperación; una ráfaga de invitaciones con SMTP lento puede hacer descartar recuperaciones de otros tenants): (a) reservar hilos para la recuperación (semáforo propio de invitación de 2–3 dentro del de 4), recomendado; o (b) aceptar el riesgo y documentarlo. En ambos casos, prueba de que el descarte solo registra tipo, `request_id` y `descartados`.
   - Aislamiento: el `.eml` de una invitación de `TENANT_A` no contiene el nombre de la empresa ni del admin de `TENANT_B`.
+- **Notas (implementer, 2026-12-08, sin commit, pendiente de reviewer y security-reviewer):**
+  - Pruebas primero: `tests/test_invitaciones_correo.py` (nuevo, 17 casos; 13 en rojo antes del cambio de la ruta), 16 casos nuevos en `test_correo_invitacion.py` (en rojo los de H-3 y el del cupo reservado), `test_roles.py` (401/403 no cuentan), `test_rate_limit_config.py` (las tres `RATE_LIMIT_INVITAR_*` en `SETTINGS`: en rojo la de `docker-compose.yml`), `test_openapi.py` (`/invitaciones` en `LIMITED` para 429/503; `correo` en el 201), `test_invitaciones_crear.py` (`correo` en las claves; `desactivado` sin `CORREO_MODO`), `test_no_secrets_in_logs.py` (flujo con correo en `carpeta`, 429 y 503 al invitar; escrito después del cambio de la ruta).
+  - Ruta: autenticación → rol (`require_role`) → cuerpo → `limit_invite(user.tenant_id, user.usuario_id)` → `INSERT` → `invitaciones/correo.py::programar` (patrón de `aviso.py`: `after_this_request` solo con 201 y `call_on_close`). `programar` no lee `usuario`; la empresa sale de `empresa_service.obtener(session)` o `current_user().tenant_nombre`, quien invita de `current_user().nombre`.
+  - **Cupo (opción A):** `MAX_INVITACIONES = 2` dentro de `MAX_CONCURRENCIA = 4` (constante y parámetro del constructor, como `MAX_CONCURRENCIA`; no por entorno). Con 2 quedan 2 hilos para recuperación y aviso, y dos invitaciones pueden salir a la vez con SMTP lento. La invitación toma primero su cupo y luego el global; sin uno u otro se descarta con el mismo log y el mismo `descartados`. Con un cupo global de 1 (solo pruebas) la reserva queda en 1. Recuperación y aviso sin cambios (huellas A2 verdes).
+  - Nombre guardado fuera de H-3: **se acepta y se documenta** (no se valida antes del `COMMIT`): todas las escrituras de `usuario.nombre`, `tenant.nombre` y `empresa.nombre` ya pasan `normalize_display_name`; solo un dato anterior a H-3 podría fallar. Respuesta `enviando`, sin correo, log solo `tipo=DatoNoValido` y `request_id` (prueba `test_stored_name_outside_the_rule_answers_enviando_but_sends_nothing`).
+  - H-3 en `plantillas.py::_nombre`: rechaza lo que `normalize_display_name` no acepta y usa su valor normalizado. La condición dice `"A B"`, pero en el archivo es un espacio ASCII (nombre válido); se probaron U+2028, U+2029 y U+200B como intención probable, además de `"A\x85B"` y `"A‮B"`.
+  - `Cache-Control: no-store` en 201/429/503: ya lo pone `app.auth.http` para todo `/invitaciones`; lo fijan las pruebas. `typecheck` web limpio sin tocar `Usuarios.tsx`.
+  - Verificación (2026-12-08): lista de T3 + `test_correo_invitacion.py`, `test_correo.py`, `test_rate_limits.py`, `test_rate_limit_config.py`: 718 pasan, 1 omitida, 2 fallos de la 024 C1 en curso (otra sesión: `/usuarios` en `test_openapi.py`). Suite completa: 4298 pasan, 9 omitidas, 8 fallos + 1 error: 3 preexistentes, 3 de la 024 C1 en curso (`test_openapi.py` ×2, `test_usuarios_cambio_api.py::test_h1_…`), `test_activos_parecidos.py::test_no_role_receives_a_price` ×2 (intermitente: un UUID aleatorio contenía «4321») y el error de `test_xlsx_sondas.py` (pasan aislados: 171). `ruff check` y `ruff format --check` limpios; `npm run typecheck` limpio.
+  - Revisión (2026-12-08): reviewer APROBADO CON AJUSTES TRIVIALES (escapes Unicode en pruebas); security-reviewer APROBADO.
 
 ## T4 — Pantalla «Invitar» y su resultado en `/app/usuarios`
 
@@ -79,6 +88,11 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - **Verificación:** `npm test -- Usuarios textoEmpresa` verde; `npm test` completo sin regresiones; lint y typecheck limpios; capturas adjuntas en las notas.
 - **Dependencia:** T3; 025 T2 y 024 T5 hechas.
 - **Agente y revisión:** designer; reviewer (y security-reviewer solo si cambia cómo se maneja el enlace o el token en la web; hoy no cambia).
+- **Condiciones del security-reviewer (T3) para T4:**
+  - La UI no muestra nada distinto según exista o no la cuenta invitada.
+  - Usa solo los tres valores de `correo`.
+  - Con `enviando`, muestra el texto de D1 y siempre «Copiar enlace».
+  - El token nunca va a `console`, a la URL de la pantalla ni a analítica.
 
 ## T5 — Correo visto en navegador y recorrido completo local
 
@@ -87,6 +101,7 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - **Verificación:** capturas del correo a 375 y 1440 px y del recorrido adjuntas; `pytest -q tests/test_correo.py` verde (A2 sigue verde si se tocó el marco).
 - **Dependencia:** T4.
 - **Agente y revisión:** designer (skill `browser-qa`); reviewer; security-reviewer si cambia `plantillas.py`.
+- **Condiciones del security-reviewer (T3) para T5:** el `.eml` visto en navegador no carga recursos externos; su único enlace es `URL_PUBLICA/invitacion#…`; el nombre de la empresa va escapado.
 
 ## T6 — Documentación (cierre)
 
@@ -97,6 +112,12 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - **Agente y revisión:** implementer (modo docs); reviewer.
 - **Nota para T6 (de T2):** la ventana fija alineada a medianoche UTC permite hasta el doble del umbral cerca del cambio de día (igual que los demás límites de `limite_tasa`); documentarlo en `docs/09` o `docs/03`.
 - **Nota para T6 (arreglo del CI, 2026-12-07):** Al copiar el texto de `spec.md:113` a `docs/01:13`, restaurar el enlace `[ADR-006](adr/ADR-006-correo-global-un-correo-por-empresa.md)` (relativo a `docs/`).
+- **Para documentar (revisiones de T3):**
+  - Riesgo residual R1.
+  - Un nombre anterior a H-3 no se envía y se detecta por el log «Correo de invitación no enviado … tipo=DatoNoValido».
+  - Cupo reservado `MAX_INVITACIONES = 2` de `MAX_CONCURRENCIA = 4`.
+  - O1: `limit_invite` abre una segunda conexión del pool mientras `tenant_session` sigue abierta (mismo patrón que `limit_platform_action`). Ajustar el docstring de `contar_intentos` en `app/db.py:556` o documentarlo (pendiente: el código de `app/db.py` no se toca en esta tarea).
+  - Las tres `RATE_LIMIT_INVITAR_*` y sus rangos (`RATE_LIMIT_INVITAR_CREADOR` 1–10000, `RATE_LIMIT_INVITAR_EMPRESA` 1–10000, `RATE_LIMIT_INVITAR_WINDOW_SECONDS` 60–86400) en `docs/09`.
 
 ## Pendiente del humano
 

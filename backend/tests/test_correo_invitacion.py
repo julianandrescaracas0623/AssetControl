@@ -280,6 +280,30 @@ def test_invitation_rejects_names_with_line_breaks_or_controls_without_echo(camp
         assert "ejemplo.test" not in str(info.value)
 
 
+# H-3 (condición de T1 para T3): la plantilla rechaza lo que ``normalize_display_name`` no
+# acepta. NEL (U+0085, ``Cc`` fuera de C0), separador de línea (U+2028, ``Zl``), separador
+# de párrafo (U+2029, ``Zp``), inversión bidi (U+202E, ``Cf``) e invisible (U+200B, ``Cf``).
+@pytest.mark.parametrize("campo", ["empresa", "invita"])
+@pytest.mark.parametrize(
+    "valor",
+    ["A\x85B", "A\u2028B", "A\u2029B", "A\u202eB", "A\u200bB", "x" * 121, "---"],
+    ids=["nel", "separador_linea", "separador_parrafo", "bidi", "invisible", "largo", "signos"],
+)
+def test_invitation_rejects_names_outside_the_visible_name_rule_without_echo(campo, valor):
+    with pytest.raises(DatoNoValido) as info:
+        _invitacion(_token(), **{campo: valor})
+
+    assert valor not in str(info.value)
+    assert str(info.value) == "Dato del correo de invitación no válido."
+
+
+def test_invitation_accepts_the_names_the_visible_name_rule_accepts():
+    mensaje = _invitacion(_token(), empresa="Óptica Núñez & Hijos", invita="José Peña")
+
+    assert mensaje["Subject"] == "Invitación a Óptica Núñez & Hijos en AssetControl"
+    assert "José Peña te invitó" in _partes(mensaje)[0]
+
+
 # --- Envío (req. 6; plan §2): mismo cupo, nunca lanza, log sin datos ----------------------
 
 
@@ -398,3 +422,106 @@ def test_disabled_mail_ignores_the_invitation():
         is None
     )
     assert correo.esperar(1)
+
+
+# --- Cupo reservado (decisión del humano, 2026-12-08, opción A) -------------------------
+# Las invitaciones tienen su propio semáforo (``MAX_INVITACIONES``) dentro del cupo global
+# ``MAX_CONCURRENCIA``: una ráfaga de invitaciones con SMTP lento nunca ocupa todos los
+# hilos y la recuperación y el aviso siempre tienen al menos uno.
+
+
+def test_invitation_reserve_is_smaller_than_the_global_slot():
+    from app.correo import MAX_CONCURRENCIA, MAX_INVITACIONES
+
+    assert (MAX_CONCURRENCIA, MAX_INVITACIONES) == (4, 2)
+    assert MAX_CONCURRENCIA - MAX_INVITACIONES >= 1
+
+
+def test_full_invitation_slot_still_lets_recovery_and_notice_out(tmp_path, caplog):
+    bloqueo = threading.Event()
+    registro = _Registro(bloqueo=bloqueo)
+    correo = Correo(_config(tmp_path), transporte=registro)
+    tokens = [_token() for _ in range(3)]
+
+    with caplog.at_level(logging.DEBUG):
+        for numero, token in enumerate(tokens, start=1):
+            correo.enviar_invitacion(
+                DESTINO,
+                token,
+                empresa=EMPRESA,
+                invita=INVITA,
+                rol="contador",
+                request_id=f"rid-inv-{numero}",
+            )
+        correo.enviar_recuperacion(DESTINO, _token(), request_id="rid-rec")
+        correo.enviar_aviso_restablecimiento(DESTINO, None, request_id="rid-aviso")
+        bloqueo.set()
+        assert correo.esperar(5)
+
+    # Dos invitaciones (el cupo de invitaciones) + recuperación + aviso; la tercera
+    # invitación se descarta aunque quedaban hilos del cupo global.
+    asuntos = sorted(m["Subject"] for m in registro.mensajes)
+    assert len(registro.mensajes) == 4
+    assert asuntos.count(f"Invitación a {EMPRESA} en AssetControl") == 2
+    assert "Restablece tu contraseña de AssetControl" in asuntos
+    assert "Se restableció el acceso a tu cuenta de AssetControl" in asuntos
+    assert correo.descartados == 1
+    descartes = [r for r in caplog.records if "descartado" in r.getMessage()]
+    # El descarte solo lleva tipo, ``request_id`` y ``descartados``.
+    assert [r.getMessage() for r in descartes] == [
+        "Correo de invitación descartado: sin cupo de envío (request_id=rid-inv-3, descartados=1)"
+    ]
+    for token in tokens:
+        _sin_datos(caplog.text, token)
+
+
+def test_recovery_burst_cannot_starve_but_also_does_not_get_more_than_the_global_slot(tmp_path):
+    bloqueo = threading.Event()
+    registro = _Registro(bloqueo=bloqueo)
+    correo = Correo(_config(tmp_path), transporte=registro)
+
+    correo.enviar_invitacion(
+        DESTINO, _token(), empresa=EMPRESA, invita=INVITA, rol="admin", request_id="rid-inv"
+    )
+    for numero in range(4):
+        correo.enviar_recuperacion(DESTINO, _token(), request_id=f"rid-rec-{numero}")
+    bloqueo.set()
+    assert correo.esperar(5)
+
+    # Comportamiento previo de la recuperación: el cupo global sigue siendo 4.
+    assert len(registro.mensajes) == 4
+    assert correo.descartados == 1
+
+
+def test_invitation_slot_is_released_after_sending_and_after_failures(tmp_path, monkeypatch):
+    registro = _Registro()
+    correo = Correo(_config(tmp_path), transporte=registro)
+
+    for _ in range(5):
+        correo.enviar_invitacion(
+            DESTINO, _token(), empresa=EMPRESA, invita=INVITA, rol="contador", request_id="rid"
+        )
+        assert correo.esperar(5)
+    assert len(registro.mensajes) == 5
+
+    # Fallo al arrancar el hilo: se devuelven los dos cupos.
+    def sin_hilos(self):
+        raise RuntimeError("sin hilos (sintético)")
+
+    monkeypatch.setattr(threading.Thread, "start", sin_hilos)
+    for _ in range(3):
+        correo.enviar_invitacion(
+            DESTINO, _token(), empresa=EMPRESA, invita=INVITA, rol="contador", request_id="rid"
+        )
+    monkeypatch.undo()
+    assert correo.descartados == 0
+    bloqueo = threading.Event()
+    correo.transporte = _Registro(bloqueo=bloqueo)
+    for _ in range(2):
+        correo.enviar_invitacion(
+            DESTINO, _token(), empresa=EMPRESA, invita=INVITA, rol="contador", request_id="rid"
+        )
+    bloqueo.set()
+    assert correo.esperar(5)
+    assert len(correo.transporte.mensajes) == 2
+    assert correo.descartados == 0

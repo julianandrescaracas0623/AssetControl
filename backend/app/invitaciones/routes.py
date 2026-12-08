@@ -1,12 +1,16 @@
 """Rutas ``/invitaciones`` (spec 002, T8–T9; R9, R10, R11, Q13, Q16; plan.md §4).
 
 ``POST /invitaciones`` (solo ``admin``): cuerpo ``{email, rol}``. Responde ``201``
-``{invitacion: {id, email, rol, expira_en}, enlace: "/invitacion#<token>"}``; el
-enlace sale solo en esta respuesta. Cualquier otro campo del cuerpo (``tenant_id``,
-``creada_por``, ``expira_en``...) se ignora: el tenant y ``creada_por`` salen del
-token validado contra ``membresia``. Cuerpo mal formado -> ``400``
-``solicitud_invalida``; sin token ``401``; ``contador`` ``403`` ``prohibido``
-(antes de mirar el cuerpo).
+``{invitacion: {id, email, rol, expira_en}, enlace: "/invitacion#<token>", correo}``;
+el enlace sale solo en esta respuesta. Cualquier otro campo del cuerpo (``tenant_id``,
+``creada_por``, ``expira_en``, ``empresa``, ``nombre``...) se ignora: el tenant,
+``creada_por``, la empresa y quien invita salen del token validado contra ``membresia``
+y de la base. Cuerpo mal formado -> ``400`` ``solicitud_invalida``; sin token ``401``;
+``contador`` ``403`` ``prohibido`` (antes de mirar el cuerpo). Spec 026 (T3; plan §1):
+orden autenticación -> rol -> cuerpo -> ``limit_invite`` (``429``/``503``, transacción
+propia confirmada, ids del token; 401/403/400 no cuentan) -> ``INSERT`` -> ``correo``
+(``enviando``/``desactivado``/``no_entregable``, ``app.invitaciones.correo``), con el
+envío programado después del ``COMMIT`` y solo con ``201``.
 
 ``POST /invitaciones/validar`` (T9, público): cuerpo ``{token}``; ``200
 {"vigente": true|false}``. Vencida, usada, inexistente o con cualquier formato dan
@@ -36,6 +40,7 @@ from app.auth.credentials import PasswordPolicyError, check_password_policy
 from app.auth.decorators import current_session, current_user, require_role
 from app.auth.routes import session_response
 from app.errors import error_response
+from app.invitaciones import correo as invitacion_correo
 from app.invitaciones import service
 
 bp = Blueprint("invitaciones", __name__, url_prefix="/invitaciones")
@@ -60,12 +65,18 @@ def crear() -> ResponseReturnValue:
     if normalized is None or rol not in service.INVITABLE_ROLES:
         return error_response(400, *BAD_REQUEST)
 
+    user = current_user()
+    # Req. 11: después de validar el cuerpo y antes del INSERT; ids del token (``membresia``),
+    # nunca del cuerpo ni de la URL. Cuenta en su propia transacción confirmada.
+    limits.limit_invite(user.tenant_id, user.usuario_id)
+    session = current_session()
     created = service.create_invitation(
-        current_session(),
-        creada_por=current_user().usuario_id,
+        session,
+        creada_por=user.usuario_id,
         email=normalized,
         rol=rol,
     )
+    correo = invitacion_correo.programar(session, user, created.email, created.token, created.rol)
     payload = {
         "invitacion": {
             "id": str(created.id),
@@ -74,6 +85,7 @@ def crear() -> ResponseReturnValue:
             "expira_en": created.expira_en.isoformat(),
         },
         "enlace": created.enlace,
+        "correo": correo,
     }
     return jsonify(payload), 201
 

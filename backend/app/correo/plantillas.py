@@ -22,6 +22,7 @@ from email.message import EmailMessage
 from email.utils import make_msgid
 
 from app.correo.config import es_direccion_simple
+from app.nombres import normalize_display_name
 
 ASUNTO = "Restablece tu contraseña de AssetControl"
 RUTA_RESTABLECER = "/restablecer"
@@ -202,10 +203,16 @@ def enlace_invitacion(url_publica: str, token: str) -> str:
 
 
 def _nombre(valor: object) -> str:
-    """Nombre de la empresa o de quien invita: no vacío y sin CR/LF ni controles."""
-    if not isinstance(valor, str) or not valor.strip() or _CONTROL.search(valor):
+    """Nombre de la empresa o de quien invita con la regla de nombres visibles (H-3,
+    ``app.nombres.normalize_display_name``): sin CR/LF, controles (también C1, p. ej.
+    U+0085), formato ni bidi (U+202E), separadores de línea o párrafo, ≤ 120 caracteres y
+    con una letra o un número. Lo que la regla no acepta lanza ``DatoNoValido``."""
+    if not isinstance(valor, str) or _CONTROL.search(valor):
         raise DatoNoValido()
-    return valor
+    normalizado = normalize_display_name(valor)
+    if normalizado is None:
+        raise DatoNoValido()
+    return normalizado
 
 
 def _mensaje(remitente: str, destino: str, asunto: str) -> EmailMessage:
@@ -320,7 +327,8 @@ def componer_invitacion(
     """Invitación (spec 026, req. 6 y 8; D3, D4, Q1): empresa, quien invita, rol en
     palabras, vigencia de 72 horas, botón «Aceptar invitación», enlace de respaldo y la
     nota fija de D3. Sin logo ni recursos externos; empresa y quien invita, escapados.
-    Un nombre con CR/LF o controles, o un rol desconocido, lanzan ``DatoNoValido``."""
+    Un nombre fuera de la regla de nombres visibles (H-3) o un rol desconocido lanzan
+    ``DatoNoValido``."""
     empresa = _nombre(empresa)
     invita = _nombre(invita)
     rol_palabras = _ROL_EN_PALABRAS.get(rol) if isinstance(rol, str) else None

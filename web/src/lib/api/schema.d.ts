@@ -1526,6 +1526,11 @@ export interface components {
             invitacion: components["schemas"]["Invitacion"];
             /** @description Ruta relativa /invitacion#<token>; se muestra una sola vez. */
             enlace: string;
+            /**
+             * @description Estado del correo de invitación (spec 026). enviando: se programó el envío (no garantiza la entrega); desactivado: el correo está apagado y no se envía; no_entregable: la dirección no admite envío y no se envía. Depende solo de la configuración y de la forma de la dirección, nunca de si el correo ya tiene cuenta. El enlace sirve en los tres casos.
+             * @enum {string}
+             */
+            correo: "enviando" | "desactivado" | "no_entregable";
         };
         Vigencia: {
             vigente: boolean;
@@ -2735,7 +2740,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Invitación creada. El enlace sale solo en esta respuesta y vence en 72 horas. */
+            /** @description Invitación creada. El enlace sale solo en esta respuesta y vence en 72 horas. Con el correo activo y una dirección simple, la invitación se envía por correo a la persona después de confirmar (spec 026); el envío nunca cambia esta respuesta. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2748,6 +2753,8 @@ export interface operations {
             401: components["responses"]["NoAutenticado"];
             403: components["responses"]["Prohibido"];
             413: components["responses"]["CuerpoDemasiadoGrande"];
+            429: components["responses"]["DemasiadasSolicitudes"];
+            503: components["responses"]["ServicioNoDisponible"];
         };
     };
     validarInvitacion: {

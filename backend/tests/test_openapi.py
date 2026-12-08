@@ -577,6 +577,7 @@ def test_crear_invitacion_responses(client):
     )
     created = check("post", "/invitaciones", body)
     assert created["enlace"].startswith(LINK_PREFIX)
+    assert created["correo"] in {"enviando", "desactivado", "no_entregable"}
     admin = bearer(ADMIN_A, TENANT_A)
     check("post", "/invitaciones", client.post("/invitaciones", json={"rol": "x"}, headers=admin))
     check("post", "/invitaciones", client.post("/invitaciones", json={}))
@@ -1949,6 +1950,8 @@ def test_plataforma_actividad_responses(client, contrato_db):
 LIMITED = [
     ("post", "/auth/login", {"email": ADMIN_A.email, "password": PASSWORD}, {}),
     ("post", "/auth/refresh", None, CSRF),
+    # Spec 026 (T3, A9): crear invitación cuenta por admin y por empresa.
+    ("post", "/invitaciones", {"email": "limite@ejemplo.test", "rol": "contador"}, "ADMIN_A"),
     ("post", "/invitaciones/validar", {"token": "x"}, {}),
     ("post", "/invitaciones/aceptar", {"token": "x", "nombre": "N", "password": NEW_PASSWORD}, {}),
     ("post", "/auth/restablecer", {"token": "x", "password": NEW_PASSWORD}, CSRF),
@@ -1960,6 +1963,9 @@ LIMITED = [
 
 @pytest.mark.parametrize(("method", "path", "body", "headers"), LIMITED)
 def test_rate_limited_responses(client, monkeypatch, method, path, body, headers):
+    if headers == "ADMIN_A":
+        headers = bearer(ADMIN_A, TENANT_A)
+
     def exceeded(items, window_seconds):
         now = datetime.now(UTC)
         return [limits.Counter(ambito, key, now, limit + 1, limit) for ambito, key, limit in items]

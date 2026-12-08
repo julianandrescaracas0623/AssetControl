@@ -12,8 +12,12 @@ Interfaz mínima para T4:
 - ``get_correo(app).enviar_aviso_restablecimiento(destino, token | None, request_id=None)``
   (C1d): el mismo mecanismo con la plantilla del aviso; sin ``token`` sale sin enlace.
 - ``get_correo(app).enviar_invitacion(destino, token, *, empresa, invita, rol,
-  request_id=None)`` (026): el mismo mecanismo y el mismo cupo con la plantilla de la
-  invitación; el log tampoco lleva la empresa ni quien invita.
+  request_id=None)`` (026): el mismo mecanismo con la plantilla de la invitación; el log
+  tampoco lleva la empresa ni quien invita. Además del cupo global, la invitación toma uno
+  de ``MAX_INVITACIONES`` (decisión del humano, 2026-12-08, opción A): una ráfaga de
+  invitaciones con SMTP lento ocupa como mucho ``MAX_INVITACIONES`` hilos y siempre quedan
+  ``MAX_CONCURRENCIA - MAX_INVITACIONES`` para la recuperación y el aviso. Sin cupo de
+  invitación, se descarta igual que sin cupo global (mismo log y mismo ``descartados``).
 
 Sin colas ni reintentos (ADR-002). Un fallo se registra solo con su tipo y el
 ``request_id``: nunca el destinatario, el host, el token, el enlace, el cuerpo ni el
@@ -43,6 +47,7 @@ if TYPE_CHECKING:
 __all__ = [
     "EXTENSION_KEY",
     "MAX_CONCURRENCIA",
+    "MAX_INVITACIONES",
     "Correo",
     "correo_activo",
     "crear",
@@ -51,6 +56,9 @@ __all__ = [
 
 EXTENSION_KEY = "assetcontrol.correo"
 MAX_CONCURRENCIA = 4
+# Spec 026 (opción A del humano, 2026-12-08): hilos que pueden ocupar las invitaciones
+# dentro de ``MAX_CONCURRENCIA``; 2 deja otros 2 para la recuperación y el aviso.
+MAX_INVITACIONES = 2
 SIN_PETICION = "-"
 
 logger = logging.getLogger(__name__)
@@ -92,12 +100,18 @@ class Correo:
         config: CorreoConfig | None,
         transporte: Transporte | None = None,
         max_concurrencia: int = MAX_CONCURRENCIA,
+        max_invitaciones: int = MAX_INVITACIONES,
     ) -> None:
         self._config = config
         if transporte is None and config is not None:
             transporte = Buzon(config.carpeta) if config.modo == "carpeta" else ServidorSmtp(config)
         self.transporte = transporte
         self._cupo = threading.BoundedSemaphore(max_concurrencia)
+        # Siempre por debajo del cupo global (deja ≥ 1 hilo a la recuperación y al aviso);
+        # con un cupo global de 1 (solo pruebas) no hay reserva posible y queda en 1.
+        self._cupo_invitacion = threading.BoundedSemaphore(
+            max(1, min(max_invitaciones, max_concurrencia - 1))
+        )
         self._hilos: set[threading.Thread] = set()
         self._hilos_lock = threading.Lock()
         self.descartados = 0
@@ -147,7 +161,8 @@ class Correo:
         request_id: str | None = None,
     ) -> None:
         """Invitación (spec 026, req. 6): se llama después del ``COMMIT``. Mismo hilo y
-        mismo cupo ``MAX_CONCURRENCIA``, sin colas ni reintentos; nunca lanza."""
+        cupo ``MAX_CONCURRENCIA``, más el de ``MAX_INVITACIONES``; sin colas ni
+        reintentos; nunca lanza."""
         self._programar(
             _INVITACION,
             lambda config: componer_invitacion(
@@ -160,6 +175,7 @@ class Correo:
                 rol=rol,
             ),
             request_id,
+            reserva=self._cupo_invitacion,
         )
 
     def _programar(
@@ -167,12 +183,18 @@ class Correo:
         tipo: "_Tipo",
         componer: "Callable[[CorreoConfig], EmailMessage]",
         request_id: str | None,
+        reserva: threading.BoundedSemaphore | None = None,
     ) -> None:
         if not self.activo:
             return None
         if request_id is None:
             request_id = _request_id()
-        if not self._cupo.acquire(blocking=False):
+        con_cupo = reserva is None or reserva.acquire(blocking=False)
+        if con_cupo and not self._cupo.acquire(blocking=False):
+            if reserva is not None:
+                reserva.release()
+            con_cupo = False
+        if not con_cupo:
             with self._hilos_lock:
                 self.descartados += 1
                 descartados = self.descartados
@@ -185,7 +207,7 @@ class Correo:
             return None
         hilo = threading.Thread(
             target=self._enviar,
-            args=(tipo, componer, request_id),
+            args=(tipo, componer, request_id, reserva),
             name=tipo.hilo,
             daemon=True,
         )
@@ -197,6 +219,8 @@ class Correo:
             with self._hilos_lock:
                 self._hilos.discard(hilo)
             self._cupo.release()
+            if reserva is not None:
+                reserva.release()
             logger.warning(
                 "Correo %s no enviado (request_id=%s, tipo=%s)",
                 tipo.nombre,
@@ -210,6 +234,7 @@ class Correo:
         tipo: "_Tipo",
         componer: "Callable[[CorreoConfig], EmailMessage]",
         request_id: str,
+        reserva: threading.BoundedSemaphore | None = None,
     ) -> None:
         try:
             config = self._config
@@ -229,6 +254,8 @@ class Correo:
             logger.info("Correo %s entregado (request_id=%s)", tipo.nombre, request_id)
         finally:
             self._cupo.release()
+            if reserva is not None:
+                reserva.release()
             with self._hilos_lock:
                 self._hilos.discard(threading.current_thread())
 

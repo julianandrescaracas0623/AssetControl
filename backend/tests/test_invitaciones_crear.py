@@ -106,7 +106,9 @@ def test_admin_creates_an_invitation_with_the_contract(client, inv_db, rol):
 
     assert response.status_code == 201, response.get_json()
     body = response.get_json()
-    assert set(body) == {"invitacion", "enlace"}
+    # Spec 026 (T3): ``correo``; sin ``CORREO_MODO`` en esta app, ``desactivado``.
+    assert set(body) == {"invitacion", "enlace", "correo"}
+    assert body["correo"] == "desactivado"
     assert set(body["invitacion"]) == {"id", "email", "rol", "expira_en"}
     assert body["invitacion"]["email"] == email
     assert body["invitacion"]["rol"] == rol
