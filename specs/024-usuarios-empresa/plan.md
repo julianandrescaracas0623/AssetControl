@@ -1,6 +1,6 @@
 # Plan 024 — Usuarios de la empresa (regularización)
 
-Describe lo que ya está en `develop`. No hay código de producción nuevo en esta spec: las tareas añaden pruebas, revisión y documentación. Si una prueba nueva falla, la corrección se documenta antes con `/sdd-change` (puede exigir migración `0035`).
+Describe lo que ya está en `develop`. T1–T6 no cambian código de producción: añaden pruebas, revisión y documentación. **El cambio C1 (sección final) sí cambia código y crea una migración** (T7–T10).
 
 ## Arquitectura (existente)
 
@@ -51,8 +51,8 @@ Contrato en `backend/openapi.yaml` y tipos en `web/src/lib/api/schema.d.ts` (ya 
 
 ## Migraciones
 
-- `0033_usuarios_cambiar_membresia` y `0034_membresia_auditoria` ya están en `develop`. **Head del repositorio: `0034`. Siguiente número libre: `0035`.**
-- Esta spec no crea migraciones. Si T4 exige endurecer la función (Q3), será `0035` dentro de un `/sdd-change`.
+- `0033_usuarios_cambiar_membresia` y `0034_membresia_auditoria` ya están en `develop`. Head publicado al escribir C1: `0034` (la spec 026 tiene una `0035` sin publicar en el árbol).
+- Q3 no exige migración (T4). C1 crea una migración nueva (número: el siguiente libre al implementar T8) y edita solo el `downgrade()` de 0034 (T7). Ver «Cambio C1».
 - Producción: no se asume su revisión; la comprueba el humano (spec 018, A3 y paso 2.1.2).
 
 ## Estrategia de pruebas
@@ -72,3 +72,81 @@ Los de `spec.md` (R1–R5). Además: las pruebas de concurrencia (T1) pueden ser
 - **`UPDATE` directo de `membresia` desde la app con RLS:** descartada porque daría al rol de aplicación un privilegio de escritura sobre roles; el código deja la regla y el candado en una función acotada («La aplicación no recibe ningún `UPDATE` ni `INSERT` nuevo sobre tablas»).
 - **Reutilizar `acceso.plataforma_cambiar_estado_membresia` / `plataforma_cambiar_usuario`:** son de `plataforma_owner` y de la identidad `desarrollador`; mezclar identidades rompería la separación de la 017 (`docs/02`).
 - **Auditar en `plataforma_auditoria`:** es solo de la consola y no lleva `tenant_id` como filtro; por eso 0034 crea una tabla de empresa con RLS.
+
+---
+
+## Cambio C1 — H1 (estado esperado), H2 (guarda del `downgrade` de 0034), H6 (transitorios a `503`), H4 y H7
+
+Requisitos 18–25 y criterios A25–A34 de `spec.md` («Cambios de alcance»). Tareas T7–T10.
+
+### Arquitectura
+
+```
+Usuarios.tsx ── cambio(persona, valores) ──► useCambiarUsuario
+        │ PUT /usuarios/{id} {rol, activa, rol_esperado, activa_esperada}   (esperado = lo que muestra la fila)
+        ▼
+routes.py  claves exactas (4) y valores; RECHAZOS + estado_cambiado → 409
+        ▼
+service.py membresia_ocupada | transitorio (40P01, 40001) → ServiceUnavailableError (503)
+        ▼
+db.py::cambiar_membresia  con session.begin_nested() (H4); _MEMBRESIA_ERRORES + ('P0001','estado_cambiado')
+        ▼
+acceso.cambiar_membresia(p_tenant, p_actor, p_usuario, p_rol, p_activa, p_rol_esperado, p_activa_esperada)
+   candado → actor admin activo → no propio → existe → idéntico a lo pedido (200, sin escribir)
+   → vigente ≠ esperado: P0001 estado_cambiado → último admin → UPDATE → revoca → auditoría
+```
+
+- El orden «idéntico antes que esperado» es deliberado: un reintento tras perder la respuesta (ya aplicado) da `200` y no `409`; si otra persona ya dejó el estado pedido, el resultado es el que se quería y no se escribe nada.
+- La comparación va **bajo el candado** y sobre la fila leída en la misma sentencia que hoy (`SELECT m.id, m.rol, m.activa`), así no hay ventana entre comparar y escribir.
+- Mensaje del `409` (en `RECHAZOS`, sin datos de la persona): «Alguien cambió el rol o el estado de esta persona mientras tanto. Revisa la lista actualizada y vuelve a intentarlo.»
+
+### Tablas afectadas
+
+Ninguna cambia de esquema. `membresia`, `refresh_token` y `membresia_auditoria` igual que en 0033/0034. Solo cambia la función (firma y cuerpo) y su ACL.
+
+### Endpoints
+
+| Método y ruta | Rol | Cambio |
+|---|---|---|
+| `PUT /usuarios/{usuario_id}` | `admin` | Cuerpo: `{rol, activa, rol_esperado, activa_esperada}`, las cuatro obligatorias, `additionalProperties: false`, `rol*` en `{admin, contador}`, `activa*` booleanos. Nuevo `409 estado_cambiado`. El cuerpo de dos claves da `400` (sin transición). `503` cubre también `40P01`/`40001`. |
+
+`backend/openapi.yaml` (T8) y `web/src/lib/api/schema.d.ts` regenerado con `npm run api:types` (T10, para no romper el `typecheck` de la web antes de cambiar la llamada).
+
+### Permisos
+
+Sin cambios de rol ni de privilegios: `@require_role("admin")`; la función sigue siendo `SECURITY DEFINER` de `auth_owner` con `EXECUTE` solo para el rol de aplicación. Al cambiar la firma, `CREATE FUNCTION` crea un objeto nuevo con `EXECUTE` a `PUBLIC` por defecto: la migración **debe** hacer `REVOKE ALL ON FUNCTION … FROM PUBLIC` (y de `anon`, `authenticated`, `service_role` si existen) y `GRANT EXECUTE … TO <app>`, como 0033. `CREATE OR REPLACE` no sirve para añadir argumentos (crearía una sobrecarga): se crea la de siete y se borra la de cinco en la misma transacción.
+
+### Migraciones
+
+**Migración nueva `NNNN_membresia_estado_esperado`** (T8). Número: **la siguiente libre (0035 o 0036 según lo que esté publicado en `develop`), con `down_revision` = el head real**. Antes de crearla: `git fetch`, `git log origin/develop --oneline -- backend/migrations/versions/` y `cd backend && uv run alembic heads`; si en el árbol hay una migración sin publicar de otra spec (hoy `0035_limite_tasa_invitar.py`, spec 026) que revise el mismo head, se para y se avisa al coordinator para fijar el orden (nunca dos heads).
+
+- **Cuerpo:** se carga 0034 por ruta (como 0034 carga 0033) y se construye la función de 0034 con dos parámetros más y el bloque de estado esperado tras el bloque «idéntico»:
+  `IF v_rol <> p_rol_esperado OR v_activa <> p_activa_esperada THEN RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'estado_cambiado'; END IF;`
+  Todo lo demás idéntico: `STRICT`, `SECURITY DEFINER`, `SET search_path = pg_catalog, pg_temp`, `SET lock_timeout = '5s'`, candado `plataforma_membresia:<tenant>`, `_CLEAR` de las 14 GUC al entrar y en cada salida normal, `EXCEPTION WHEN lock_not_available`. Una prueba fija que quitar el bloque y los dos parámetros da exactamente el cuerpo de 0034.
+- **`upgrade`:** `GRANT CREATE ON SCHEMA acceso TO auth_owner` → membresía transitoria del migrador (`_transient_membership`, C5/C8) → `SET LOCAL ROLE auth_owner` → `CREATE FUNCTION` (siete argumentos) → `DROP FUNCTION acceso.cambiar_membresia(uuid, uuid, uuid, text, boolean)` → `RESET ROLE` → ACL (`REVOKE ALL … FROM PUBLIC` y roles de Supabase; `GRANT EXECUTE … TO <app>`) → `REVOKE CREATE` → cierre de la membresía transitoria → `_require_no_leftovers`. Sentencias sin parámetros y fallo sin SQL (patrón `_execute` de 0034).
+- **`downgrade`:** inverso: crear la de cinco argumentos con el cuerpo exacto de 0034, su ACL, y borrar la de siete. No toca `membresia_auditoria` ni datos.
+- **Editar 0034 (T7, H2):** solo `downgrade()`. Antes de cualquier sentencia: `ALTER TABLE membresia_auditoria NO FORCE ROW LEVEL SECURITY` (el migrador es su dueño: sin `FORCE` la RLS no le aplica) y `SELECT EXISTS (SELECT 1 FROM membresia_auditoria)`; si hay filas y `os.environ.get("DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA") != "si"`, `RuntimeError` en español sin datos («El downgrade de 0034 borraría el historial de membresia_auditoria. Si es intencional, define DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si.»). La excepción revierte la transacción de Alembic y con ella el `NO FORCE`. Si el `ALTER` falla (el migrador no es el dueño), se niega igual (falla cerrada). El `upgrade()` de 0034 no cambia.
+- **H7 (T7):** docstring de 0033 líneas 35-36: el residual «sin auditoría propia» lo cierra 0034. Solo texto; sin efecto en ninguna base.
+- **Producción:** si está en 0034 (o en 0032, R3), aplicar con respaldo previo (`docs/09` §7–§8, spec 018), migrar y después desplegar (R6, R7). Lo hace el humano.
+
+### Estrategia de pruebas (pruebas primero en cada tarea)
+
+- **T7 (`test_migrations.py`):** con filas insertadas por la función y sin la variable → `RuntimeError` con el mensaje, `alembic_version` sigue en 0034, la tabla y `relforcerowsecurity` intactos y sin SQL en el error; con `DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si` (`monkeypatch.setenv`) → baja; tabla vacía → baja sin la variable; con otro valor (`1`, `SI`, `true`) → se niega; prueba que fija el `upgrade()` de 0034 (lista de sentencias) sin cambios. Las pruebas existentes que bajan por debajo de 0034 con filas fijan la variable de forma explícita.
+- **T8 (`test_cambiar_membresia_sql.py`, `test_migrations.py`, `test_catalog_rls.py` y los que fijan la firma, `test_usuarios_cambio_api.py`, `test_openapi.py`):** se adapta el ayudante de llamada de T1 a siete argumentos (las 43 pruebas siguen); nuevas: `estado_cambiado` por SQL y por API (A25–A27), carrera H1 con dos conexiones (A desactiva y confirma; B con esperado viejo → `P0001 estado_cambiado`), sin auditoría ni revocación; migración: up/down/up solo de la función, cuerpo = 0034 + bloque, ACL exacta, sin la de cinco, sentencia fallida sin SQL, sin `auth_owner`, 14 GUC; catálogo con la firma nueva; contrato `409` y cuerpo de cuatro claves.
+- **T9:** `40P01`/`40001` con `monkeypatch` que lanza `DBAPIError` con ese `sqlstate` → `503` genérico, sin SQLSTATE en cuerpo ni en `caplog`; transacción sana y `app.tenant_id` igual tras rechazo y tras éxito (`select current_setting('app.tenant_id')` en la misma `tenant_session`); endurecimiento de T1 (A33).
+- **T10 (`Usuarios.test.tsx`):** el `PUT` lleva el estado de la fila como esperado (rol, desactivar desde el diálogo, reactivar); con `409 estado_cambiado` se muestra el mensaje del servidor y se invalida/relee la lista.
+- Comandos: los comunes de `tasks.md`.
+
+### Riesgos
+
+R6–R10 de `spec.md`. Además: T8 es la tarea más grande (migración + Flask + contrato + adaptar las pruebas de T1); si pasa de un día, se para tras la migración y sus pruebas verdes y se avisa (no se publica a medias: la API y la función van en el mismo commit para que `develop` no llame a una función inexistente).
+
+### Alternativas descartadas
+
+- **`If-Match` con `row_version` en `membresia`, `412`/`428`:** es el patrón de los activos, pero exige columna nueva en una tabla de auth que también escriben las funciones de la consola (0027, 0031), con disparador o cambios en esas funciones de `plataforma_owner`, y un `ETag` por fila en una lista. Más superficie de auth para el mismo efecto.
+- **`If-Match` con un `ETag` derivado de `(rol, activa)`:** evita la columna, pero es el mismo dato que el cuerpo con otro transporte, obliga a construir y analizar una cabecera y a inventar su formato; `409` con campos explícitos es más legible en `openapi.yaml`.
+- **Aceptar el cuerpo de dos claves de forma transitoria:** deja H1 abierto y exige otra migración para retirarlo.
+- **Comparar el esperado antes del «idéntico»:** un reintento legítimo tras perder la respuesta daría `409`.
+- **Renombrar la tabla en el `downgrade` de 0034:** deja un objeto con RLS, `GRANT` y FK fuera de Alembic.
+- **Poner la guarda en la migración nueva:** no protege nada; el `DROP TABLE` está en `0034.downgrade()`.
+- **H3 en la misma migración:** reemplazar cinco funciones `acceso.*` sin defecto observable (T1 (f)); se hace cuando una migración toque cada una.

@@ -1,6 +1,6 @@
 # Spec 024 — Usuarios de la empresa: cambiar rol y activar o desactivar (regularización)
 
-**Estado:** G1–G3 aprobadas por el humano el 2026-12-07 (Q1, Q2). Spec retroactiva (`/sdd-change` aprobado por el humano el 2026-12-07 para documentar): el código ya está en `develop`; esta spec describe lo implementado, lo contrasta con sus pruebas y convierte las brechas en tareas. Orden de ejecución en `tasks.md`: T4 → T1 → T2 → T3 → T5 → T6.
+**Estado:** G1–G3 aprobadas por el humano el 2026-12-07 (Q1, Q2). Spec retroactiva (`/sdd-change` aprobado por el humano el 2026-12-07 para documentar): el código ya está en `develop`; esta spec describe lo implementado, lo contrasta con sus pruebas y convierte las brechas en tareas. T4 (auditoría) y T1 (53d5b4b) hechas. **Cambio C1** (sección «Cambios de alcance»; el humano aprobó el 2026-12-07 corregir H1, H2 y H6 de la auditoría T4): redactado, **G1–G3 del cambio pendientes de aprobación**; añade T7–T10 y es la primera parte de esta spec que cambia código y crea una migración. Orden de ejecución vigente en `tasks.md`.
 
 **Origen.** Migraciones `0033_usuarios_cambiar_membresia` y `0034_membresia_auditoria` (fecha en el archivo: 2026-11-25), `backend/app/usuarios/`, `backend/app/db.py` (`cambiar_membresia`), `PUT /usuarios/{usuario_id}` en `backend/openapi.yaml`, `web/src/lib/usuarios.ts` y `web/src/routes/admin/Usuarios.tsx`. El reflog local no guarda el commit que lo creó: llegó a esta copia por un `pull origin develop` de avance rápido (`ad277ce → 693d69a`, ~2026-11-25). El commit exacto se registra en T4 con `git log --diff-filter=A -- backend/migrations/versions/0033_usuarios_cambiar_membresia.py`.
 
@@ -22,7 +22,7 @@ El administrador de una empresa no podía corregir el rol de una persona (p. ej.
 
 ### Incluye (ya implementado)
 
-- `PUT /usuarios/{usuario_id}` con cuerpo exacto `{rol, activa}` (solo `admin`).
+- `PUT /usuarios/{usuario_id}` con cuerpo exacto `{rol, activa}` (solo `admin`). **C1 lo cambia** a `{rol, activa, rol_esperado, activa_esperada}` (ver «Cambios de alcance»).
 - Función `acceso.cambiar_membresia(p_tenant, p_actor, p_usuario, p_rol, p_activa)` (`0033`, reemplazada en `0034`): `SECURITY DEFINER`, dueña `auth_owner`, `EXECUTE` solo para el rol de aplicación, candado exclusivo por empresa `plataforma_membresia:<tenant>` (el mismo de 0027/0031), `lock_timeout` 5 s, revocación de refresh con fallo cerrado.
 - Cuatro políticas RLS nuevas solo para `auth_owner` (`dueno_membresia_cambiar_leer`, `dueno_membresia_cambiar`, `dueno_refresh_cambiar_leer`, `dueno_refresh_cambiar_revocar`) y `GRANT UPDATE (rol, activa) ON membresia TO auth_owner`.
 - Tabla `membresia_auditoria` (`0034`), inmutable, con RLS forzada.
@@ -37,8 +37,8 @@ El administrador de una empresa no podía corregir el rol de una persona (p. ej.
 
 ## Requisitos (EARS)
 
-1. Cuando un admin activo envía `PUT /usuarios/{usuario_id}` con `{rol, activa}` válidos para otra persona con membresía en su empresa, el sistema debe escribir `membresia.rol` y `membresia.activa` y responder `200 {id, rol, activa}`.
-2. Cuando el cuerpo no es un objeto con exactamente las claves `rol` y `activa`, `rol` no está en `{admin, contador}` o `activa` no es booleano, el sistema debe responder `400 solicitud_invalida` sin cambiar nada.
+1. Cuando un admin activo envía `PUT /usuarios/{usuario_id}` con `{rol, activa}` válidos para otra persona con membresía en su empresa, el sistema debe escribir `membresia.rol` y `membresia.activa` y responder `200 {id, rol, activa}`. *(C1: además con `rol_esperado` y `activa_esperada` iguales al estado vigente; ver req. 18.)*
+2. Cuando el cuerpo no es un objeto con exactamente las claves `rol` y `activa`, `rol` no está en `{admin, contador}` o `activa` no es booleano, el sistema debe responder `400 solicitud_invalida` sin cambiar nada. *(C1: las claves exactas pasan a ser cuatro; ver req. 19.)*
 3. Cuando quien llama no es admin activo según `membresia` leída en esa petición (no según el JWT), el sistema debe responder `403`; sin sesión, `401`; con `debe_cambiar_password`, `403 cambio_password_requerido`.
 4. Cuando `usuario_id` no tiene membresía en la empresa de la sesión (otra empresa o inexistente), el sistema debe responder `404 no_encontrado` sin cambios ni auditoría.
 5. Cuando el admin intenta cambiar su propio rol o desactivarse, el sistema debe responder `409 cambio_propio_no_permitido` sin cambios.
@@ -93,21 +93,82 @@ Estado de cobertura con las pruebas existentes (`tests/` = `backend/tests/`). «
 - Una empresa siempre conserva al menos un admin activo (misma regla que P31 para la consola).
 - Nadie cambia su propio rol ni se desactiva a sí mismo.
 - El rol y la activación vigentes se leen de `membresia` en cada petición; el JWT no manda.
-- `membresia_auditoria` solo crece; su `downgrade` la borra (pérdida de historial): no se ejecuta en producción sin decisión humana.
+- `membresia_auditoria` solo crece; su `downgrade` la borra (pérdida de historial): no se ejecuta en producción sin decisión humana. *(C1, H2: el `downgrade` de 0034 se niega si la tabla tiene filas, salvo variable de entorno explícita; ver req. 23.)*
 
 ## Riesgos
 
 - **R1. Cambio de auth sin spec aprobada.** Mitigación: esta spec, T4 (`security-reviewer`) y la decisión humana de Q1 (2026-12-07).
-- **R2. La función confía en `p_tenant` y `p_actor` que le pasa Flask.** El rol de aplicación tiene `EXECUTE` y podría llamarla con otra empresa si alguien inyectara SQL en la app; la función solo exige que `p_actor` sea admin activo de `p_tenant`. Es el mismo patrón que otras funciones `acceso.*`. T1 lo fija con pruebas; T4 decide si hace falta exigir `p_tenant = app.tenant_id` (sería una migración nueva y un `/sdd-change`).
-- **R3. Producción puede no estar en `0034`.** `docs/09` y `MEMORY.md` dicen `0032`; lo comprueba el humano (018, A3 y 2.1.2). No se asume.
-- **R4. `downgrade` de 0034 borra la auditoría.** Solo con decisión humana.
+- **R2. La función confía en `p_tenant` y `p_actor` que le pasa Flask.** El rol de aplicación tiene `EXECUTE` y podría llamarla con otra empresa si alguien inyectara SQL en la app; la función solo exige que `p_actor` sea admin activo de `p_tenant`. Es el mismo patrón que otras funciones `acceso.*`. T1 lo fija con pruebas. **Resuelto en T4 (Q3):** riesgo residual aceptado, sin endurecer la función; se documenta en `docs/02` (T6).
+- **R3. Producción puede no estar en `0034`.** `docs/09` y `MEMORY.md` dicen `0032`; lo comprueba el humano (018, A3 y 2.1.2). No se asume. Con C1, la migración nueva se aplica en producción **con respaldo previo** (R7).
+- **R4. `downgrade` de 0034 borra la auditoría.** Solo con decisión humana. C1 (H2) lo convierte en una guarda en código (req. 23).
 - **R5. Candado compartido con login y refresh.** Un cambio de membresía espera hasta 5 s y puede dar `503`; lo mismo que la consola (0027/0031).
 
 ## Preguntas abiertas
 
 - **Q1 — Decidida por el humano el 2026-12-07: «Confirmarlo tal cual».** Entra al MVP que el admin de la empresa cambie el rol de otra persona (`admin`/`contador`) y la desactive o reactive, como está implementado: sin poder cambiarse a sí mismo y con auditoría. Responde P17 de `docs/05` y CU-ACC-05 de `docs/07`; su actualización va en T6. (Pregunta original: ¿entra al MVP lo ya implementado? Opciones: confirmar tal cual, confirmar con cambios o retirarlo.)
 - **Q2 — Decidida por el humano el 2026-12-07: «No por ahora».** `membresia_auditoria` no tiene pantalla ni endpoint de lectura; queda como registro en la base. Una vista de historial es mejora futura con su propia spec (ver «Mejoras futuras»). (Pregunta original: ¿alguien debe **ver** `membresia_auditoria`?)
-- **Q3 (técnica; la resuelve `security-reviewer` en T4).** R2: ¿se exige además que `p_tenant` coincida con `app.tenant_id` dentro de la función? Si la respuesta es sí, se abre `/sdd-change` con una migración `0035` (no forma parte de esta regularización).
+- **Q3 — Resuelta por el `security-reviewer` en T4 (2026-12-07): no se endurece la función.** Solo el rol de aplicación tiene `EXECUTE`; Flask pasa el tenant del JWT ya verificado (el de la `tenant_session`) y el actor de `current_user()`; quien pudiera ejecutar SQL como la app ya podría fijar `app.tenant_id` a su gusto, así que exigir `p_tenant = app.tenant_id` no añade una barrera real. Riesgo residual aceptado; se escribe en `docs/02` en T6. (Pregunta original: ¿se exige además que `p_tenant` coincida con `app.tenant_id` dentro de la función?)
+- Sin preguntas abiertas de producto, dominio ni precios en C1: las decisiones técnicas del cambio (estado esperado en el cuerpo, `400` sin periodo de transición, guarda del `downgrade` con variable de entorno) se justifican en «Cambios de alcance» y en `plan.md`.
+
+## Cambios de alcance
+
+### C1 — Correcciones de la auditoría T4: actualización perdida (H1), guarda del `downgrade` de 0034 (H2) y errores transitorios (H6)
+
+**Origen y decisión.** Auditoría T4 del `security-reviewer` (hallazgos H1–H8 en `tasks.md`, sección «Hallazgos»). El humano aprobó el 2026-12-07 corregir H1, H2 y H6. Se añaden por cercanía, sin cambiar el comportamiento visible, H4 (misma función de `db.py`) y la corrección del docstring de H7. H3 queda como deuda (ver «Deuda que C1 no cierra»). Tareas: T7–T10 en `tasks.md`.
+
+**Derivación.** No cambia el alcance de `docs/01` ni las reglas de dominio: corrige el comportamiento de lo ya aprobado (Q1) para que el servidor siga siendo la autoridad (constitución 3) cuando dos admins actúan a la vez, y protege el historial (constitución 6). No contradice ADR-001 a 004. Toca auth, SQL y migración: revisión de `reviewer` y `security-reviewer` obligatoria en T7–T9.
+
+**Problema (H1).** La web envía `{rol, activa}` completos tomados de la lista en caché (`Usuarios.tsx:203`). Si el admin A desactiva a X y el admin B, con la lista vieja, pulsa «Pasar a contador», el cuerpo de B lleva `activa: true` y X queda reactivado sin que nadie lo haya pedido.
+
+**Decisión de diseño H1: estado esperado en el cuerpo, `409 estado_cambiado`.** Se descarta el patrón `If-Match`/`412`/`428` de los activos (`docs/02`, «concurrencia optimista»; `backend/app/activos/cambios.py`) porque exige una columna `row_version` en `membresia`, que también escriben las funciones de la consola (`acceso.plataforma_*`, 0027 y 0031); habría que tocarlas o añadir un disparador, y `GET /usuarios` es una lista sin `ETag` por fila. El estado esperado compara exactamente los dos campos que la persona vio y no cambia el esquema de `membresia`. Al no ir en la cabecera `If-Match`, el rechazo es `409` (conflicto con el estado vigente), no `412`.
+
+**Decisión de compatibilidad: sin transición; el cuerpo de dos claves da `400 solicitud_invalida`.** La única consumidora de `PUT /usuarios/{usuario_id}` es la web propia, que sale en el mismo despliegue manual que la API (`docs/09`: migrar y después desplegar). Aceptarlo de forma transitoria dejaría H1 abierto por la API y obligaría a una segunda migración y otra tarea para retirarlo. Efecto conocido: una pestaña abierta con la versión anterior recibe `400` hasta recargar; la web relee la lista tras cualquier respuesta.
+
+**Decisión H2: negarse, no renombrar.** El `downgrade` de 0034 se niega si `membresia_auditoria` tiene filas, salvo que la variable de entorno `DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA` valga exactamente `si`. Se descarta renombrar la tabla porque dejaría fuera del control de Alembic una tabla con RLS, `GRANT` a la app y FK a `membresia`, que rompería `up_down_up_touches_only_its_objects` y un nuevo `upgrade` de 0034. **Editar 0034 ya aplicada:** Alembic no vuelve a ejecutar el `upgrade` de una revisión aplicada ni compara el archivo; cambiar solo `downgrade()` no altera ninguna base que ya está en 0034 (tampoco producción) y solo actúa cuando alguien baja por debajo de 0034. La guarda **no puede ir en la migración nueva**: el `downgrade` de la nueva solo vuelve a 0034 y nunca borra la tabla; el `DROP TABLE` vive en `0034.downgrade()`. El `upgrade()` de 0034 no se toca (una prueba lo fija).
+
+**Decisión H6.** `40P01` (interbloqueo) y `40001` (fallo de serialización) en `acceso.cambiar_membresia` dan el `503` genérico, igual que la consola (`_SQLSTATE_TRANSITORIOS` de `backend/app/plataforma/modulos/usuarios/service.py`, 0027) y el cambio de contraseña (`backend/app/auth/service.py`), sin SQLSTATE ni mensaje de la base en el cuerpo ni en logs.
+
+**Decisión H4.** `db.cambiar_membresia` ejecuta la función dentro de `session.begin_nested()`: un rechazo revierte solo el `SAVEPOINT` y la transacción de la `tenant_session` sigue sana (hoy queda abortada y se hace `COMMIT` sobre ella). Se corrige el docstring de `MembresiaRechazada`.
+
+#### Requisitos (EARS) del cambio
+
+18. Cuando un admin activo envía `PUT /usuarios/{usuario_id}` con `{rol, activa, rol_esperado, activa_esperada}`, el sistema debe, **bajo el candado exclusivo de la empresa** y tras las comprobaciones de actor, cambio propio y existencia (req. 3–5), aplicar este orden: (a) si el estado vigente ya es `{rol, activa}`, responder `200` sin escribir, revocar ni auditar (req. 7; un reintento tras perder la respuesta no falla); (b) si no, y el estado vigente es distinto de `{rol_esperado, activa_esperada}`, responder `409 estado_cambiado` sin escribir, sin revocar y sin auditar; (c) si coincide, seguir con la regla de último admin, el cambio, la revocación y la auditoría (req. 6, 8, 12).
+19. Cuando el cuerpo no es un objeto con exactamente las claves `rol`, `activa`, `rol_esperado` y `activa_esperada`, `rol` o `rol_esperado` no están en `{admin, contador}`, o `activa` o `activa_esperada` no son booleanos, el sistema debe responder `400 solicitud_invalida` sin cambiar nada. El cuerpo anterior de dos claves recibe `400` (sin transición).
+20. Cuando el sistema responde `409 estado_cambiado`, el mensaje debe estar en español, sin nombre ni correo de la persona, y decir que otra persona la cambió mientras tanto y que se revise la lista actualizada (texto exacto en `plan.md`).
+21. Cuando el admin pulsa una acción en `/app/usuarios`, la web debe enviar como `rol_esperado` y `activa_esperada` el rol y la activación que muestra esa fila (o la del diálogo de confirmación de «Desactivar»), y ante `409 estado_cambiado` debe mostrar el mensaje del servidor y releer la lista.
+22. Cuando `acceso.cambiar_membresia` termina con `40P01` o `40001`, el sistema debe responder el `503` genérico, sin cambios, sin auditoría y sin el SQLSTATE ni el mensaje de la base en el cuerpo ni en logs.
+23. Cuando se ejecuta el `downgrade` de 0034 y `membresia_auditoria` tiene al menos una fila, el sistema debe negarse antes de cualquier sentencia de borrado, con un mensaje en español sin datos de la tabla, salvo que `DOWNGRADE_BORRAR_MEMBRESIA_AUDITORIA=si`. La comprobación debe ver las filas aunque la tabla tenga RLS forzada y el migrador no tenga `BYPASSRLS` (falla cerrada: si no puede comprobarlo, se niega).
+24. Cuando un rechazo controlado de la función (`403`, `404`, `409`, `503`) termina la llamada, la transacción de la petición no debe quedar abortada y `app.tenant_id` debe conservar el valor de la sesión; tras un éxito también.
+25. La migración nueva debe dejar una sola `acceso.cambiar_membresia`, de siete argumentos, con: `SECURITY DEFINER`, `STRICT`, dueña `auth_owner`, `EXECUTE` solo para el rol de aplicación (`REVOKE` de `PUBLIC` y de los roles de Supabase), `SET search_path = pg_catalog, pg_temp`, `lock_timeout` 5 s, el mismo candado `plataforma_membresia:<tenant>` y el vaciado de las 14 GUC `app.auth_*` al entrar y al salir. La versión de cinco argumentos deja de existir. Su `downgrade` debe restaurar exactamente la función de 0034 con la misma ACL.
+
+#### Criterios de aceptación del cambio
+
+| # | Criterio | Tarea |
+|---|---|---|
+| A25 | Carrera H1 reproducida: A desactiva a X; B envía «Pasar a contador» con `activa_esperada: true` → `409 estado_cambiado`; X sigue desactivado y con su rol; ninguna fila nueva de auditoría; refresh de X sin cambios por esa llamada | T8 |
+| A26 | Estado esperado distinto pero pedido = vigente → `200` sin escribir ni auditar | T8 |
+| A27 | Cuerpo de dos claves y cada clave/valor inválido nuevo → `400` sin cambios ni auditoría | T8 |
+| A28 | Catálogo: una sola `acceso.cambiar_membresia` (siete argumentos), dueño, ACL, `search_path`, `lock_timeout`, 14 GUC; la de cinco argumentos no existe; up/down/up toca solo la función; sentencia fallida sin SQL; sin `auth_owner` falla claro; `downgrade` = cuerpo y ACL de 0034 | T8 |
+| A29 | Contrato `openapi.yaml`: cuerpo de cuatro claves obligatorias sin adicionales y `409` con `estado_cambiado`; `test_openapi.py` lo recorre | T8 |
+| A30 | `downgrade` de 0034 con filas y sin la variable → se niega, sigue en 0034, tabla y RLS forzada intactas; con la variable o sin filas → baja como antes; `upgrade` de 0034 sin cambios | T7 |
+| A31 | `40P01` y `40001` → `503` genérico sin SQLSTATE en el cuerpo ni en logs, sin auditoría | T9 |
+| A32 | Tras rechazo y tras éxito: transacción sana (consulta siguiente funciona), `app.tenant_id` sin cambios | T9 |
+| A33 | Pruebas endurecidas de la revisión de T1: `SET LOCAL statement_timeout` en los ayudantes del candado; un cambio válido no revoca refresh de otras membresías (de A y de B); `persona_de_otra_empresa` con `P0002` exacto | T9 |
+| A34 | Web: envía el estado de la fila como esperado; ante `409 estado_cambiado` muestra el mensaje y relee la lista; verificado a 375 y 1440 px con dos pestañas | T10, T5 |
+
+#### Riesgos del cambio
+
+- **R6. Ventana entre migrar y desplegar.** Al migrar primero (`docs/09` §7), el código anterior llama a la función de cinco argumentos, que ya no existe: `PUT /usuarios/{id}` da `500` hasta desplegar la imagen nueva (minutos; acción poco frecuente). Al revés sería igual. Aceptado; el orden de `docs/09` no cambia.
+- **R7. Producción.** Si producción ya está en 0034 (o en 0032, R3), la migración nueva se aplica con **respaldo previo** (`pg_dump` y procedimiento de la spec 018, `docs/09` §7–§8). Lo hace el humano.
+- **R8. Número de migración en disputa.** Otra sesión tiene sin publicar `backend/migrations/versions/0035_limite_tasa_invitar.py` (spec 026), que también revisa 0034. La migración de C1 toma **la siguiente libre (0035 o 0036 según lo publicado en `develop`), encadenada al head real**; si al empezar T8 hay en el árbol una migración de otra spec sin publicar que revise el mismo head, se para y se avisa al coordinator (dos heads rompen `alembic upgrade head`).
+- **R9. `develop` incoherente entre T8 y T10.** Tras T8 la API exige cuatro claves y la web vieja recibe `400` hasta T10. Ninguna prueba de e2e ejerce `PUT /usuarios` (`flujo.spec.ts` solo invita desde `/app/usuarios`); T10 va justo después de T8 y T9 y `main` no se integra entre T8 y T10.
+- **R10. La guarda de H2 no ve filas bajo RLS forzada** si cuenta como un rol sin política: falsa seguridad. Req. 23 exige comprobarlo como dueño sin `FORCE` dentro de la transacción del `downgrade` (o negarse), con prueba que inserte filas por la función.
+
+#### Deuda que C1 no cierra
+
+- **H3:** las funciones `acceso.*` de 0016, 0018, 0023, 0024 y 0026 no vacían `app.auth_membresia_tenant/_usuario`. T1 (f) probó que no hay fuga. Reemplazar cinco funciones en esta migración multiplicaría el riesgo y la superficie de prueba sin un defecto observable; se amplía su vaciado cuando una migración futura toque cada una.
+- **H5:** la regla de último admin depende de `READ COMMITTED` (fijado en T1); se documenta en `docs/02` (T6).
+- **H8:** los cambios desde la consola se auditan en `plataforma_auditoria`, no en `membresia_auditoria`; se documenta en `docs/02` y `docs/03` (T6).
 
 ## Mejoras futuras
 
