@@ -1,5 +1,5 @@
 """Correo de recuperación de contraseña (spec 014, T3; R6–R8, R16; plan §7) y aviso de
-contraseña temporal (spec 017, C1d; R61–R64).
+contraseña temporal (spec 017, C1d; R61–R64) e invitación (spec 026, T1; req. 6).
 
 Interfaz mínima para T4:
 
@@ -11,6 +11,9 @@ Interfaz mínima para T4:
   se descarta, se cuenta en ``descartados`` y se registra con ese total.
 - ``get_correo(app).enviar_aviso_restablecimiento(destino, token | None, request_id=None)``
   (C1d): el mismo mecanismo con la plantilla del aviso; sin ``token`` sale sin enlace.
+- ``get_correo(app).enviar_invitacion(destino, token, *, empresa, invita, rol,
+  request_id=None)`` (026): el mismo mecanismo y el mismo cupo con la plantilla de la
+  invitación; el log tampoco lleva la empresa ni quien invita.
 
 Sin colas ni reintentos (ADR-002). Un fallo se registra solo con su tipo y el
 ``request_id``: nunca el destinatario, el host, el token, el enlace, el cuerpo ni el
@@ -25,7 +28,11 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from app.correo.buzon import Buzon
 from app.correo.config import CorreoConfig
-from app.correo.plantillas import componer_aviso_restablecimiento, componer_recuperacion
+from app.correo.plantillas import (
+    componer_aviso_restablecimiento,
+    componer_invitacion,
+    componer_recuperacion,
+)
 from app.correo.smtp import ServidorSmtp
 
 if TYPE_CHECKING:
@@ -58,6 +65,7 @@ class _Tipo(NamedTuple):
 
 _RECUPERACION = _Tipo("de recuperación", "correo-recuperacion")
 _AVISO = _Tipo("de aviso", "correo-aviso")
+_INVITACION = _Tipo("de invitación", "correo-invitacion")
 
 
 class Transporte(Protocol):
@@ -76,7 +84,8 @@ def _request_id() -> str:
 
 
 class Correo:
-    """Envío de correos de recuperación y de aviso en segundo plano. Nunca propaga errores."""
+    """Envío de correos de recuperación, de aviso y de invitación en segundo plano. Nunca
+    propaga errores."""
 
     def __init__(
         self,
@@ -123,6 +132,32 @@ class Correo:
             _AVISO,
             lambda config: componer_aviso_restablecimiento(
                 config.remitente, destino, config.url_publica, token
+            ),
+            request_id,
+        )
+
+    def enviar_invitacion(
+        self,
+        destino: str,
+        token: str,
+        *,
+        empresa: str,
+        invita: str,
+        rol: str,
+        request_id: str | None = None,
+    ) -> None:
+        """Invitación (spec 026, req. 6): se llama después del ``COMMIT``. Mismo hilo y
+        mismo cupo ``MAX_CONCURRENCIA``, sin colas ni reintentos; nunca lanza."""
+        self._programar(
+            _INVITACION,
+            lambda config: componer_invitacion(
+                config.remitente,
+                destino,
+                config.url_publica,
+                token,
+                empresa=empresa,
+                invita=invita,
+                rol=rol,
             ),
             request_id,
         )

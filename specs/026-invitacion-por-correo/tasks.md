@@ -25,6 +25,14 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - **Verificación:** `pytest -q tests/test_correo.py` (y el nuevo) verde; `tests/test_recuperacion_endpoints.py`, `tests/test_recuperacion_logs.py` y `tests/test_plataforma_usuario_aviso.py` sin cambios y verdes; ruff limpio; la guarda `tests/test_texto_empresa.py` de la 025 (si ya existe) verde.
 - **Dependencia:** commit de 025 T1 (docstring de `plantillas.py`).
 - **Agente y revisión:** implementer; reviewer + security-reviewer (correo, logs, escapado, cabeceras).
+- **Notas (implementer, 2026-12-07, sin commit, pendiente de reviewer y security-reviewer):**
+  - Pruebas en `backend/tests/test_correo_invitacion.py` (nuevo, 37 casos); vistas en rojo antes del cambio (`ImportError` de `componer_invitacion`; después 5 fallos solo del envío hasta añadir `enviar_invitacion`). `test_correo.py` sin cambios.
+  - **A2:** huella SHA-256 del mensaje completo (cabeceras, texto y HTML) con `Message-ID`, límite MIME y token fijos, capturada sobre efac1b9 **antes** de tocar `_BOTON`, para recuperación, aviso con enlace y aviso sin enlace; sale idéntica tras el cambio.
+  - `_BOTON` recibe `{vigencia}`; 014 y 017 pasan `_VIGENCIA_RECUPERACION` («Vence en 30 minutos…»), la invitación `_VIGENCIA_INVITACION` («Vence en 72 horas…»).
+  - `componer_invitacion(..., *, empresa, invita, rol)` recibe el **código** del rol (`admin`/`contador`) y lo pasa a palabras (D4); un rol desconocido, o empresa/quien invita vacíos o con CR/LF/controles, lanzan `DatoNoValido` («Dato del correo de invitación no válido.», sin repetir el valor). Esta validación no está en el plan: es defensa contra cabeceras (el asunto lleva la empresa).
+  - Desviación menor: un token mal formado lanza el `TokenNoValido` existente, cuyo mensaje dice «Token de recuperación no válido.» también para la invitación (no repite el valor; no se cambió para no tocar la 014).
+  - Verificación (2026-12-08): `test_correo_invitacion.py`, `test_correo.py`, `test_recuperacion_endpoints.py`, `test_recuperacion_logs.py`, `test_plataforma_usuario_aviso.py` y `test_texto_empresa.py`: 272 pasan, 1 omitida (permisos POSIX en Windows). Suite backend completa: 4136 pasan, 9 omitidas, 3 fallos preexistentes ajenos (`test_revisar_conexiones` TLS y dos `test_huella_coincide_con_la_plantilla_local`). `uv run ruff check .` y `uv run ruff format --check .` limpios (229 archivos).
+  - Revisión (2026-12-08): reviewer APROBADO CON AJUSTES TRIVIALES (pytest.raises(DatoNoValido) en :154 y :274); security-reviewer APROBADO. Deuda: `TokenNoValido` dice «Token de recuperación no válido.» también en la invitación (no se ve fuera del hilo de envío; no se cambia para no tocar la 014).
 
 ## T2 — Límite de invitaciones: migración del `CHECK`, configuración y `limit_invite`
 
@@ -53,6 +61,13 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
   - Ni respuestas 429/503 ni logs llevan `tenant_id`, `usuario_id`, correo ni claves; sumarlo a `test_no_secrets_in_logs.py`.
   - `docker-compose.yml:68-71`: pasar las tres `RATE_LIMIT_INVITAR_*` con `${VAR:-}` (precedente `RATE_LIMIT_PLAT_*` de la 017), sin valores literales.
   - Aislamiento: el admin A agota el cupo de su empresa; el admin B de otra empresa crea su invitación con 201 en `TENANT_B` y A no la ve.
+- **Condiciones del security-reviewer y del reviewer (T1) para T3:**
+  - `empresa` sale de la base (ficha `empresa` o, sin ficha, `tenant.nombre`) del tenant del token; `invita` es el `usuario.nombre` de la identidad autenticada; nunca del cuerpo ni de la URL. Prueba: un cuerpo con `empresa`/`nombre` inyectados no cambia el `.eml`.
+  - `limit_invite` antes del `INSERT` y de programar el envío; un 429/503 no llama a `enviar_invitacion`.
+  - Alinear la plantilla con H-3: en `plantillas.py` (~:206), rechazar con `DatoNoValido` lo que `normalize_display_name` no acepte; pruebas con `"A\x85B"`, `"A B"`, `"A‮B"`.
+  - Si un nombre guardado no es válido para la plantilla, el correo no sale y la respuesta igual dice `enviando`: decidir si se valida antes del `COMMIT` o se acepta y documenta.
+  - **Pendiente de decisión** (cupo compartido `MAX_CONCURRENCIA = 4` con la recuperación; una ráfaga de invitaciones con SMTP lento puede hacer descartar recuperaciones de otros tenants): (a) reservar hilos para la recuperación (semáforo propio de invitación de 2–3 dentro del de 4), recomendado; o (b) aceptar el riesgo y documentarlo. En ambos casos, prueba de que el descarte solo registra tipo, `request_id` y `descartados`.
+  - Aislamiento: el `.eml` de una invitación de `TENANT_A` no contiene el nombre de la empresa ni del admin de `TENANT_B`.
 
 ## T4 — Pantalla «Invitar» y su resultado en `/app/usuarios`
 

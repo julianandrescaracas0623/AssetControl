@@ -1,7 +1,11 @@
-"""Plantillas del correo de recuperación (spec 014, R5 y R6; plan §7 «Mensaje») y del aviso
-de contraseña temporal (spec 017, C1d; R62, R63), con el mismo marco HTML.
+"""Plantillas del correo de recuperación (spec 014, R5 y R6; plan §7 «Mensaje»), del aviso
+de contraseña temporal (spec 017, C1d; R62, R63) y de la invitación (spec 026, req. 6 y 8),
+con el mismo marco HTML.
 
-En español, con asunto fijo y sin datos de la empresa ni de la persona. Va como
+En español. La recuperación y el aviso llevan asunto fijo y ningún dato de la empresa ni
+de la persona; la invitación lleva el nombre de la empresa (también en el asunto), el de
+quien invita y el rol en palabras, nunca datos de negocio ni texto escrito por el admin,
+y todo dato variable va escapado en el HTML. Va como
 ``multipart/alternative``: primero el texto plano (lo que leen los clientes sin HTML y
 las pruebas) y después una versión HTML con la marca del producto («Grafito y
 Cobalto», docs/08-diseno-visual.md): solo estilos en línea y tablas, sin imágenes,
@@ -21,6 +25,9 @@ from app.correo.config import es_direccion_simple
 
 ASUNTO = "Restablece tu contraseña de AssetControl"
 RUTA_RESTABLECER = "/restablecer"
+RUTA_INVITACION = "/invitacion"
+_VIGENCIA_RECUPERACION = "Vence en 30 minutos y solo sirve una vez."
+_VIGENCIA_INVITACION = "Vence en 72 horas y solo sirve una vez."
 # ``secrets.token_urlsafe(32)`` da 43 caracteres base64url; se admite un margen.
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _CUERPO = (
@@ -66,6 +73,32 @@ _AVISO_CON_ENLACE = (
 _AVISO_SIN_ENLACE = (
     f"Hola:\n\n{_AVISO_INICIO}\n\n{_AVISO_SIN_ENLACE_ENTRAR}\n\n{_AVISO_CIERRE}\n\nAssetControl\n"
 )
+# Invitación (spec 026, req. 6; D3, D4). La nota de D3 es igual para todos: no revela si
+# el correo tiene cuenta en otra empresa.
+ASUNTO_INVITACION = "Invitación a {empresa} en AssetControl"
+_INVITACION_FRASE = "{invita} te invitó a {empresa} en AssetControl como {rol}."
+_INVITACION_ABRE = (
+    "Abre este enlace para crear tu cuenta: solo escribes tu nombre y una contraseña."
+)
+_INVITACION_NOTA = (
+    "Si este correo ya tiene una cuenta de AssetControl en otra empresa, no podrás "
+    "aceptar esta invitación: pide que te inviten con otro correo."
+)
+_INVITACION_PIE = "Si no esperabas esta invitación, ignora este mensaje."
+_INVITACION_CUERPO = (
+    "Hola:\n\n"
+    f"{_INVITACION_FRASE}\n"
+    f"{_INVITACION_ABRE}\n\n"
+    "{enlace}\n\n"
+    f"{_VIGENCIA_INVITACION}\n\n"
+    f"{_INVITACION_NOTA}\n\n"
+    f"{_INVITACION_PIE}\n\n"
+    "AssetControl\n"
+)
+# D4: el rol en palabras en el correo (en la web sigue ``etiquetaRol``).
+_ROL_EN_PALABRAS = {"admin": "administrador", "contador": "contador"}
+# Caracteres de control (CR/LF incluidos) que no pueden ir en un nombre del correo.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # Colores del tema (docs/08-diseno-visual.md §2): base zinc, botón principal neutro
 # oscuro (opción A) y el cobalto solo en el enlace de respaldo. El marco es común a los
 # dos correos; cada uno pone su preencabezado, su contenido y su pie (ya escapados).
@@ -122,7 +155,7 @@ _BOTON = """\
 font-size:14px;font-weight:600;color:#FAFAFA;text-decoration:none;border-radius:6px;">\
 {etiqueta}</a></td></tr></table>
 <p style="margin:24px 0 0 0;font-size:13px;line-height:20px;color:#52525B;">\
-Vence en 30 minutos y solo sirve una vez.</p>
+{vigencia}</p>
 <hr style="border:none;border-top:1px solid #E4E4E7;margin:24px 0;">
 <p style="margin:0 0 8px 0;font-size:13px;line-height:20px;color:#52525B;">\
 Si el botón no funciona, copia este enlace en tu navegador:</p>
@@ -151,6 +184,28 @@ def enlace_recuperacion(url_publica: str, token: str) -> str:
     if not isinstance(token, str) or not _TOKEN.fullmatch(token):
         raise TokenNoValido()
     return f"{url_publica.rstrip('/')}{RUTA_RESTABLECER}#{token}"
+
+
+class DatoNoValido(ValueError):
+    """Un nombre o el rol del correo de invitación no son válidos. No repite el valor."""
+
+    def __init__(self) -> None:
+        super().__init__("Dato del correo de invitación no válido.")
+
+
+def enlace_invitacion(url_publica: str, token: str) -> str:
+    """``{URL_PUBLICA}/invitacion#<token>`` (spec 026, req. 6); misma forma de token que la
+    recuperación (``secrets.token_urlsafe(32)``)."""
+    if not isinstance(token, str) or not _TOKEN.fullmatch(token):
+        raise TokenNoValido()
+    return f"{url_publica.rstrip('/')}{RUTA_INVITACION}#{token}"
+
+
+def _nombre(valor: object) -> str:
+    """Nombre de la empresa o de quien invita: no vacío y sin CR/LF ni controles."""
+    if not isinstance(valor, str) or not valor.strip() or _CONTROL.search(valor):
+        raise DatoNoValido()
+    return valor
 
 
 def _mensaje(remitente: str, destino: str, asunto: str) -> EmailMessage:
@@ -200,7 +255,12 @@ def componer_recuperacion(
             texto="Recibimos una solicitud para restablecer tu contraseña de AssetControl. "
             "Usa el botón para elegir una nueva."
         )
-        + _BOTON.format(enlace=enlace_html, etiqueta="Elegir nueva contraseña", fuente=_FUENTE)
+        + _BOTON.format(
+            enlace=enlace_html,
+            etiqueta="Elegir nueva contraseña",
+            fuente=_FUENTE,
+            vigencia=_VIGENCIA_RECUPERACION,
+        )
     )
     _con_html(
         mensaje,
@@ -237,10 +297,60 @@ def componer_aviso_restablecimiento(
                 enlace=html.escape(enlace, quote=True),
                 etiqueta="Elegir mi contraseña",
                 fuente=_FUENTE,
+                vigencia=_VIGENCIA_RECUPERACION,
             )
             + _PARRAFO_FINAL.format(texto=html.escape(_AVISO_TEMPORAL))
         )
         preencabezado = "Elige tu propia contraseña. El enlace vence en 30 minutos."
     mensaje.set_content(texto, charset="utf-8", cte="quoted-printable")
     _con_html(mensaje, ASUNTO_AVISO, preencabezado, contenido, _AVISO_CIERRE)
+    return mensaje
+
+
+def componer_invitacion(
+    remitente: str,
+    destino: str,
+    url_publica: str,
+    token: str,
+    *,
+    empresa: str,
+    invita: str,
+    rol: str,
+) -> EmailMessage:
+    """Invitación (spec 026, req. 6 y 8; D3, D4, Q1): empresa, quien invita, rol en
+    palabras, vigencia de 72 horas, botón «Aceptar invitación», enlace de respaldo y la
+    nota fija de D3. Sin logo ni recursos externos; empresa y quien invita, escapados.
+    Un nombre con CR/LF o controles, o un rol desconocido, lanzan ``DatoNoValido``."""
+    empresa = _nombre(empresa)
+    invita = _nombre(invita)
+    rol_palabras = _ROL_EN_PALABRAS.get(rol) if isinstance(rol, str) else None
+    if rol_palabras is None:
+        raise DatoNoValido()
+    asunto = ASUNTO_INVITACION.format(empresa=empresa)
+    mensaje = _mensaje(remitente, destino, asunto)
+    enlace = enlace_invitacion(url_publica, token)
+    mensaje.set_content(
+        _INVITACION_CUERPO.format(enlace=enlace, invita=invita, empresa=empresa, rol=rol_palabras),
+        charset="utf-8",
+        cte="quoted-printable",
+    )
+    frase = _INVITACION_FRASE.format(invita=invita, empresa=empresa, rol=rol_palabras)
+    contenido = (
+        _TITULO.format(titulo=html.escape(f"Te invitaron a {empresa}"))
+        + _PARRAFO.format(texto=html.escape(f"{frase} {_INVITACION_ABRE}"))
+        + _BOTON.format(
+            enlace=html.escape(enlace, quote=True),
+            etiqueta="Aceptar invitación",
+            fuente=_FUENTE,
+            vigencia=_VIGENCIA_INVITACION,
+        )
+        + _PARRAFO_FINAL.format(texto=html.escape(_INVITACION_NOTA))
+    )
+    _con_html(
+        mensaje,
+        asunto,
+        f"{invita} te invitó a {empresa}. El enlace vence en 72 horas.",
+        contenido,
+        _INVITACION_PIE,
+    )
     return mensaje
