@@ -6,6 +6,8 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 
 **Estado:** G1–G3 aprobadas por el `coordinator` por la regla de autonomía de `AGENTS.md` (2026-12-07, a pedido del humano). Cumple la regla: (a) se deriva de `docs/01` (producto «para empresas») y del pedido del humano; (b) no contradice ADR ni constitución (no toca `docs/adr/`); (c) sin preguntas abiertas de producto, dominio ni precios (D1–D4 de `spec.md` son decisiones de redacción ya tomadas). Sin migraciones, esquema, auth, roles ni dependencias.
 
+**Cierre (2026-12-07):** Spec cerrada el 2026-12-07: T1 dfb520d, T2 b10b3ad, T3 d51eb23 y T4 publicadas en develop; reviewer APROBADO en las cuatro; sin pendientes del humano propios (las capturas viven en `capturas/`, ignorada por git).
+
 ## T1 — Backend: mensaje y ayuda de la CLI, docstrings, `openapi.yaml` y guarda
 
 - **Resultado:**
@@ -88,3 +90,12 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - Pruebas: `npx vitest run textoEmpresa plataforma empresas usuarios editarUsuario restablecerContrasena` → 9 archivos, 254 pruebas en verde; `npm test` completo: 116 archivos pasan, 6 omitidos; 2022 pruebas pasan, 62 omitidas (igual que la referencia de T2: no hay pruebas nuevas, solo aserciones); `npm run lint` y `npm run typecheck` limpios. Grep manual `cl[ií]nica` en `web/src` sin pruebas ni `src/test/`: solo `AppShell.tsx:99, 169, 172` y `mocks/datos-ficticios.ts:2, 7`.
 - Navegador real (Chromium de Playwright, Vite local, arnés temporal fuera del repo) con la **API simulada** por intercepción de `/api/*` y datos sintéticos (no hay credenciales de desarrollador local a mano). Capturas en `specs/025-texto-empresa/capturas/` (carpeta ignorada por git), a 1440 × 900 y 375 × 812 táctil: `t3-{1440,375}-plataforma-empresas-vacio.png` (encabezado y vacío D1), `t3-{1440,375}-plataforma-empresas-lista.png`, `t3-{1440,375}-plataforma-nueva-empresa.png`, `t3-{1440,375}-plataforma-usuarios-vacio.png`. En las ocho: sin desborde horizontal, sin «clínica» en el texto de la página y consola sin errores ni avisos. No vistos en navegador (cubiertos por pruebas): diálogo Editar empresa y el error del correo del primer admin.
 - Notas de diseño para T4 (`docs/08`): ningún cambio visual; solo los textos de `plan.md` §1.1 tal como quedaron en el código. A 375 px el vacío D1 ocupa dos renglones centrados, sin desborde.
+
+### T4 — Resultado (implementer, 2026-12-07; sin commit, pendiente del reviewer)
+
+- CI de `develop` (d51eb23): al empezar, «CI repositorio» en verde y los otros cuatro (web, backend, e2e, imagen) en curso.
+- `docs/08-diseno-visual.md`: las 15 líneas de `plan.md` §1.6 (5, 205, 304, 306, 307, 310, 311, 314, 320, 322, 397, 528, 529, 547, 751) con «empresa». Textos citados copiados del código: «Las empresas que usan AssetControl. …» (`Empresas.tsx:158`), «La empresa, su logo si lo tienes y su primer admin, en un solo paso.» (`NuevaEmpresa.tsx:459`), «Salen en los próximos informes de la empresa. …» (`EditarEmpresa.tsx:226`), «…los invita el admin de la empresa.» (`plataforma/…/Usuarios.tsx:308`), «El sticker <código> no está registrado en esta empresa. Si es uno de estos…» (`Verificar.tsx:584`). `:205` describe ahora el pie del menú: nombre del tenant y, debajo, «Empresa activa» (`AppShell.tsx:173`). Maqueta ASCII `:528–529`: «clínica» y «empresa» tienen 7 caracteres; el recuadro no se desalinea.
+- D1: `docs/08` no citaba la descripción del vacío de Empresas; se añadió en la fila «Consola: Empresas» de la tabla de estados (`:734`), junto a «Aún no hay empresas. Crea la primera.»: («Cada empresa se crea con su primer admin.»), igual que `Empresas.tsx:103`. Es la única línea tocada fuera de las 15 clasificadas.
+- Notas de diseño de T2 y T3: ningún cambio visual; no hay nada más que pasar a `docs/08`.
+- `docs/07-casos-de-uso-y-modulos.md:11` («Responsable de la empresa») y `:79` («códigos parecidos de la empresa»). No se tocó `docs/07:231` (piloto) ni `docs/00/03/04/05/06/09/10`, `constitution.md` ni `docs/adr/`.
+- Verificación: `rg -i "cl[ií]nica"` en `docs/08` sin resultados; en `docs/07` solo `:231`. `cd web && npm test -- textoEmpresa` → 1 archivo, 3 pruebas en verde; `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-file ../.env pytest -q tests/test_texto_empresa.py` → 6 passed.

@@ -2,7 +2,7 @@
 
 **Origen:** pedido del humano (2026-12-07): «todo lo que diga clínica debe cambiarse a empresa». Alcance acotado por el `coordinator` el mismo día. `docs/01-alcance-mvp.md` ya define el producto como una aplicación «para empresas» de cualquier sector; la interfaz quedó con restos del primer cliente (Biotecnologia Dental). Ya se hizo en parte: `/login` e `/invitacion` dicen «administrador de tu empresa» (853850b, 08c89f8; `acceso.test.tsx:95`).
 
-**Estado:** G1–G3 sin aprobar. Sin preguntas abiertas de producto, dominio ni precios (ver «Preguntas abiertas»).
+**Estado:** G1–G3 aprobadas por el `coordinator` (regla de autonomía, 2026-12-07; ver `tasks.md`). Spec cerrada el 2026-12-07: T1 dfb520d, T2 b10b3ad, T3 d51eb23 y T4 publicadas en develop; reviewer APROBADO en las cuatro. Sin preguntas abiertas de producto, dominio ni precios (ver «Preguntas abiertas»).
 
 ## Problema
 
