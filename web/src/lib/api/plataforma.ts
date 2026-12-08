@@ -3,7 +3,7 @@ import { enviarMultipart, type Esquemas, pedir } from './cliente'
 // Spec 017, T8: API de la consola de plataforma (contrato en backend/openapi.yaml). Es
 // otra identidad (desarrollador), con su propio token de acceso (solo en memoria) y su
 // propia cookie de refresh (`plat-refresh`, Path=/plataforma/auth): nunca se mezcla con
-// `api` de la clínica. refresh y logout llevan `X-AssetControl-CSRF: 1`, como en el tenant.
+// `api` de la empresa. refresh y logout llevan `X-AssetControl-CSRF: 1`, como en el tenant.
 // Con la consola apagada, toda ruta /plataforma/* responde 404 (R1).
 
 export type SesionPlataforma = Esquemas['SesionPlataforma']

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Spec 025, T2 (req. 10; A4; plan §2; prueba de Node: lee archivos, la tipa
+// Spec 025, T2 y T3 (req. 10; A4; plan §2; prueba de Node: lee archivos, la tipa
 // tsconfig.node.json). AssetControl es para empresas de cualquier sector: el código de
 // la web no dice «clínica» salvo en la lista permitida (un identificador y los datos
 // ficticios de las maquetas). No recorre las pruebas (`*.test.*`) ni `src/test/`.
@@ -12,10 +12,10 @@ const SRC = path.resolve(import.meta.dirname, '..')
 const PALABRA = /cl[ií]nica/i
 
 /**
- * Fuera de esta tarea: la consola de plataforma la cambia la T3, que vacía esta lista.
+ * Vacía desde la T3: la guarda también cubre la consola de plataforma.
  * Rutas relativas a `src`, con `/`; las que terminan en `/` son carpetas.
  */
-const EXCLUIDOS_POR_AHORA: readonly string[] = ['routes/plataforma/', 'lib/api/plataforma.ts']
+const EXCLUIDOS_POR_AHORA: readonly string[] = []
 
 /** Líneas exactas (sin sangría) que pueden conservar la palabra, por archivo. */
 const PERMITIDAS: Readonly<Record<string, readonly string[]>> = {

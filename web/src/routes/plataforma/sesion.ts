@@ -7,8 +7,8 @@ import { ErrorApi } from '@/lib/api/cliente'
 import { apiPlataforma, type SesionPlataforma } from '@/lib/api/plataforma'
 
 // Sesión de la consola de plataforma (spec 017, T8; plan §2.2). Separada de la de la
-// clínica (lib/sesion.ts): vive en el cliente de TanStack Query propio de RaizPlataforma
-// (nunca en el de la clínica), solo en memoria (nunca localStorage ni sessionStorage) y
+// empresa (lib/sesion.ts): vive en el cliente de TanStack Query propio de RaizPlataforma
+// (nunca en el de la empresa), solo en memoria (nunca localStorage ni sessionStorage) y
 // se renueva al abrir con la cookie HttpOnly de plataforma. Al cerrar sesión, o cuando el
 // servidor ya no la acepta, se vacía toda la caché de la consola. Ocultar pantallas no es
 // seguridad: cada endpoint de /plataforma/* exige el token de plataforma.
@@ -137,7 +137,7 @@ export function useApiPlataforma() {
 /**
  * Adónde ir tras entrar. `desde` (estado del router, nunca la URL) solo se usa si es una
  * ruta de la consola distinta de la pantalla de acceso: sin redirección abierta ni salto
- * a la app de la clínica.
+ * a la app de la empresa.
  */
 export function destinoTrasEntrar(desde?: unknown): string {
   if (typeof desde === 'string' && desde.startsWith('/') && !desde.startsWith('//')) {

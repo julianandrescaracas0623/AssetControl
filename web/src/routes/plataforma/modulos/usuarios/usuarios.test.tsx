@@ -85,6 +85,8 @@ describe('elegir la empresa (CU-07; ?empresa=)', () => {
     await h1('Usuarios')
     expect(screen.getByRole('link', { name: 'Usuarios' }).getAttribute('aria-current')).toBe('page')
     expect(await screen.findByText('Elige una empresa')).toBeTruthy()
+    // Spec 025 (req. 6): la consola habla de empresas, no de clínicas.
+    expect(screen.getByText(/los nuevos usuarios los invita el admin de la empresa\.$/)).toBeTruthy()
     expect(llamadas(f, /\/usuarios$/)).toHaveLength(0)
   })
 
@@ -188,6 +190,7 @@ describe('lista de usuarios (R29; A17)', () => {
     expect(await screen.findByText('No se pudieron cargar los usuarios')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('Esta empresa aún no tiene usuarios')).toBeTruthy()
+    expect(screen.getByText('Su admin invita a las personas desde la aplicación de la empresa.')).toBeTruthy()
   })
 })
 
