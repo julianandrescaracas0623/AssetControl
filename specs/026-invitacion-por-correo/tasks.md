@@ -81,6 +81,7 @@ Verificación común backend: `cd backend && PGHOSTADDR=127.0.0.1 uv run --env-f
 - **Dependencia:** T1–T5; 024 T6 y 025 T4 hechas (mismos párrafos).
 - **Agente y revisión:** implementer (modo docs); reviewer.
 - **Nota para T6 (de T2):** la ventana fija alineada a medianoche UTC permite hasta el doble del umbral cerca del cambio de día (igual que los demás límites de `limite_tasa`); documentarlo en `docs/09` o `docs/03`.
+- **Nota para T6 (arreglo del CI, 2026-12-07):** Al copiar el texto de `spec.md:113` a `docs/01:13`, restaurar el enlace `[ADR-006](adr/ADR-006-correo-global-un-correo-por-empresa.md)` (relativo a `docs/`).
 
 ## Pendiente del humano
 
