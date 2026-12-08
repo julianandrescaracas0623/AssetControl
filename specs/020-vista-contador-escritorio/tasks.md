@@ -91,3 +91,48 @@ Siete tareas, cada una ≤ 1 día, tests primero. Verificación común: `uv run 
 - **Residuos de T3:** (a) mutaciones en vuelo de A pueden escribir en la caché de B al cambiar de persona (milisegundos; no filtra datos, el servidor responde por B; el arreglo es un cambio mayor); (d) axe sin instalar; lector USB real sin probar.
 - **T6:** pestaña «Todas» de Discrepancias solo para el contador; `?ubicacion=` en el detalle de sesión para ambos roles.
 - **Pendiente del humano:** decidir el texto «El cursor empieza aquí» (deuda T7 (2)); opcional, mencionar en docs/03 `activo_evento` con autor contador; anotar en docs/08 la tabla de usuarios y la ficha como expediente; probar a mano con lector USB real, rol contador real y ratón real.
+
+## Cierre de la spec (2026-12-06)
+
+Preparado por el `planner` leyendo spec, tasks, `cambios-docs.md`, el código y el registro de commits (sin ejecutar pruebas: las cifras de suites son las de las notas de cada tarea). No se cierra la spec aquí: la cierra el humano o el `coordinator` con las respuestas de abajo.
+
+### 1. Criterios de aceptación cumplidos (con evidencia)
+
+| Criterio (spec.md) | Evidencia |
+|---|---|
+| `PATCH` del contador: 200, evento con autor, sin claves de precio; 400 con `precio_compra`/`codigo`/ubicación/estado | T1, commit 4f359db, `backend/tests/test_activos_cambios.py` (recorrido recursivo del JSON) |
+| `412` y `428` conservados; 412 sin precio para el contador, con precio para el admin | T1 (4f359db), misma prueba; web: `filtraPrecio: false` en T4 (c1297c6) |
+| Contador 403 en mover, estado, baja y exportar; 404 entre tenants | T1 (4f359db) |
+| Contador: `GET discrepancias` 200 sin precios en las tres variantes de filtro; `aplicar`/`descartar` 403; otro tenant 404 | T2 (d1105b3); `test_contador_reads_every_filter_without_prices_open_and_closed` y `test_list_is_for_both_roles_and_tenant_scoped` en `backend/tests/test_discrepancias_api.py` (líneas 245 y 214); `test_pending_is_tenant_scoped` (40aae46) |
+| `openapi.yaml` y tipos al día | T1, T2 |
+| Web contador a 1440 px: marco con su menú, Inicio en `/app`, Activos, Registrar activo, Sesiones, Discrepancias, sin precio en el DOM | T3 (2d2a643), T4 (c1297c6), T5 (116ee82), T6 (2011f6e); pruebas `sesionesContador.test.tsx`, regresión con `filtraPrecio: false` |
+| `/admin/...?x=1` redirige a `/app/...?x=1`; contador sin acceso a Usuarios, Empresa, Ubicaciones, Categorías, Valor e Informe | T3 (2d2a643), reviewer + security-reviewer |
+| Teléfono 375 px sin regresión; `/contar` redirige a `/app` en escritorio salvo el espacio de conteo | T3, T6, T7 (c4a502e; QA en navegador a 375 y 1440 px) |
+| Suites, lint, typecheck; e2e | T7: web 101 archivos / 1466 pruebas; e2e 5/5 (40aae46); backend sin regresión según cada tarea |
+| Docs derivadas de la spec (docs/01, 02, 05, 07, 08) | 307b0ad y f691504; detalle en `cambios-docs.md` |
+
+Todos los criterios de aceptación de `spec.md` tienen evidencia. Falta solo la verificación manual de la sección 3.
+
+### 2. Decisiones del humano (3)
+
+1. **D-020-1 — Ubicaciones desactivadas en el filtro del contador** (`spec.md:91`, [PENDIENTE] menor; `backend/app/catalogo/routes.py:46-47`: `solo_activas` para quien no es admin). Pregunta: ¿se acepta que el contador no vea ubicaciones desactivadas en el filtro de Activos aunque tengan activos? Opciones: (a) aceptarlo en la 020; (b) abrir `/sdd-change` para que `GET /ubicaciones` las devuelva al contador (cambio de contrato y de la regla vigente). Recomendación: (a), porque el problema desaparece si P19 («desactivar ubicación con activos vigentes») se decide como «bloquear hasta moverlos» y no se inventa regla aquí. Si responde (a), el agente cambia el [PENDIENTE] de `spec.md:91` por «Decidido (humano, fecha): aceptado».
+2. **D-020-2 — Texto «El cursor empieza aquí»** (`web/src/components/app/FormularioAlta.tsx:118`, se muestra desde `md` para los dos roles; deuda T7 (2)). Es inexacto cuando el código llega precargado desde el conteo (`?codigo=`), pues el cursor empieza en Nombre. Opciones: (a) dejarlo; (b) mostrarlo solo si el código no vino precargado; (c) reemplazarlo por un texto neutro («El lector USB escribe el código aquí; su Enter pasa a Nombre (no guarda)»). Recomendación: (b), cambio mínimo que no inventa texto nuevo. El texto no está en `docs/08` (grep sin resultados), por lo que el `designer` puede aplicarlo y anotarlo.
+3. **D-020-3 — Residuo T3 (a)**: mutaciones en vuelo de la persona A pueden escribir en la caché de B al cambiar de sesión (milisegundos; no filtra datos porque el servidor responde por B; arreglo = cambio mayor). Opciones: (a) aceptarlo como residual conocido; (b) abrir spec propia. Recomendación: (a).
+
+### 3. Acciones del humano (solo el humano puede hacerlas)
+
+1. Prueba manual con rol contador real (no el doble de pruebas): entrar en un navegador de escritorio a 1440 px con un contador (local: `flask sembrar-contador <admin>` crea `contador@ejemplo.com`, docs/10 §7c; en producción, con una cuenta contador real) y recorrer Inicio, Activos (buscar, filtrar por estado y ubicación, editar un campo descriptivo), Registrar activo, Sesiones y Discrepancias. Verificar a ojo que no aparece ningún precio ni «•••», y que `/app/valor`, `/app/informe` y `/app/usuarios` no le dan acceso.
+2. Prueba con ratón real (doble clic en filas) y lector USB real en Registrar activo y en el conteo de escritorio.
+3. Dar el visto bueno (sí/no) a los textos de `cambios-docs.md` marcados «para aprobar» (aviso del 412 del contador, Registrar activo unificado, Sesiones y Discrepancias del contador): ya están en `docs/08` desde 307b0ad; si alguno no gusta, se corrige con `/sdd-change`.
+
+### 4. Tareas que un agente puede resolver ahora (caben en la spec aprobada; ninguna requiere `/sdd-change`)
+
+- **C-A1 (implementer, solo web, ≤ 0,5 día): pruebas de la deuda menor de T6 y limpieza de T5.** Archivos previstos: `web/src/routes/admin/sesionesContador.test.tsx`; `web/src/routes/contar/Alta.tsx` (borrar la rama de escritorio sin uso, deuda T5 (1)). Terminado: pruebas nuevas para T6 (1) sin sesión → solo lectura, (2) error y reintento al cargar discrepancias y pendientes, (3) `?ubicacion=` desconocida no llama a `/pendientes`; `contar/Alta.tsx` sin la rama muerta; `npm test`, `npm run lint`, `npm run typecheck` verdes. (T6 (4) ya está cubierta: ver sección 1.)
+- **C-A2 (designer o implementer, docs-only, ≤ 0,5 día): documentación pendiente.** Archivos: `docs/08-diseno-visual.md` (anotar la tabla de usuarios `/app/usuarios` con `Dialogo` de invitar y la ficha como expediente con `Seccion`; grep de «Seccion», «expediente» y «Invitar a una persona» no los encuentra) y `docs/03-modelo-datos.md` (una línea: `activo_evento` registra al contador como autor de ediciones descriptivas; hoy no se menciona). Terminado: `reviewer` confirma que coincide con el código.
+- **C-A3 (designer, tras D-020-2): aplicar el texto elegido** en `FormularioAlta.tsx` con su prueba y anotarlo en `docs/08`.
+- **C-A4 (agente, spec.md): reflejar D-020-1 y poner «Estado: cerrada»** una vez decidido el humano.
+- Deuda de T7 (3), (4), (5) (el «▼» de Chrome en Nombre, `flushSync` de Radix/cmdk, axe sin instalar): son cosmética o herramienta fuera del alcance; se aceptan como están y no bloquean el cierre. Instalar axe sería una dependencia nueva: requiere decisión aparte, no entra en la 020.
+
+### 5. Condición exacta para marcar la 020 «cerrada»
+
+Se marca «cerrada» cuando (i) el humano responde D-020-1, D-020-2 y D-020-3; (ii) hace las acciones 1 y 2 (o declara que las acepta sin probar) y no encuentra precio visible ni regresión a 375 px; (iii) C-A1 y C-A2 (y C-A3 si D-020-2 no es «dejarlo») están en `develop` con tests verdes y reviewer aprobado; (iv) `spec.md` cambia el [PENDIENTE] de la línea 91 por la decisión y su cabecera dice «Estado: cerrada». Nada de lo anterior requiere cambio de alcance.
