@@ -44,6 +44,8 @@ describe('/admin/ubicaciones', () => {
   it('muestra el árbol activo y oculta las inactivas hasta pedirlas', async () => {
     abrir()
     await titulo()
+    // Spec 025, T2 (req. 1).
+    expect(screen.getByText('Sedes, salas y boxes de tu empresa. Quien cuenta elige entre las salas y boxes activos.')).toBeTruthy()
     await screen.findByRole('listitem', { name: 'Sede Norte' })
     expect(within(fila('Sede Norte')).getByRole('listitem', { name: 'Consultorios' })).toBeTruthy()
     expect(within(fila('Consultorios')).getByRole('listitem', { name: 'Box 2' })).toBeTruthy()

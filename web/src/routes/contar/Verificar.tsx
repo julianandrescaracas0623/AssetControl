@@ -581,7 +581,7 @@ function PantallaVerificar({ codigo }: { codigo: string }) {
         >
           {/* Sin el ícono: la lista es el contenido y debe quedar a la vista sobre la barra. */}
           <CodigoNoEncontrado titulo="¿Es alguno de estos?">
-            El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta clínica. Si es uno de estos, tócalo para
+            El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta empresa. Si es uno de estos, tócalo para
             abrirlo; si no, créalo como nuevo.
           </CodigoNoEncontrado>
           <ListaParecidos parecidos={lista} />
@@ -603,7 +603,7 @@ function PantallaVerificar({ codigo }: { codigo: string }) {
         }
       >
         <CodigoNoEncontrado icono={<SearchX />}>
-          El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta clínica. Si es un activo nuevo, regístralo.
+          El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta empresa. Si es un activo nuevo, regístralo.
         </CodigoNoEncontrado>
       </CountShell>
     )

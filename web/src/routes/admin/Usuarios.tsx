@@ -383,7 +383,7 @@ function DialogoInvitar({
             autoCapitalize="none"
             spellCheck={false}
             required
-            placeholder="nombre@clinica.com"
+            placeholder="nombre@empresa.com"
             error={errorCorreo ?? undefined}
           />
           <SelectorRol valor={rol} onCambio={setRol} />

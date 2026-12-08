@@ -191,7 +191,7 @@ export function Confirmacion({ alta, texto }: { alta: AltaActivo; texto: string 
   )
 }
 
-/** Categoría: lista cerrada de la clínica (cero digitación); resalta si se conservó. */
+/** Categoría: lista cerrada de la empresa (cero digitación); resalta si se conservó. */
 export function CampoCategoria({
   alta,
   categorias,

@@ -151,7 +151,7 @@ function BarraLateral() {
         </nav>
       </SidebarContent>
       <SidebarFooter>
-        {/* Spec 016, T10 (Deuda T4 f): 8 px entre «Ir a contar» y la tarjeta de la clínica. */}
+        {/* Spec 016, T10 (Deuda T4 f): 8 px entre «Ir a contar» y la tarjeta de la empresa. */}
         <SidebarMenu className="gap-separacion">
           {atajoContar && (
             <SidebarMenuItem>
@@ -170,7 +170,7 @@ function BarraLateral() {
               </span>
               <span className="min-w-0 text-etiqueta">
                 <span className="block truncate font-medium text-sidebar-foreground">{clinica}</span>
-                <span className="block truncate font-normal text-muted-foreground">Clínica activa</span>
+                <span className="block truncate font-normal text-muted-foreground">Empresa activa</span>
               </span>
             </div>
           </SidebarMenuItem>

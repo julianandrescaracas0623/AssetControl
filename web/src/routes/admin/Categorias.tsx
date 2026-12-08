@@ -16,7 +16,7 @@ import {
 } from '@/lib/catalogo'
 import { formatEntero } from '@/lib/format'
 
-// /admin/categorias (spec 003, T6; R3, R6; plan §5): lista cerrada de la clínica. Las 6
+// /admin/categorias (spec 003, T6; R3, R6; plan §5): lista cerrada de la empresa. Las 6
 // sugeridas (P8) se cargan con un botón y repetirlo no duplica. No se borran.
 // Spec 015, T6 (R12, Q10 = A): con muchas categorías, búsqueda sin tildes ni mayúsculas y
 // paginación en el cliente (la API devuelve la lista completa); `?q=` y `?pagina=` en la URL.
@@ -176,7 +176,7 @@ export default function Categorias() {
     <div className="flex flex-col gap-6">
       <EncabezadoPagina
         titulo="Categorías"
-        descripcion="Lista cerrada de tu clínica para clasificar los activos. Cada nombre es único, sin importar mayúsculas ni tildes."
+        descripcion="Lista cerrada de tu empresa para clasificar los activos. Cada nombre es único, sin importar mayúsculas ni tildes."
         acciones={
           <>
             {hay && (

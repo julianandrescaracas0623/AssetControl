@@ -53,7 +53,7 @@ AssetControl es para empresas de cualquier sector (`docs/01`), pero pantallas, l
 - A1. Las pruebas existentes que fijaban el texto viejo (`Escritorio.test.tsx:313`) afirman el nuevo y pasan.
 - A2. Cada texto visible cambiado tiene una prueba que lo afirma (nueva o existente), escrita antes del cambio y vista en rojo.
 - A3. `backend/tests/test_texto_empresa.py` pasa y falla si se reintroduce «clínica» en `backend/app/**/*.py` o `backend/openapi.yaml` fuera de la lista permitida (comprobado a mano una vez y anotado en la tarea).
-- A4. `web/src/test/textoEmpresa.test.ts` pasa y falla si se reintroduce «clínica» en `web/src/**/*.{ts,tsx}` (sin pruebas ni `test/`) fuera de la lista permitida (comprobado una vez y anotado).
+- A4. `web/src/test/textoEmpresa.node.test.ts` pasa y falla si se reintroduce «clínica» en `web/src/**/*.{ts,tsx}` (sin pruebas ni `test/`) fuera de la lista permitida (comprobado una vez y anotado).
 - A5. `npm run api:types` regenera `schema.d.ts` y el diff solo toca líneas de comentario `/** … */`.
 - A6. Capturas en navegador real: pie del menú del admin a 1440 px («Empresa activa»), aviso de sticker no registrado en `/contar` a 375 px y vacío o encabezado de Empresas de la consola a 1440 y 375 px.
 - A7. Suites completas sin regresiones respecto de la referencia de `MEMORY.md` (backend y web); `ruff check`, `ruff format --check`, `npm run lint` y `npm run typecheck` limpios.

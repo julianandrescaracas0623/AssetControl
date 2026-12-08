@@ -463,7 +463,7 @@ function Captura({
   const alcance =
     deSala === resultados.length
       ? 'en esta sala, sin importar tildes ni mayúsculas'
-      : `${deSala > 0 ? 'en esta sala y ' : ''}en la clínica · la búsqueda general distingue tildes`
+      : `${deSala > 0 ? 'en esta sala y ' : ''}en la empresa · la búsqueda general distingue tildes`
   const elegido = Math.min(marcado, resultados.length - 1)
   // El serial no es único: con varios resultados y sin código exacto, el primer Enter no
   // abre el primero en silencio; avisa. Se guarda el texto para el que se movió la
@@ -856,7 +856,7 @@ function PanelActivo({
     return (
       <div className="flex flex-col items-start gap-4 p-5">
         <CodigoNoEncontrado icono={<SearchX />}>
-          El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta clínica. Si es un activo nuevo, regístralo.
+          El sticker <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta empresa. Si es un activo nuevo, regístralo.
         </CodigoNoEncontrado>
         {/* Spec 020, T5 (R6): el alta del computador es la del marco, con el código cargado;
             el state le dice que ofrezca «Volver al conteo». */}

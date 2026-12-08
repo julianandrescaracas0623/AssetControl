@@ -15,13 +15,13 @@ export const CLAVE_SESION = ['sesion'] as const
 
 export type EstadoSesion = 'cargando' | 'anonima' | 'activa' | 'error'
 
-/** Consultas que no son de negocio: la sesión de la clínica y la consola de la plataforma. */
+/** Consultas que no son de negocio: la sesión de la empresa y la consola de la plataforma. */
 const FUERA_DE_NEGOCIO = new Set<unknown>([CLAVE_SESION[0], 'plataforma'])
 
 /**
  * Quita de la caché todas las consultas de negocio (todo salvo la sesión y la consola de
  * la plataforma). Spec 020, T3: los datos de una persona no pasan a otra en la misma
- * pestaña (otro usuario u otra clínica, o tras quedar anónima). Cada consulta se reinicia
+ * pestaña (otro usuario u otra empresa, o tras quedar anónima). Cada consulta se reinicia
  * antes de quitarla: así se cancela su carga en vuelo (no escribe al terminar) y las
  * pantallas que la observan dejan de mostrar el dato de la persona anterior.
  */
@@ -35,14 +35,14 @@ function vaciarNegocio(cliente: QueryClient): void {
   })
 }
 
-/** ¿Es otra persona u otra clínica? Sin sesión previa no hay nada que comparar. */
+/** ¿Es otra persona u otra empresa? Sin sesión previa no hay nada que comparar. */
 function esOtraPersona(previa: Sesion | null | undefined, nueva: Sesion): boolean {
   return Boolean(previa) && (previa!.usuario.id !== nueva.usuario.id || previa!.tenant.id !== nueva.tenant.id)
 }
 
 /**
  * `null` = sin sesión (401); otros errores suben (API caída, 429, 503). Si una sesión pasa
- * a anónima, o si la renovación trae otra persona u otra clínica (la cookie de refresh es
+ * a anónima, o si la renovación trae otra persona u otra empresa (la cookie de refresh es
  * compartida entre pestañas), los datos de negocio de la caché se quitan antes de devolver.
  */
 async function renovar(cliente: QueryClient): Promise<Sesion | null> {
@@ -96,7 +96,7 @@ export function useSesion() {
   if (consulta.data === undefined) estado = consulta.isError ? 'error' : 'cargando'
   else estado = consulta.data === null ? 'anonima' : 'activa'
 
-  /** Guarda la sesión nueva; si es de otra persona u otra clínica, vacía antes la caché de negocio. */
+  /** Guarda la sesión nueva; si es de otra persona u otra empresa, vacía antes la caché de negocio. */
   const iniciar = useCallback(
     (nueva: Sesion) => {
       if (esOtraPersona(cliente.getQueryData<Sesion | null>(CLAVE_SESION), nueva)) vaciarNegocio(cliente)

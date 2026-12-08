@@ -89,7 +89,7 @@ Ningún cambio toca un contrato: no hay códigos de error, claves JSON, nombres 
 Sin cambios. Sustitución de literales en el sitio donde viven (no hay i18n en el MVP). Las guardas son pruebas que leen archivos fuente:
 
 - **Backend** `backend/tests/test_texto_empresa.py`: recorre `backend/app/**/*.py` y `backend/openapi.yaml`, busca `cl[ií]nica` sin distinguir mayúsculas, y compara contra una lista permitida explícita de `(archivo, texto de la línea)`: `auth/credentials.py` (2), `cli.py:31`, `sembrar.py:6`. Además: `CliRunner` con `--help` de `sembrar-demo` y `sembrar-contador` sin «clínica» y con «empresa»; y el mensaje de `SembrarError` con admin inexistente («una sola empresa»), por el camino que ya usa `test_cli_sembrar.py`.
-- **Web** `web/src/test/textoEmpresa.test.ts`: lee con `node:fs` (como `vite-config.node.test.ts`) todos los `web/src/**/*.{ts,tsx}` que no sean `*.test.*` ni estén en `src/test/`, y exige cero coincidencias de `/cl[ií]nica/i` salvo la lista permitida: `components/app/AppShell.tsx` solo como identificador `\bclinica\b` y `mocks/datos-ficticios.ts` líneas con `Clínica Demo`/`CLINICA`. En T2 excluye `src/routes/plataforma/**` y `src/lib/api/plataforma.ts`; T3 quita esa exclusión.
+- **Web** `web/src/test/textoEmpresa.node.test.ts`: lee con `node:fs` (como `vite-config.node.test.ts`) todos los `web/src/**/*.{ts,tsx}` que no sean `*.test.*` ni estén en `src/test/`, y exige cero coincidencias de `/cl[ií]nica/i` salvo la lista permitida: `components/app/AppShell.tsx` solo como identificador `\bclinica\b` y `mocks/datos-ficticios.ts` líneas con `Clínica Demo`/`CLINICA`. En T2 excluye `src/routes/plataforma/**` y `src/lib/api/plataforma.ts`; T3 quita esa exclusión.
 
 ## 3. Tablas, endpoints, permisos, migraciones
 

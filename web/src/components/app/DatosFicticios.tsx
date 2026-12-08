@@ -11,7 +11,7 @@ export function DatosFicticios() {
       <FlaskConical className="size-3.5 text-warning" aria-hidden="true" />
       <span className="font-medium">Datos ficticios</span>
       <span className="text-muted-foreground">
-        Maqueta de diseño (spec 001b): las cifras no son de tu clínica
+        Maqueta de diseño (spec 001b): las cifras no son de tu empresa
       </span>
     </div>
   )

@@ -17,7 +17,7 @@ import { textoEspera } from '@/lib/espera'
 // campo; el correo que rechaza el servidor vuelve a él con la pieza del kit.
 
 const MENSAJE_ENVIADO = 'Si existe una cuenta con ese correo, te enviamos un enlace que vale 30 minutos.'
-const ERROR_CORREO = 'Revisa el correo: escribe la dirección completa, por ejemplo nombre@clinica.com.'
+const ERROR_CORREO = 'Revisa el correo: escribe la dirección completa, por ejemplo nombre@empresa.com.'
 const ERROR_SERVICIO = 'El servicio no está disponible en este momento. Intenta de nuevo en unos minutos.'
 const ERROR_GENERICO = 'No pudimos enviar la solicitud. Intenta de nuevo.'
 

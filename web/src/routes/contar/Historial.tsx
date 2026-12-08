@@ -48,7 +48,7 @@ export default function Historial() {
         </Mensaje>
       ) : !activo ? (
         <CodigoNoEncontrado icono={<SearchX />}>
-          El código <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta clínica.
+          El código <span className="font-mono text-foreground">{codigo}</span> no está registrado en esta empresa.
         </CodigoNoEncontrado>
       ) : (
         <>

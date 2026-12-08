@@ -46,7 +46,7 @@ import { ErrorModulo, InicioPlataforma, RutaModulo } from './routes/plataforma/R
 // computador /contar/pendientes lleva al detalle de la sesión abierta (con su ?ubicacion=)
 // y el historial del activo, a su ficha del marco.
 export const routes: RouteObject[] = [
-  // Spec 017, T8: consola de plataforma, fuera de la Raiz de la clínica (cliente de
+  // Spec 017, T8: consola de plataforma, fuera de la Raiz de la empresa (cliente de
   // consultas y sesión propios). Las pantallas de cada módulo salen de su registro
   // (routes/plataforma/modulos.ts) y se cargan al abrirlas; el shell no cambia.
   {

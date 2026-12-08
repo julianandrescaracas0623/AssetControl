@@ -310,7 +310,7 @@ describe('lector USB tipo teclado y búsqueda', () => {
     const lista = await screen.findByRole('listbox', { name: 'Resultados' })
     await within(lista).findByRole('option', { name: /Silla ergonómica/ })
     expect(lista.textContent).not.toContain('sin importar tildes')
-    expect(lista.textContent).toContain('en la clínica · la búsqueda general distingue tildes')
+    expect(lista.textContent).toContain('en la empresa · la búsqueda general distingue tildes')
   })
 
   it('V2: con varios resultados y sin código exacto, el primer Enter no abre: avisa y muestra el serial', async () => {
@@ -879,6 +879,8 @@ describe('cola de la sala y precios', () => {
     ;(await campo()).focus()
     teclear('ZZ-999')
     expect(await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })).toBeTruthy()
+    // Spec 025, T2 (req. 3).
+    expect(document.body.textContent).toContain('El sticker ZZ-999 no está registrado en esta empresa. Si es un activo nuevo, regístralo.')
     expect(screen.getByRole('link', { name: /Crear activo con este código/ }).getAttribute('href')).toBe('/app/activos/nuevo?codigo=ZZ-999')
   })
 
@@ -894,7 +896,7 @@ describe('cola de la sala y precios', () => {
 })
 
 // Spec 015, T9 (R10; Q8 = A): el admin entra a contar desde la sesión abierta y la
-// cabecera le ofrece «Volver a la sesión» (la abierta de la clínica). El contador, que no
+// cabecera le ofrece «Volver a la sesión» (la abierta de la empresa). El contador, que no
 // entra a /admin, conserva el acceso al inicio del conteo.
 describe('cabecera: volver a la sesión (spec 015, T9)', () => {
   it('el admin con sesión abierta ve «Volver a la sesión» hacia su detalle', async () => {

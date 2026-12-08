@@ -49,6 +49,7 @@ describe('/admin/usuarios', () => {
     const dialogo = await abrirInvitacion()
     const correo = within(dialogo).getByLabelText('Correo de la persona')
     expect(correo.getAttribute('type')).toBe('email')
+    expect(correo.getAttribute('placeholder')).toBe('nombre@empresa.com') // spec 025, T2 (req. 5)
     const rol = within(dialogo).getByRole('group', { name: 'Rol' })
     expect((within(rol).getByRole('radio', { name: /Contador/ }) as HTMLInputElement).checked).toBe(true)
     expect((within(rol).getByRole('radio', { name: /Admin/ }) as HTMLInputElement).checked).toBe(false)

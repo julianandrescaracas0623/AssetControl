@@ -30,6 +30,16 @@ async function abrirEdicion() {
   return screen.findByRole('dialog', { name: 'Editar activo' })
 }
 
+// Spec 025, T2 (req. 3).
+describe('código que no existe', () => {
+  it('dice que el código no existe en esta empresa y ofrece ver los activos', async () => {
+    abrir('/admin/activos/ZZ-999')
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })
+    expect(titulo.closest('header')?.textContent ?? document.body.textContent).toContain('El código ZZ-999 no existe en esta empresa.')
+    expect(screen.getByRole('link', { name: 'Ver activos' })).toBeTruthy()
+  })
+})
+
 describe('editar (T5)', () => {
   it('envía solo lo cambiado con If-Match y muestra lo guardado', async () => {
     const { f } = abrir()

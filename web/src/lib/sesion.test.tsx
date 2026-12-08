@@ -161,7 +161,7 @@ describe('useApiAutenticada', () => {
 
 // Spec 020, T3 (endurecimiento): la caché de TanStack Query no pasa de una persona a otra
 // en la misma pestaña. Si la sesión de A caduca (renovación 401) y B inicia sesión, o si
-// llega una sesión de otro usuario u otra clínica, B no ve nada de lo que A tenía en caché.
+// llega una sesión de otro usuario u otra empresa, B no ve nada de lo que A tenía en caché.
 describe('caché entre personas en la misma pestaña', () => {
   const OTRO_TENANT = { id: '00000000-0000-4000-8000-0000000000d2', nombre: 'Otra Clínica' }
 
@@ -189,7 +189,7 @@ describe('caché entre personas en la misma pestaña', () => {
     expect(cliente.getQueryCache().getAll().map((q) => q.queryKey)).toEqual([CLAVE_SESION])
   })
 
-  it('A caduca y B, de otra clínica, inicia sesión: nada de A queda en caché', async () => {
+  it('A caduca y B, de otra empresa, inicia sesión: nada de A queda en caché', async () => {
     simularSesion(null)
     const { cliente, result } = montar(sesionDe('admin'))
     await expect(result.current.conToken(async () => Promise.reject(NO_AUTENTICADO))).rejects.toBe(NO_AUTENTICADO)
@@ -206,7 +206,7 @@ describe('caché entre personas en la misma pestaña', () => {
     await waitFor(() => expect(result.current.sesion.sesion?.usuario.id).toBe(sesionDe('contador').usuario.id))
   })
 
-  it('el mismo usuario en otra clínica también vacía la caché de negocio', async () => {
+  it('el mismo usuario en otra empresa también vacía la caché de negocio', async () => {
     simularSesion('admin')
     const { cliente, result } = montar(sesionDe('admin'))
     act(() => result.current.sesion.iniciar({ ...sesionDe('admin'), tenant: OTRO_TENANT }))
@@ -214,7 +214,7 @@ describe('caché entre personas en la misma pestaña', () => {
     await waitFor(() => expect(result.current.sesion.sesion?.tenant.id).toBe(OTRO_TENANT.id))
   })
 
-  it('el mismo usuario y la misma clínica (p. ej. tras cambiar la contraseña) conservan la caché', async () => {
+  it('el mismo usuario y la misma empresa (p. ej. tras cambiar la contraseña) conservan la caché', async () => {
     simularSesion('admin')
     const { cliente, result } = montar(sesionDe('admin'))
     act(() => result.current.sesion.iniciar(sesionDe('admin', 'jwt.otro')))
@@ -227,7 +227,7 @@ describe('caché entre personas en la misma pestaña', () => {
 // Spec 020, T3 (hallazgo del security-reviewer): la cookie de refresh es compartida entre
 // pestañas. Si en otra pestaña A cierra sesión y entra B, la renovación de esta pestaña
 // responde 200 con la sesión de B: la caché de negocio de A no debe pasar a B.
-describe('renovación que trae otra persona u otra clínica', () => {
+describe('renovación que trae otra persona u otra empresa', () => {
   const OTRO_TENANT = { id: '00000000-0000-4000-8000-0000000000d2', nombre: 'Otra Clínica' }
   const CLAVE_PLATAFORMA = ['plataforma', 'sesion'] as const
   const CLAVE_EMPRESAS = ['plataforma', 'empresas'] as const
@@ -263,7 +263,7 @@ describe('renovación que trae otra persona u otra clínica', () => {
     expect(cliente.getQueryData(CLAVE_SESION)).toMatchObject({ rol: 'contador', usuario: { id: sesionDe('contador').usuario.id } })
   })
 
-  it('el refresh trae el mismo rol de otra clínica: se vacía la caché de negocio', async () => {
+  it('el refresh trae el mismo rol de otra empresa: se vacía la caché de negocio', async () => {
     refrescaCon({ ...sesionDe('admin', 'jwt.otra'), tenant: OTRO_TENANT })
     const { cliente, result } = montar(sesionDe('admin'))
     await expect(act(() => result.current.conToken(llamar))).resolves.toBe('jwt.otra')
@@ -271,7 +271,7 @@ describe('renovación que trae otra persona u otra clínica', () => {
     expect(cliente.getQueryData(CLAVE_SESION)).toMatchObject({ tenant: { id: OTRO_TENANT.id } })
   })
 
-  it('el refresh trae el mismo usuario y la misma clínica: la caché se conserva', async () => {
+  it('el refresh trae el mismo usuario y la misma empresa: la caché se conserva', async () => {
     refrescaCon(sesionDe('admin', 'jwt.nuevo'))
     const { cliente, result } = montar(sesionDe('admin'))
     await expect(act(() => result.current.conToken(llamar))).resolves.toBe('jwt.nuevo')

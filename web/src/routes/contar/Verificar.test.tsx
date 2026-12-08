@@ -417,6 +417,8 @@ describe('código que no existe: «¿Es alguno de estos?» (022-T14)', () => {
     const { f, router } = abrir('/contar/activo/123')
     expect(await titulo()).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'No encontramos ese código' })).toBeNull()
+    // Spec 025, T2 (req. 3).
+    expect(document.body.textContent).toContain('El sticker 123 no está registrado en esta empresa. Si es uno de estos, tócalo para')
     const enlace = fila('000123')
     expect(enlace.textContent).toContain('000123')
     expect(enlace.textContent).toContain('Silla ergonómica')
@@ -480,6 +482,8 @@ describe('código que no existe: «¿Es alguno de estos?» (022-T14)', () => {
     abrir('/contar/activo/ZZ-999')
     expect(await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })).toBeTruthy()
     expect(screen.queryByText('¿Es alguno de estos?')).toBeNull()
+    // Spec 025, T2 (req. 3).
+    expect(document.body.textContent).toContain('El sticker ZZ-999 no está registrado en esta empresa. Si es un activo nuevo, regístralo.')
     expect(screen.queryByRole('list', { name: 'Códigos parecidos' })).toBeNull()
     expect(crear().getAttribute('href')).toBe('/contar/nuevo?codigo=ZZ-999')
     expect(crear().getAttribute('data-variante')).toBe('principal')

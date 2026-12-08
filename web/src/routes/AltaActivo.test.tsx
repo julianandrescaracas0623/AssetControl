@@ -53,6 +53,7 @@ describe('alta en administración', () => {
   it('no guarda sin código, nombre, precio, categoría ni ubicación', async () => {
     const { f } = abrir('/admin/activos/nuevo')
     await screen.findByRole('heading', { level: 1, name: 'Registrar activo' })
+    expect(screen.getByText('Lista cerrada de la empresa.')).toBeTruthy() // spec 025, T2 (req. 1): ayuda de Categoría
     fireEvent.click(screen.getByRole('button', { name: 'Guardar activo' }))
     for (const mensaje of ['Escanea o escribe el código del sticker', 'Escribe el nombre', 'Escribe el precio', 'Elige la categoría', 'Elige la ubicación']) {
       expect(screen.getByText(mensaje)).toBeTruthy()
