@@ -32,6 +32,7 @@ tags:
   - name: empresa
   - name: copias
   - name: mantenimientos
+  - name: reportes
   - name: plataforma
 
 paths:
@@ -2298,6 +2299,220 @@ paths:
         "404":
           $ref: "#/components/responses/NoEncontrado"
 
+  /reportes:
+    post:
+      tags: [reportes]
+      operationId: crearReporte
+      summary: Reportar un daño (los dos roles; spec 032)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CrearReporteBody" }
+      responses:
+        "200":
+          description: Ya estaba guardado (mismo id).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "201":
+          description: Guardado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El activo está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+    get:
+      tags: [reportes]
+      operationId: verReportes
+      summary: Bandeja de reportes (solo admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: estado
+          in: query
+          required: true
+          schema: { type: string, enum: [abiertos, cerrados] }
+      responses:
+        "200":
+          description: Los 100 más nuevos del grupo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reportes" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+
+  /reportes/{id}:
+    patch:
+      tags: [reportes]
+      operationId: cerrarReporte
+      summary: Marcar como resuelto o descartar (solo admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CerrarReporteBody" }
+      responses:
+        "200":
+          description: Cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El reporte ya está cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [reporte_cerrado]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /reportes/{id}/foto:
+    put:
+      tags: [reportes]
+      operationId: subirFotoReporte
+      summary: Poner o cambiar la foto de un reporte abierto (su autor o un admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SubirSoporteBody" }
+      responses:
+        "200":
+          description: El reporte con su foto.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El reporte ya está cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [reporte_cerrado]
+        "413":
+          description: La foto pesa más de 10 MB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [cuerpo_demasiado_grande, imagen_demasiado_grande]
+        "415":
+          description: Formato no admitido.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [tipo_no_admitido]
+        "422":
+          description: La imagen no se pudo leer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [imagen_invalida]
+        "429":
+          description: Demasiadas subidas en poco tiempo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [demasiadas_subidas]
+        "503":
+          description: El almacenamiento de fotos no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [fotos_no_disponibles]
+    get:
+      tags: [reportes]
+      operationId: verFotoReporte
+      summary: La foto de un reporte
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: La imagen.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          description: El almacenamiento de fotos no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [fotos_no_disponibles]
+
+  /reportes/activos/{id}:
+    get:
+      tags: [reportes]
+      operationId: reportesDeActivo
+      summary: Reportes de un activo, para su ficha
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Del más nuevo al más viejo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportesDeActivo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -3360,6 +3575,7 @@ components:
         - soporte_demasiado_grande
         - soporte_invalido
         - demasiadas_subidas
+        - reporte_cerrado
         - soportes_no_disponibles
         - copia_en_curso
         - copia_danada
@@ -4111,6 +4327,65 @@ components:
       properties:
         planes: { type: array, items: { $ref: "#/components/schemas/PlanConActivo" } }
         sin_programar: { type: array, items: { $ref: "#/components/schemas/Activo" } }
+    CrearReporteBody:
+      type: object
+      required: [id, activo_id, descripcion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: Lo genera el cliente. }
+        activo_id: { type: string, format: uuid }
+        descripcion: { type: string, minLength: 3, maxLength: 500 }
+    CerrarReporteBody:
+      type: object
+      required: [estado]
+      additionalProperties: false
+      properties:
+        estado: { type: string, enum: [resuelto, descartado] }
+        respuesta: { type: [string, "null"], maxLength: 500 }
+    Reporte:
+      type: object
+      required: [id, descripcion, canal, estado, respuesta, con_foto, creado_por, creado_en, atendido_por, atendido_en, activo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        descripcion: { type: string }
+        canal: { type: string, enum: [web, whatsapp] }
+        estado: { type: string, enum: [abierto, resuelto, descartado] }
+        respuesta: { type: [string, "null"] }
+        con_foto: { type: boolean }
+        creado_por: { type: string }
+        creado_en: { type: string, format: date-time }
+        atendido_por: { type: [string, "null"] }
+        atendido_en: { type: [string, "null"], format: date-time }
+        activo:
+          type: object
+          required: [id, codigo, nombre, estado, ubicacion]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            codigo: { type: string }
+            nombre: { type: string }
+            estado: { $ref: "#/components/schemas/EstadoActivo" }
+            ubicacion: { type: string }
+    ReporteRespuesta:
+      type: object
+      required: [reporte]
+      additionalProperties: false
+      properties:
+        reporte: { $ref: "#/components/schemas/Reporte" }
+    ReportesDeActivo:
+      type: object
+      required: [reportes]
+      additionalProperties: false
+      properties:
+        reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
+    Reportes:
+      type: object
+      required: [abiertos, reportes]
+      additionalProperties: false
+      properties:
+        abiertos: { type: integer, description: Cuántos hay abiertos en total. }
+        reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
     ConfiguracionCopias:
       type: object
       required: [frecuencia, conservar]
@@ -4858,6 +5133,7 @@ components:
               oneOf:
                 - { $ref: "#/components/schemas/RefSesion" }
                 - { type: "null" }
+        reportes_abiertos: { type: integer, minimum: 0, description: Solo admin. Reportes de daño sin atender. }
         mantenimientos:
           description: Solo admin. Planes vencidos y los de los próximos 30 días; null sin ninguno.
           oneOf:

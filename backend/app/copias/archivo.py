@@ -43,6 +43,7 @@ TABLAS = (
     "mantenimiento_plan",
     "mantenimiento",
     "mantenimiento_activo",
+    "reporte",
 )
 # Sesiones, enlaces de un solo uso y las propias copias: no son datos de la empresa y las
 # dos primeras son credenciales.

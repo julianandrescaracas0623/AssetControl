@@ -447,6 +447,13 @@ PROTECTED_ENDPOINTS = {
     # Spec 015 (T4): exportar la lista lleva precios: solo admin (R1a).
     "activos.exportar_lista": frozenset({"admin"}),
     "activos.ver_por_completar": frozenset({"admin"}),
+    # Spec 032: avisar, los dos roles; la bandeja y cerrar, solo admin.
+    "reportes.crear": frozenset({"admin", "contador"}),
+    "reportes.subir_foto": frozenset({"admin", "contador"}),
+    "reportes.ver_foto": frozenset({"admin", "contador"}),
+    "reportes.de_activo": frozenset({"admin", "contador"}),
+    "reportes.ver": frozenset({"admin"}),
+    "reportes.cerrar": frozenset({"admin"}),
     # Spec 031: programar y registrar, solo admin; la ficha y el soporte, los dos roles.
     "mantenimientos.ver": frozenset({"admin"}),
     "mantenimientos.programar": frozenset({"admin"}),

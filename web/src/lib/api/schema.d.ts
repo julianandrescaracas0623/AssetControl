@@ -1169,6 +1169,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reportes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bandeja de reportes (solo admin) */
+        get: operations["verReportes"];
+        put?: never;
+        /** Reportar un daño (los dos roles; spec 032) */
+        post: operations["crearReporte"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reportes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Marcar como resuelto o descartar (solo admin) */
+        patch: operations["cerrarReporte"];
+        trace?: never;
+    };
+    "/reportes/{id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La foto de un reporte */
+        get: operations["verFotoReporte"];
+        /** Poner o cambiar la foto de un reporte abierto (su autor o un admin) */
+        put: operations["subirFotoReporte"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reportes/activos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reportes de un activo, para su ficha */
+        get: operations["reportesDeActivo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valor-actual": {
         parameters: {
             query?: never;
@@ -1454,7 +1524,7 @@ export interface components {
          * @description Código estable del error; el texto para la persona va en message.
          * @enum {string}
          */
-        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
+        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "reporte_cerrado" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -1984,6 +2054,57 @@ export interface components {
         Mantenimientos: {
             planes: components["schemas"]["PlanConActivo"][];
             sin_programar: components["schemas"]["Activo"][];
+        };
+        CrearReporteBody: {
+            /**
+             * Format: uuid
+             * @description Lo genera el cliente.
+             */
+            id: string;
+            /** Format: uuid */
+            activo_id: string;
+            descripcion: string;
+        };
+        CerrarReporteBody: {
+            /** @enum {string} */
+            estado: "resuelto" | "descartado";
+            respuesta?: string | null;
+        };
+        Reporte: {
+            /** Format: uuid */
+            id: string;
+            descripcion: string;
+            /** @enum {string} */
+            canal: "web" | "whatsapp";
+            /** @enum {string} */
+            estado: "abierto" | "resuelto" | "descartado";
+            respuesta: string | null;
+            con_foto: boolean;
+            creado_por: string;
+            /** Format: date-time */
+            creado_en: string;
+            atendido_por: string | null;
+            /** Format: date-time */
+            atendido_en: string | null;
+            activo: {
+                /** Format: uuid */
+                id: string;
+                codigo: string;
+                nombre: string;
+                estado: components["schemas"]["EstadoActivo"];
+                ubicacion: string;
+            };
+        };
+        ReporteRespuesta: {
+            reporte: components["schemas"]["Reporte"];
+        };
+        ReportesDeActivo: {
+            reportes: components["schemas"]["Reporte"][];
+        };
+        Reportes: {
+            /** @description Cuántos hay abiertos en total. */
+            abiertos: number;
+            reportes: components["schemas"]["Reporte"][];
         };
         ConfiguracionCopias: {
             /** @enum {string} */
@@ -2516,6 +2637,8 @@ export interface components {
                 danados: number;
                 sesion: components["schemas"]["RefSesion"] | null;
             };
+            /** @description Solo admin. Reportes de daño sin atender. */
+            reportes_abiertos?: number;
             /** @description Solo admin. Planes vencidos y los de los próximos 30 días; null sin ninguno. */
             mantenimientos?: {
                 vencidos: number;
@@ -5263,6 +5386,264 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MantenimientosDeActivo"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    verReportes: {
+        parameters: {
+            query: {
+                estado: "abiertos" | "cerrados";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los 100 más nuevos del grupo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reportes"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    crearReporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearReporteBody"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba guardado (mismo id). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteRespuesta"];
+                };
+            };
+            /** @description Guardado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El activo está dado de baja. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    cerrarReporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CerrarReporteBody"];
+            };
+        };
+        responses: {
+            /** @description Cerrado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El reporte ya está cerrado. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    verFotoReporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La imagen. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "X-Content-Type-Options": "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El almacenamiento de fotos no está disponible. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    subirFotoReporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirSoporteBody"];
+            };
+        };
+        responses: {
+            /** @description El reporte con su foto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El reporte ya está cerrado. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description La foto pesa más de 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Formato no admitido. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description La imagen no se pudo leer. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Demasiadas subidas en poco tiempo. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description El almacenamiento de fotos no está disponible. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reportesDeActivo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Del más nuevo al más viejo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportesDeActivo"];
                 };
             };
             401: components["responses"]["NoAutenticado"];

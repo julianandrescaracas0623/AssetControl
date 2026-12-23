@@ -455,6 +455,14 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 032: reportes de daño (avisar, los dos roles; la bandeja, solo admin).
+  reportes: (token: string, estado: 'abiertos' | 'cerrados') => pedir('get', '/reportes', { token, consulta: { estado } }),
+  reportesDeActivo: (token: string, id: string) => pedir('get', '/reportes/activos/{id}', { token, parametros: { id } }),
+  crearReporte: (token: string, cuerpo: Esquemas['CrearReporteBody']) => pedir('post', '/reportes', { token, cuerpo }),
+  cerrarReporte: (token: string, id: string, cuerpo: Esquemas['CerrarReporteBody']) => pedir('patch', '/reportes/{id}', { token, parametros: { id }, cuerpo }),
+  subirFotoReporte: async (token: string, id: string, archivo: Blob) =>
+    (await enviarMultipart<Esquemas['ReporteRespuesta']>('PUT', `/reportes/${enRuta(id)}/foto`, token, { archivo, nombre: 'foto.jpg' }))!.reporte,
+  verFotoReporte: (token: string, id: string) => descargar(`/reportes/${enRuta(id)}/foto`, token, 'foto.jpg'),
   // Spec 031: mantenimientos y calibraciones (los del activo y su soporte, ambos roles).
   mantenimientos: (token: string) => pedir('get', '/mantenimientos', { token }),
   mantenimientosDeActivo: (token: string, id: string) => pedir('get', '/mantenimientos/activos/{id}', { token, parametros: { id } }),

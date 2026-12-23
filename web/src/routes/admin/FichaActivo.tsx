@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, CalendarClock, Ellipsis, Lock, type LucideIcon, MapPin, Pencil, ReceiptText, Tag, Wrench } from 'lucide-react'
+import { Archive, ArchiveRestore, CalendarClock, Ellipsis, Lock, type LucideIcon, MapPin, Pencil, ReceiptText, Tag, TriangleAlert, Wrench } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
@@ -6,6 +6,7 @@ import { DarDeBaja, MoverActivo, Reactivar } from '@/components/app/AccionesActi
 import { EditarActivo } from '@/components/app/EditarActivo'
 import { EstadoActivoBadge } from '@/components/app/EstadoActivoBadge'
 import { FotoActivo } from '@/components/app/FotoActivo'
+import { ReportesDelActivo } from '@/components/app/Reportes'
 import { MantenimientosDelActivo } from '@/components/app/Mantenimientos'
 import { HistorialActivo } from '@/components/app/LineaDeTiempo'
 import { Aviso, Boton, Confirmar, EncabezadoPagina, Esqueleto, Estado, Insignia, ListaDatos, Menu, Panel } from '@/components/kit'
@@ -385,11 +386,15 @@ export default function FichaActivo() {
           </div>
           <aside
             ref={margenRef}
-            aria-label="Mantenimiento, historial y ubicación"
+            aria-label="Daños, mantenimiento, historial y ubicación"
             className={cn('min-w-0 self-start border-t xl:border-t-0 xl:border-l', margenPegado && 'xl:sticky xl:top-18')}
           >
+            {/* Spec 032: cualquiera reporta; cerrar es del admin. */}
+            <Seccion titulo="Daños" icono={TriangleAlert} className="p-4 md:p-5">
+              <ReportesDelActivo activo={{ id: activo.id, nombre: activo.nombre }} puedeReportar={!deBaja} esAdmin={esAdmin} />
+            </Seccion>
             {/* Spec 031: el contador lo consulta; programar y registrar es del admin. */}
-            <Seccion titulo="Mantenimiento" icono={CalendarClock} className="p-4 md:p-5">
+            <Seccion titulo="Mantenimiento" icono={CalendarClock} className="border-t p-4 md:p-5">
               <MantenimientosDelActivo activo={{ id: activo.id, nombre: activo.nombre }} editable={esAdmin && !deBaja} />
             </Seccion>
             <Seccion titulo="Historial" className="border-t p-4 md:p-5">

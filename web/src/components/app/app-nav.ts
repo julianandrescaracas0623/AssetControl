@@ -12,6 +12,7 @@ import {
   SquarePlus,
   Tags,
   TrendingUp,
+  TriangleAlert,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -57,6 +58,7 @@ export const APP_NAV: AppNavGrupo[] = [
       { titulo: 'Registrar activo', ruta: rutaApp('activos/nuevo'), icono: SquarePlus, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
       { titulo: 'Por completar', ruta: rutaApp('por-completar'), icono: ListTodo, roles: SOLO_ADMIN, llega: 'la spec 029' },
       { titulo: 'Mantenimientos', ruta: rutaApp('mantenimientos'), icono: CalendarClock, roles: SOLO_ADMIN, llega: 'la spec 031' },
+      { titulo: 'Daños reportados', ruta: rutaApp('reportes'), icono: TriangleAlert, roles: SOLO_ADMIN, llega: 'la spec 032' },
       { titulo: 'Ubicaciones', ruta: rutaApp('ubicaciones'), icono: MapPin, roles: SOLO_ADMIN, llega: 'la spec 003' },
       { titulo: 'Categorías', ruta: rutaApp('categorias'), icono: Tags, roles: SOLO_ADMIN, llega: 'la spec 003' },
     ],

@@ -58,7 +58,7 @@ function TarjetaAvance({ sesion }: { sesion: Indicadores['sesion_abierta'] }) {
 }
 
 function Tarjetas({ datos }: { datos: Indicadores }) {
-  const { activos_hoy, valor_actual, discrepancias, danados, mantenimientos } = datos
+  const { activos_hoy, valor_actual, discrepancias, danados, mantenimientos, reportes_abiertos } = datos
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <Cifra
@@ -96,6 +96,9 @@ function Tarjetas({ datos }: { datos: Indicadores }) {
           }`}
           href={`${rutaApp('activos')}?estado=en_reparacion`}
         />
+      )}
+      {!!reportes_abiertos && (
+        <Cifra rotulo="Daños por atender" valor={formatEntero(reportes_abiertos)} contexto="Reportados por el equipo" href={rutaApp('reportes')} tono="aviso" />
       )}
       {mantenimientos && (
         <Cifra

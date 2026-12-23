@@ -32,6 +32,7 @@ SMALL_BODY_PATH_PREFIXES: tuple[str, ...] = (
     "/sesiones",
     "/empresa",
     "/copias",
+    "/reportes",
 )
 AUTH_MAX_BODY_BYTES = 4096
 # Spec 012: las subidas de fotos (multipart) admiten la imagen de 10 MB y el formulario.
@@ -39,7 +40,7 @@ _UUID = "[0-9a-fA-F-]{36}"
 # Spec 031: el soporte de un mantenimiento tiene el mismo tope.
 FOTO_PATH = re.compile(
     rf"/activos/{_UUID}/foto|/sesiones/{_UUID}/verificaciones/{_UUID}/foto"
-    rf"|/mantenimientos/{_UUID}/soporte"
+    rf"|/mantenimientos/{_UUID}/soporte|/reportes/{_UUID}/foto"
 )
 FOTO_MAX_BODY_BYTES = 10 * 1024 * 1024 + 256 * 1024
 # Spec 013: el logo de la empresa (2 MB) y su formulario.

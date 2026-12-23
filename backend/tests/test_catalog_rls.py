@@ -63,6 +63,7 @@ from app.empresa import models as empresa_models  # noqa: F401 - registra las ta
 from app.fotos import models as fotos_models  # noqa: F401 - registra la tabla foto
 from app.mantenimientos import models as mantenimientos_models  # noqa: F401 - registra sus tablas
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
+from app.reportes import models as reportes_models  # noqa: F401 - registra reporte
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -137,6 +138,7 @@ TENANT_TABLES = frozenset(
         "mantenimiento_plan",
         "mantenimiento",
         "mantenimiento_activo",
+        "reporte",
     }
 )
 
@@ -282,6 +284,13 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
     ),
     ("mantenimiento_activo", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("reporte", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
         "{app}",
@@ -515,7 +524,15 @@ VISITA_UPDATE = {
 }
 VISITA_ACTIVO = {"tenant_id", "mantenimiento_id", "activo_id"}
 
+REPORTE_INSERT = {"id", "tenant_id", "activo_id", "descripcion", "canal", "creado_por"}
+REPORTE_UPDATE = {"estado", "respuesta", "atendido_por", "atendido_en", "foto_clave"}
+
 EXPECTED_APP_COLUMNS = {
+    "reporte": {
+        "SELECT": {*REPORTE_INSERT, *REPORTE_UPDATE, "creado_en"},
+        "INSERT": REPORTE_INSERT,
+        "UPDATE": REPORTE_UPDATE,
+    },
     "mantenimiento_plan": {
         "SELECT": PLAN_INSERT | PLAN_UPDATE,
         "INSERT": PLAN_INSERT,
@@ -684,6 +701,7 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "reporte": {"SELECT"},
     "mantenimiento_plan": {"SELECT"},
     "mantenimiento": {"SELECT"},
     "mantenimiento_activo": {"SELECT"},
@@ -1146,6 +1164,7 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "reporte": {},
     "mantenimiento_plan": {},
     "mantenimiento": {},
     "mantenimiento_activo": {},

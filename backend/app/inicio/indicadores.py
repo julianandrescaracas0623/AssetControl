@@ -22,6 +22,7 @@ from app.conteo import cierre, discrepancias, service
 from app.conteo.models import SesionConteo, Verificacion
 from app.conteo.service import ESTADOS_QUE_CUENTAN
 from app.mantenimientos import service as mantenimientos
+from app.reportes import service as reportes
 
 
 def porcentaje(parte: int, total: int) -> str:
@@ -125,6 +126,7 @@ def indicadores(session: Session, rol: str) -> dict[str, object]:
     )
     datos["danados"] = _danados(session, referencia)
     datos["mantenimientos"] = mantenimientos.resumen(session)
+    datos["reportes_abiertos"] = reportes.abiertos(session)
     if ultima is None:
         datos["ultimo_informe"] = None
     else:

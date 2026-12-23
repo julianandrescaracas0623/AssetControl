@@ -17,7 +17,7 @@ describe('APP_NAV por rol', () => {
   it('el contador no tiene grupos vacíos ni entradas del admin', () => {
     const grupos = navDeRol('contador').map((g) => g.titulo)
     expect(grupos).toEqual(['General', 'Inventario', 'Conteo'])
-    for (const ajena of ['Por completar', 'Mantenimientos', 'Ubicaciones', 'Categorías', 'Valor actual', 'Usuarios', 'Empresa', 'Copias de seguridad']) {
+    for (const ajena of ['Por completar', 'Mantenimientos', 'Daños reportados', 'Ubicaciones', 'Categorías', 'Valor actual', 'Usuarios', 'Empresa', 'Copias de seguridad']) {
       expect(titulos('contador')).not.toContain(ajena)
     }
   })
@@ -25,7 +25,7 @@ describe('APP_NAV por rol', () => {
   it('el admin conserva su menú de siempre, sin «Contar» suelto', () => {
     expect(navDeRol('admin').map((g) => g.titulo)).toEqual(['General', 'Inventario', 'Conteo', 'Finanzas', 'Ajustes'])
     expect(titulos('admin')).toEqual([
-      'Inicio', 'Activos', 'Registrar activo', 'Por completar', 'Mantenimientos', 'Ubicaciones', 'Categorías', 'Sesiones', 'Discrepancias', 'Valor actual', 'Usuarios', 'Empresa', 'Copias de seguridad',
+      'Inicio', 'Activos', 'Registrar activo', 'Por completar', 'Mantenimientos', 'Daños reportados', 'Ubicaciones', 'Categorías', 'Sesiones', 'Discrepancias', 'Valor actual', 'Usuarios', 'Empresa', 'Copias de seguridad',
     ])
   })
 
