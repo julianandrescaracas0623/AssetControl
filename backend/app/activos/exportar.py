@@ -1,7 +1,10 @@
 """Exportar la lista de activos a Excel (spec 015, T4; R1, R1a; Q2 = A, Q3 = A).
 
-Una hoja «Activos» con las columnas de Q3, encabezado fijo y filtro; sin fila de total
-(un total fuera del cierre se confundiría con un informe). Recibe los ``Activo`` ya
+Una hoja «Activos» con las columnas de Q3, encabezado fijo y filtro, y al final la fila
+«Valor total» (decisión del humano 2026-12-22, cambia Q3). Suma en ``Decimal`` los precios
+de las filas exportadas con la misma regla que «Valor actual» (``ESTADOS_QUE_CUENTAN``: los
+dados de baja salen en la lista, pero no suman) y va fuera del filtro. Es un valor en vivo,
+no el informe congelado del cierre. Sin activos no hay fila de total. Recibe los ``Activo`` ya
 filtrados por ``service.buscar_todos`` (la misma consulta que la lista) y no lee nada
 más que su categoría y su ubicación.
 
@@ -32,12 +35,14 @@ compra vacías siguen como celda vacía. El informe congelado de la sesión
 import io
 from collections.abc import Sequence
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activos.models import Activo
 from app.activos.service import _ruta as _ruta_de_ubicacion
+from app.activos.valor import CERO, ESTADOS_QUE_CUENTAN
 from app.catalogo.models import Categoria, Ubicacion
 from app.conteo import exportar_estilo as est
 from app.conteo.exportar import HORA_COLOMBIA, XLSX
@@ -46,6 +51,11 @@ __all__ = ["HORA_COLOMBIA", "XLSX", "a_excel", "nombre_archivo"]
 
 HOJA = "Activos"
 NO_APLICA = "No aplica"
+VALOR_TOTAL = "Valor total"
+# La plantilla A no tiene fila de total: usa el estilo y el alto del Total de «Por
+# ubicación» y «Por categoría» del informe.
+ALTO_TOTAL = est.PLANTILLAS["por_categoria"].alto_total
+ESTILOS_TOTAL = ("total_fondo",) * 10 + ("total_fondo_cop", "total_fondo")
 PLANTILLA = est.PLANTILLAS["activos"]
 ESTADOS = {"activo": "Activo", "en_reparacion": "En reparación", "dado_de_baja": "Dado de baja"}
 COLUMNAS = (
@@ -103,6 +113,18 @@ def _valores(session: Session, a: Activo) -> tuple:
     )
 
 
+def _fila_total(activos: Sequence[Activo]) -> tuple:
+    """«Valor total», cuántos activos suman y la suma exacta bajo «Precio de compra»."""
+    precios = [a.precio_compra for a in activos if a.estado in ESTADOS_QUE_CUENTAN]
+    total: Decimal = sum((p for p in precios if p is not None), CERO)
+    unidades = f"{len(precios)} activo" + ("" if len(precios) == 1 else "s")
+    de_baja = len(activos) - len(precios)
+    if de_baja:
+        unidades += f" (sin {de_baja} de baja)"
+    vacias = (None,) * (COLUMNAS.index("Precio de compra") - 2)
+    return (VALOR_TOTAL, unidades, *vacias, total, None)
+
+
 def a_excel(
     session: Session,
     activos: Sequence[Activo],
@@ -129,7 +151,8 @@ def a_excel(
 
     cabecera = PLANTILLA.fila_cabecera
     ultima_fila = cabecera + len(activos)
-    est.preparar_hoja(hoja, PLANTILLA, ultima_fila)
+    # El área de impresión incluye la fila del total; el filtro, solo los activos.
+    est.preparar_hoja(hoja, PLANTILLA, ultima_fila + 1 if activos else ultima_fila)
     est.dibujar_bloque(hoja, estilos, PLANTILLA, empresa, hoy)
     est.escribir_fila(
         hoja, estilos, cabecera, list(zip(COLUMNAS, PLANTILLA.estilos_cabecera, strict=True))
@@ -143,6 +166,14 @@ def a_excel(
             PLANTILLA.alto_datos,
         )
     del catalogo
+    if activos:
+        est.escribir_fila(
+            hoja,
+            estilos,
+            ultima_fila + 1,
+            list(zip(_fila_total(activos), ESTILOS_TOTAL, strict=True)),
+            ALTO_TOTAL,
+        )
     hoja.autofilter(cabecera, 0, ultima_fila, len(COLUMNAS) - 1)
     libro.close()
     return salida.getvalue()
