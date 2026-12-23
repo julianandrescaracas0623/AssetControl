@@ -9,6 +9,7 @@ import Discrepancias from './routes/admin/Discrepancias'
 import EmpresaPagina from './routes/admin/Empresa'
 import Sesiones from './routes/admin/Sesiones'
 import Informe from './routes/admin/Informe'
+import PorCompletar from './routes/admin/PorCompletar'
 import RegistrarActivo from './routes/admin/RegistrarActivo'
 import RequiereAdmin from './routes/admin/RequiereAdmin'
 import Categorias from './routes/admin/Categorias'
@@ -108,6 +109,7 @@ export const routes: RouteObject[] = [
                 element: <RequiereAdmin />,
                 children: [
                   { path: 'sesiones/:id/informe', element: <Informe /> },
+                  { path: 'por-completar', element: <PorCompletar /> },
                   { path: 'usuarios', element: <Usuarios /> },
                   { path: 'empresa', element: <EmpresaPagina /> },
                   { path: 'ubicaciones', element: <Ubicaciones /> },

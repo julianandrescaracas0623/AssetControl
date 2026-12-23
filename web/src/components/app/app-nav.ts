@@ -3,6 +3,7 @@ import {
   Building2,
   ClipboardCheck,
   House,
+  ListTodo,
   MapPin,
   Package,
   ScanBarcode,
@@ -52,6 +53,7 @@ export const APP_NAV: AppNavGrupo[] = [
     items: [
       { titulo: 'Activos', ruta: rutaApp('activos'), icono: Package, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
       { titulo: 'Registrar activo', ruta: rutaApp('activos/nuevo'), icono: SquarePlus, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
+      { titulo: 'Por completar', ruta: rutaApp('por-completar'), icono: ListTodo, roles: SOLO_ADMIN, llega: 'la spec 029' },
       { titulo: 'Ubicaciones', ruta: rutaApp('ubicaciones'), icono: MapPin, roles: SOLO_ADMIN, llega: 'la spec 003' },
       { titulo: 'Categorías', ruta: rutaApp('categorias'), icono: Tags, roles: SOLO_ADMIN, llega: 'la spec 003' },
     ],

@@ -331,6 +331,22 @@ export function crearCatalogo(
         },
       })
     }
+    // Spec 029: bandeja «Por completar» (solo admin), con las reglas del servidor en pequeño.
+    if (ruta0 === '/api/activos/por-completar' && metodo === 'GET') {
+      if (rol !== 'admin') return errorApi(403, 'prohibido', 'No tienes permiso.')
+      const vigentes = activos.filter((a) => a.estado !== 'dado_de_baja')
+      const reglas: Record<string, (a: Activo) => boolean> = {
+        precio: (a) => Number(a.precio_compra) === 0,
+        fecha: (a) => !a.fecha_compra || a.fecha_compra === a.creado_en.slice(0, 10),
+        serial: (a) => !a.serial,
+        marca: (a) => !a.marca,
+        foto: (a) => !principales.has(a.id),
+      }
+      return json(200, {
+        conteos: Object.fromEntries(Object.entries(reglas).map(([k, r]) => [k, vigentes.filter(r).length])),
+        activos: vigentes.filter(reglas[q.get('falta') ?? '']).sort((a, b) => a.nombre.localeCompare(b.nombre)).slice(0, 100).map(conFoto),
+      })
+    }
     if (ruta0 === '/api/activos' && metodo === 'GET') {
       const texto = (q.get('q') ?? '').toLowerCase()
       const ubicacionId = q.get('ubicacion_id')

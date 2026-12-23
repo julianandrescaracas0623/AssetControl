@@ -412,6 +412,9 @@ export const api = {
   // Spec 009: el informe congelado como archivo (solo admin).
   exportarInforme: (token: string, sesionId: string, formato: FormatoInforme) =>
     descargar(`/sesiones/${encodeURIComponent(sesionId)}/informe/${formato}`, token, formato === 'excel' ? 'informe.xlsx' : 'informe.pdf'),
+  // Spec 029: bandeja «Por completar» (solo admin).
+  porCompletar: (token: string, falta: 'precio' | 'fecha' | 'serial' | 'marca' | 'foto') =>
+    pedir('get', '/activos/por-completar', { token, consulta: { falta } }),
   // Spec 015, T4: la lista de activos con los filtros vigentes, en Excel (solo admin).
   exportarActivos: (token: string, consulta: FiltrosExportacion) => {
     const busqueda = new URLSearchParams()

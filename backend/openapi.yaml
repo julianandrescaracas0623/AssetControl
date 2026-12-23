@@ -719,6 +719,34 @@ paths:
         "413":
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
 
+  /activos/por-completar:
+    get:
+      tags: [activos]
+      operationId: activosPorCompletar
+      summary: Activos vigentes a los que les falta un dato (solo admin)
+      description: >-
+        Spec 029. Trae los primeros 100 por nombre, con su foto, y cuántos faltan de cada
+        dato. «fecha» incluye los que tienen como fecha de compra el día de su registro.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: falta
+          in: query
+          required: true
+          schema: { type: string, enum: [precio, fecha, serial, marca, foto] }
+      responses:
+        "200":
+          description: Los activos y los conteos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PorCompletar" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+
   /activos/exportar:
     get:
       tags: [activos]
@@ -3690,6 +3718,24 @@ components:
         id: { type: string, format: uuid }
         nombre: { type: string }
         ruta: { type: string, description: '"Sala › Box" o el nombre de la sala.' }
+    PorCompletar:
+      type: object
+      required: [conteos, activos]
+      additionalProperties: false
+      properties:
+        conteos:
+          type: object
+          required: [precio, fecha, serial, marca, foto]
+          additionalProperties: false
+          properties:
+            precio: { type: integer, minimum: 0 }
+            fecha: { type: integer, minimum: 0 }
+            serial: { type: integer, minimum: 0 }
+            marca: { type: integer, minimum: 0 }
+            foto: { type: integer, minimum: 0 }
+        activos:
+          type: array
+          items: { $ref: "#/components/schemas/Activo" }
     ListaActivos:
       type: object
       required: [activos, total, pagina, por_pagina]
