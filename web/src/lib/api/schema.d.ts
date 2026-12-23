@@ -371,7 +371,7 @@ export interface paths {
         };
         /**
          * La lista de activos con los filtros vigentes, en Excel (solo admin)
-         * @description Spec 015 (R1, R1a; Q2–Q4). Mismos filtros, filas y orden que GET /activos, sin paginar. Una hoja «Activos» con código, nombre, categoría, ubicación (ruta), estado, serial, marca, modelo, subtipo, fecha de compra, precio de compra (número COP) y fecha de registro; sin fila de total; ningún texto es fórmula. Con cero resultados trae solo el encabezado. Nombre fijo activos-AAAAMMDD.xlsx.
+         * @description Spec 015 (R1, R1a; Q2–Q4). Mismos filtros, filas y orden que GET /activos, sin paginar. Una hoja «Activos» con código, nombre, categoría, ubicación (ruta), estado, serial, marca, modelo, subtipo, fecha de compra, precio de compra (número COP) y fecha de registro. Al final, la fila «Valor total» suma los precios de esas filas sin contar los dados de baja (la regla de GET /valor-actual); ningún texto es fórmula. Con cero resultados trae solo el encabezado, sin total. Nombre fijo activos-AAAAMMDD.xlsx.
          */
         get: operations["exportarActivos"];
         put?: never;
