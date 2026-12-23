@@ -362,6 +362,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/activos/por-completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activos vigentes a los que les falta un dato (solo admin)
+         * @description Spec 029. Trae los primeros 100 por nombre, con su foto, y cuántos faltan de cada dato. «fecha» incluye los que tienen como fecha de compra el día de su registro.
+         */
+        get: operations["activosPorCompletar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/activos/exportar": {
         parameters: {
             query?: never;
@@ -1726,6 +1746,16 @@ export interface components {
             nombre: string;
             /** @description "Sala › Box" o el nombre de la sala. */
             ruta: string;
+        };
+        PorCompletar: {
+            conteos: {
+                precio: number;
+                fecha: number;
+                serial: number;
+                marca: number;
+                foto: number;
+            };
+            activos: components["schemas"]["Activo"][];
         };
         ListaActivos: {
             activos: components["schemas"]["Activo"][];
@@ -3281,6 +3311,31 @@ export interface operations {
                 };
             };
             413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    activosPorCompletar: {
+        parameters: {
+            query: {
+                falta: "precio" | "fecha" | "serial" | "marca" | "foto";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los activos y los conteos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PorCompletar"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
         };
     };
     exportarActivos: {

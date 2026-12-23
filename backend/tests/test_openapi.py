@@ -952,6 +952,11 @@ def test_activos_responses(client, contrato_db, monkeypatch):
     assert check("get", "/activos", filtrada)["total"] >= 1
 
     # Spec 015, T4: exportar la lista (solo admin; tope de filas).
+    completar = "/activos/por-completar"
+    for falta, headers in (("precio", admin), ("otro", admin), ("precio", contador), ("foto", {})):
+        respuesta = client.get(completar, query_string={"falta": falta}, headers=headers)
+        check("get", completar, respuesta)
+
     exportar = "/activos/exportar"
     for params, headers in (
         ({"q": "contrato"}, admin),

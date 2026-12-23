@@ -16,7 +16,7 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from flask.typing import ResponseReturnValue
 from sqlalchemy.orm import Session
 
-from app.activos import cambios, exportar, historial, service
+from app.activos import cambios, exportar, historial, por_completar, service
 from app.activos.models import Activo
 from app.auth.decorators import current_session, current_user, require_auth, require_role
 from app.conteo.exportar import Empresa
@@ -215,6 +215,15 @@ def exportar_lista() -> ResponseReturnValue:
     respuesta.headers["Cache-Control"] = "no-store"
     respuesta.headers["X-Content-Type-Options"] = "nosniff"
     return respuesta
+
+
+@bp.get("/por-completar")
+@require_role("admin")
+def ver_por_completar() -> ResponseReturnValue:
+    try:
+        return jsonify(por_completar.listar(current_session(), request.args.get("falta")))
+    except service.ErrorActivo as exc:
+        return _error(exc)
 
 
 @bp.get("/<uuid:id>/historial")
