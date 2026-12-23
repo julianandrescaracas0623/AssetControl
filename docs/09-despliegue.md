@@ -420,6 +420,17 @@ Además del respaldo de 8.1, la aplicación guarda sola una copia diaria de cada
 
 Ensayado en las pruebas automáticas contra PostgreSQL local. **Falta ensayarlo en Supabase.**
 
+### 8.7 Asistente con IA (spec 033, opcional)
+
+Es una segunda aplicación en Coolify, construida con `agente/Dockerfile` y contexto `agente/`. **Todavía no se ha desplegado:** estos pasos están por ensayar.
+
+1. Dominio: el mismo de la web con la ruta `/agente` (`https://<dominio>/agente`), puerto `5100`. El servicio espera recibir la ruta completa: **desactiva la opción de quitar el prefijo**.
+2. Variables: `ASSETCONTROL_API=https://<dominio>/api`, `MODELO` y, como secreto, `XAI_API_KEY`. Las demás están en `agente/.env.example`.
+3. Pon un límite de gasto en la consola del proveedor: los topes del servicio vuelven a cero al reiniciarse.
+4. Comprueba que `https://<dominio>/agente/estado` responda `{"disponible":true}`.
+
+Para apagarlo, borra `XAI_API_KEY` y vuelve a desplegar: el botón desaparece. Antes de encenderlo en producción, la empresa debe aprobar que las preguntas y los datos de sus activos pasen por el proveedor.
+
 ## 9. Rotación de secretos
 
 - **`SECRET_KEY`:** cámbiala en la plataforma y vuelve a desplegar. Todas las sesiones se cierran y cada persona vuelve a entrar.

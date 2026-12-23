@@ -1,0 +1,194 @@
+import { Check, MessageCircle, SendHorizontal } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+
+import { Aviso, Boton, Dialogo } from '@/components/kit'
+import { Textarea } from '@/components/ui/textarea'
+import type { Rol } from '@/lib/api/cliente'
+import { mensajeDeError } from '@/lib/api/cliente'
+import { MAX_TEXTO, type PropuestaReporte, type RespuestaAsistente, useAsistenteDisponible, usePreguntar } from '@/lib/asistente'
+import { useCrearReporte } from '@/lib/reportes'
+import { rutaActivo } from '@/lib/rutas'
+import { useRol } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
+
+// Chat con el asistente (spec 033). La conversación vive mientras la aplicación esté abierta:
+// se puede cerrar el panel, mirar una ficha y volver. No se guarda en ningún lado.
+
+type Linea = { id: string; rol: 'persona'; texto: string } | ({ id: string; rol: 'asistente' } & RespuestaAsistente)
+
+const EJEMPLOS: Record<Rol, string[]> = {
+  admin: ['¿Qué mantenimientos están vencidos?', '¿Qué daños hay por atender?', '¿Cuánto vale el inventario?'],
+  contador: ['¿Dónde está el autoclave?', 'Quiero reportar un daño', '¿Cuántos activos hay?'],
+}
+
+/** El reporte que armó el asistente. Nada se envía hasta pulsar el botón. */
+function TarjetaPropuesta({ propuesta }: { propuesta: PropuestaReporte }) {
+  const crear = useCrearReporte()
+  const [id] = useState(() => crypto.randomUUID())
+  const [descartado, setDescartado] = useState(false)
+  if (descartado) return <p className="text-etiqueta font-normal text-muted-foreground">Reporte descartado.</p>
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+      <div>
+        <p className="text-cuerpo font-medium break-words">{propuesta.nombre}</p>
+        <p className="font-mono text-etiqueta font-normal text-muted-foreground">{propuesta.codigo}</p>
+      </div>
+      <p className="text-cuerpo break-words whitespace-pre-line">{propuesta.descripcion}</p>
+      {crear.isSuccess ? (
+        <p role="status" className="flex items-center gap-1.5 text-cuerpo font-medium text-success">
+          <Check className="size-4" aria-hidden="true" /> Reporte enviado
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-separacion">
+          <Boton
+            cargando={crear.isPending}
+            textoCargando="Enviando…"
+            onClick={() => crear.mutate({ id, activo_id: propuesta.activo_id, descripcion: propuesta.descripcion }, { onError: (e) => toast.error(mensajeDeError(e)) })}
+          >
+            Enviar reporte
+          </Boton>
+          <Boton variante="fantasma" disabled={crear.isPending} onClick={() => setDescartado(true)}>
+            Descartar
+          </Boton>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Burbuja({ linea, onIrse }: { linea: Linea; onIrse: () => void }) {
+  if (linea.rol === 'persona') {
+    return (
+      <li className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-cuerpo break-words whitespace-pre-line text-primary-foreground">
+        <span className="sr-only">Tú: </span>
+        {linea.texto}
+      </li>
+    )
+  }
+  return (
+    <li className="flex max-w-[92%] flex-col gap-2 self-start">
+      <div className="rounded-2xl rounded-bl-md bg-muted px-3.5 py-2 text-cuerpo break-words whitespace-pre-line">
+        <span className="sr-only">Asistente: </span>
+        {linea.texto}
+      </div>
+      {linea.propuesta && <TarjetaPropuesta propuesta={linea.propuesta} />}
+      {!linea.propuesta && linea.activos.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {linea.activos.map((a) => (
+            <Boton key={a.codigo} asChild variante="secundario" className="max-w-full px-2.5">
+              <Link to={rutaActivo(a.codigo)} onClick={onIrse}>
+                <span className="truncate">{a.nombre}</span>
+                <span className="font-mono text-etiqueta font-normal text-muted-foreground">{a.codigo}</span>
+              </Link>
+            </Boton>
+          ))}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function Chat({ rol, lineas, setLineas, onIrse }: { rol: Rol; lineas: Linea[]; setLineas: (cambio: (x: Linea[]) => Linea[]) => void; onIrse: () => void }) {
+  const preguntar = usePreguntar()
+  const [texto, setTexto] = useState('')
+  const final = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Con llaves: en Chrome reciente devuelve una promesa y React la tomaría por limpieza.
+    void final.current?.scrollIntoView?.({ block: 'end' })
+  }, [lineas, preguntar.isPending, preguntar.isError])
+
+  function pedir(historia: Linea[]) {
+    preguntar.mutate(
+      historia.map(({ rol: r, texto: t }) => ({ rol: r, texto: t })),
+      { onSuccess: (r) => setLineas((x) => [...x, { id: crypto.randomUUID(), rol: 'asistente', ...r }]) },
+    )
+  }
+  function enviar(pregunta: string) {
+    const limpio = pregunta.trim()
+    if (!limpio || preguntar.isPending) return
+    // Si la anterior falló, la nueva la reemplaza: no quedan dos seguidas sin respuesta.
+    const previas = lineas.at(-1)?.rol === 'persona' ? lineas.slice(0, -1) : lineas
+    const historia: Linea[] = [...previas, { id: crypto.randomUUID(), rol: 'persona', texto: limpio }]
+    setLineas(() => historia)
+    setTexto('')
+    pedir(historia)
+  }
+  function alTeclear(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    enviar(texto)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-1 flex-col gap-4 pb-4">
+        {lineas.length === 0 ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-cuerpo text-muted-foreground">Pregunta por un activo o cuéntame qué se dañó. Por ejemplo:</p>
+            {EJEMPLOS[rol].map((e) => (
+              <Boton key={e} variante="secundario" className="h-auto min-h-control py-1.5 text-left whitespace-normal" onClick={() => enviar(e)}>
+                {e}
+              </Boton>
+            ))}
+          </div>
+        ) : (
+          <ol className="flex flex-col gap-3" aria-live="polite" aria-label="Conversación">
+            {lineas.map((l) => (
+              <Burbuja key={l.id} linea={l} onIrse={onIrse} />
+            ))}
+          </ol>
+        )}
+        {preguntar.isPending && (
+          <p role="status" className="animate-pulse text-cuerpo text-muted-foreground motion-reduce:animate-none">
+            Buscando…
+          </p>
+        )}
+        {preguntar.isError && (
+          <Aviso tono="error" titulo={mensajeDeError(preguntar.error)} accion={<Boton variante="secundario" onClick={() => pedir(lineas)}>Reintentar</Boton>} />
+        )}
+      </div>
+      <form
+        className="sticky -bottom-4 -mx-4 flex flex-col gap-1.5 border-t bg-popover px-4 py-3 md:-bottom-5 md:-mx-5 md:px-5"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          enviar(texto)
+        }}
+      >
+        <div className="flex items-end gap-separacion">
+          <Textarea
+            aria-label="Escribe tu mensaje"
+            placeholder="Escribe tu mensaje"
+            rows={1}
+            maxLength={MAX_TEXTO}
+            value={texto}
+            className="max-h-32 min-h-control flex-1 resize-none bg-card py-2 text-base md:text-sm"
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={alTeclear}
+          />
+          <Boton type="submit" soloIcono icono={<SendHorizontal />} aria-label="Enviar" disabled={!texto.trim() || preguntar.isPending} />
+        </div>
+        <p className="text-etiqueta font-normal text-muted-foreground">Puede equivocarse: revisa lo importante. No escribas datos de pacientes.</p>
+      </form>
+      <div ref={final} />
+    </div>
+  )
+}
+
+/** Botón de la cabecera y su panel. Sin servicio en el servidor no se pinta nada. */
+export function Asistente() {
+  const disponible = useAsistenteDisponible()
+  const rol = useRol()
+  const [abierto, setAbierto] = useState(false)
+  const [lineas, setLineas] = useState<Linea[]>([])
+  if (!disponible || !rol) return null
+  return (
+    <>
+      <Boton variante="fantasma" soloIcono icono={<MessageCircle />} aria-label="Asistente" onClick={() => setAbierto(true)} />
+      <Dialogo abierto={abierto} onAbiertoChange={setAbierto} titulo="Asistente" forma="lateral" className={cn('max-md:h-[85dvh]')}>
+        <Chat rol={rol} lineas={lineas} setLineas={setLineas} onIrse={() => setAbierto(false)} />
+      </Dialogo>
+    </>
+  )
+}

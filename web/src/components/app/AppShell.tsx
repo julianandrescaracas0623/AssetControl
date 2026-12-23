@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, type NavigationType } from 'react-router'
 
 import { DatosFicticios } from '@/components/app/DatosFicticios'
+import { Asistente } from '@/components/app/Asistente'
 import { GlobalSearch } from '@/components/app/GlobalSearch'
 import { Logo } from '@/components/app/Logo'
 import { entradaDeRuta, migasDeRuta, navDeRol } from '@/components/app/app-nav'
@@ -353,6 +354,7 @@ function Cabecera({ pathname, onBuscar }: { pathname: string; onBuscar: () => vo
       <Migas />
       <div className="flex-1" />
       <BotonBuscar onAbrir={onBuscar} />
+      <Asistente />
       <MenuUsuario />
     </header>
   )

@@ -196,6 +196,32 @@ export async function pedirConEstado<R extends Ruta, M extends MetodoDe<R>>(
   }
 }
 
+/**
+ * El asistente (spec 033) es otro servicio en el mismo dominio, con la misma forma de error.
+ * Con `cuerpo` es POST. Donde no está desplegado, la ruta devuelve la página de la web: como no
+ * es JSON, cuenta como `sin_conexion`.
+ */
+export async function pedirAgente<T>(ruta: '/estado' | '/mensajes', espera: number, { token, cuerpo }: { token?: string; cuerpo?: unknown } = {}): Promise<T> {
+  let respuesta: Response
+  try {
+    respuesta = await fetch(`/agente${ruta}`, {
+      method: cuerpo === undefined ? 'GET' : 'POST',
+      headers: { Accept: 'application/json', ...(cuerpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      ...OPCIONES_FETCH,
+      signal: AbortSignal.timeout(espera),
+    })
+  } catch {
+    throw new ErrorApi(0, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+  if (!respuesta.ok) throw await aError(respuesta)
+  try {
+    return (await respuesta.json()) as T
+  } catch {
+    throw new ErrorApi(respuesta.status, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+}
+
 export interface Archivo {
   blob: Blob
   nombre: string
