@@ -1066,6 +1066,41 @@ def test_sesiones_responses(client, contrato_db):
         client.post(ver, data="x" * (AUTH_MAX_BODY_BYTES + 1), headers=admin),
     )
 
+    # Spec 027: contar por lugar.
+    def lote(body, headers=contador):
+        plantilla = "/sesiones/{id}/verificaciones/lote"
+        return check("post", plantilla, client.post(f"{ver}/lote", json=body, headers=headers))
+
+    cuerpo_l = {
+        "metodo": "lista",
+        "ubicacion_encontrada_id": sala_id,
+        "verificaciones": [
+            {"id": str(uuid.uuid4()), "activo_id": id_activo, "estado_fisico": "ok"}
+            for id_activo in (a1, baja, str(uuid.uuid4()))
+        ],
+    }
+    lote(cuerpo_l)
+    lote(cuerpo_l, headers=admin)
+    lote({**cuerpo_l, "metodo": "otro"})
+    lote(cuerpo_l, headers={})
+    lote({**cuerpo_l, "ubicacion_encontrada_id": str(uuid.uuid4())})
+    check(
+        "post",
+        "/sesiones/{id}/verificaciones/lote",
+        client.post(f"{ver}/lote", data="x" * (AUTH_MAX_BODY_BYTES + 1), headers=admin),
+    )
+    for headers in (admin, contador, {}):
+        check(
+            "get",
+            "/sesiones/{id}/lugares/{ubicacion_id}",
+            client.get(f"{ruta}/lugares/{sala_id}", headers=headers),
+        )
+    check(
+        "get",
+        "/sesiones/{id}/lugares/{ubicacion_id}",
+        client.get(f"{ruta}/lugares/{uuid.uuid4()}", headers=admin),
+    )
+
     # Spec 007: discrepancias y pendientes.
     a2 = activo(f"VC-{sufijo}")
     otra_sala = post("/ubicaciones", {"nombre": "Otra", "tipo": "sala", "padre_id": sede})
@@ -1195,6 +1230,9 @@ def test_sesiones_responses(client, contrato_db):
         check("get", plantilla, client.get(f"/sesiones/{otra}/informe/{formato}", headers=admin))
     cerrada = verificar({**cuerpo_v, "id": str(uuid.uuid4())})
     assert cerrada["error"]["code"] == "sesion_cerrada"
+    nuevo = {**cuerpo_l["verificaciones"][0], "id": str(uuid.uuid4())}
+    tarde = lote({**cuerpo_l, "verificaciones": [nuevo]})
+    assert tarde["error"]["code"] == "sesion_cerrada"
 
 
 def _jpeg() -> bytes:

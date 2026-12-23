@@ -384,6 +384,11 @@ export const api = {
   abrirSesion: (token: string, cuerpo: Esquemas['AbrirSesionBody']) => pedir('post', '/sesiones', { token, cuerpo }),
   verificar: (token: string, sesionId: string, cuerpo: Esquemas['VerificarBody']) =>
     pedir('post', '/sesiones/{id}/verificaciones', { token, cuerpo, parametros: { id: sesionId } }),
+  // Spec 027: contar por lugar.
+  verLugar: (token: string, sesionId: string, ubicacionId: string) =>
+    pedir('get', '/sesiones/{id}/lugares/{ubicacion_id}', { token, parametros: { id: sesionId, ubicacion_id: ubicacionId } }),
+  verificarLote: (token: string, sesionId: string, cuerpo: Esquemas['VerificarLoteBody']) =>
+    pedir('post', '/sesiones/{id}/verificaciones/lote', { token, cuerpo, parametros: { id: sesionId } }),
   // Spec 007: discrepancias (solo admin) y pendientes.
   listarDiscrepancias: (token: string, sesionId: string, estado: 'por_resolver' | 'resueltas' | 'todas') =>
     pedir('get', '/sesiones/{id}/discrepancias', { token, parametros: { id: sesionId }, consulta: { estado } }),

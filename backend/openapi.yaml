@@ -1385,6 +1385,74 @@ paths:
         "413":
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
 
+  /sesiones/{id}/verificaciones/lote:
+    post:
+      tags: [conteo]
+      operationId: verificarLote
+      summary: Guardar varios activos vistos en un lugar (ambos roles; idempotente por id)
+      description: >-
+        Las reglas de verificar un activo, con hasta 25 por petición. Un activo dado de
+        baja o inexistente sale en su resultado y no impide guardar los demás. El método
+        (lista o escaneo) queda en el evento de cada activo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerificarLoteBody" }
+      responses:
+        "200":
+          description: Un resultado por activo, en el orden pedido.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResultadosLote" }
+        "400":
+          description: Cuerpo no válido, algo repetido o la ubicación no es una sala o box activos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [solicitud_invalida, ubicacion_invalida]
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: La sesión no está abierta.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [sesion_cerrada]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /sesiones/{id}/lugares/{ubicacion_id}:
+    get:
+      tags: [conteo]
+      operationId: verLugar
+      summary: Los activos de un lugar y si ya se vieron en la sesión (ambos roles)
+      description: precio_compra solo llega al admin (P13).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: ubicacion_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: El lugar y sus activos, por código.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LugarConteo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /sesiones/{id}/discrepancias:
     get:
       tags: [conteo]
@@ -3840,6 +3908,81 @@ components:
         estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
         nota: { $ref: "#/components/schemas/NotaMotivo" }
         ocurrido_en: { type: [string, "null"], format: date-time, description: "Reloj del cliente, informativo." }
+    VerificarLoteBody:
+      type: object
+      required: [metodo, ubicacion_encontrada_id, verificaciones]
+      additionalProperties: false
+      properties:
+        metodo: { type: string, enum: [lista, escaneo], description: Cómo se contó. }
+        ubicacion_encontrada_id: { type: string, format: uuid, description: Lugar donde se está contando. }
+        ocurrido_en: { type: [string, "null"], format: date-time, description: "Reloj del cliente, informativo." }
+        verificaciones:
+          type: array
+          description: Entre 1 y 25, sin activos ni identificadores repetidos.
+          items:
+            type: object
+            required: [id, activo_id, estado_fisico]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid, description: Lo genera el cliente; reintentar con el mismo id no duplica. }
+              activo_id: { type: string, format: uuid }
+              ubicacion_encontrada_id: { type: string, format: uuid, description: Solo si se vio en otro lugar. }
+              estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
+              nota: { $ref: "#/components/schemas/NotaMotivo" }
+    ResultadosLote:
+      type: object
+      required: [resultados]
+      additionalProperties: false
+      properties:
+        resultados:
+          type: array
+          items:
+            type: object
+            required: [id, activo_id, resultado]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              activo_id: { type: string, format: uuid }
+              resultado: { type: string, enum: [guardada, ya_guardada, dado_de_baja, no_encontrado] }
+    ActivoDeLugar:
+      type: object
+      required: [id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado, foto_id, verificacion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        subtipo: { type: [string, "null"] }
+        marca: { type: [string, "null"] }
+        modelo: { type: [string, "null"] }
+        serial: { type: [string, "null"] }
+        categoria: { $ref: "#/components/schemas/Categoria" }
+        estado: { $ref: "#/components/schemas/EstadoActivo" }
+        foto_id: { type: [string, "null"], format: uuid }
+        precio_compra: { $ref: "#/components/schemas/Precio" }
+        verificacion:
+          oneOf:
+            - { $ref: "#/components/schemas/VistoEnSesion" }
+            - { type: "null" }
+    VistoEnSesion:
+      type: object
+      required: [id, estado_fisico, nota, ubicacion_encontrada, recibido_en]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
+        nota: { type: [string, "null"] }
+        ubicacion_encontrada: { $ref: "#/components/schemas/UbicacionRuta" }
+        recibido_en: { type: string, format: date-time }
+    LugarConteo:
+      type: object
+      required: [ubicacion, activos]
+      additionalProperties: false
+      properties:
+        ubicacion: { $ref: "#/components/schemas/UbicacionRuta" }
+        activos:
+          type: array
+          items: { $ref: "#/components/schemas/ActivoDeLugar" }
     ActivoConEstado:
       type: object
       required: [id, codigo, nombre, estado]

@@ -132,6 +132,8 @@ Reglas: R5, T6, constitución 5. Contribuye a: C1, C2.
 Alternos: mismo activo ya verificado en la sesión → se avisa y se permite una nueva verificación (la de mayor `seq` gana, R3); activo `dado_de_baja` → el servidor rechaza la verificación y no guarda nada; la app lo muestra como dado de baja (R5a, decisión del 2026-11-11). Si el activo se verificó antes de darse de baja en la misma sesión, esa verificación se conserva y cuenta como encontrado (R4).
 Reglas: R2, R3, R5a, ADR-003, `ocurrido_en` informativo; `precio_al_contar` lo copia el servidor y no se devuelve al contador (P13). Contribuye a: C1, C3.
 
+**CU-VER-01b Contar un lugar (spec 027).** Actor: contador/admin. Pre: sesión `abierta`. 1. Elige el lugar y ve lo que debería haber. 2. Toca lo que ve, o escanea de seguido. 3. Guarda todo junto y ve qué faltó. Contribuye a: C1, C3.
+
 **CU-VER-02 Verificar en otra ubicación.** Actor: igual. Igual que CU-VER-01 pero la ubicación encontrada difiere de la esperada.
 1. La app lo detecta y pide confirmar la ubicación real (selector). 2. Se guarda como **observación**: el activo no cambia de ubicación. 3. Aparece en discrepancias (M6).
 Reglas: R6. Contribuye a: C1, C3.

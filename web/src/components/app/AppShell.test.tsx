@@ -327,7 +327,7 @@ describe('AppShell del contador (spec 020, T3)', () => {
     expect(enlaces.sort()).toEqual([...MENU_CONTADOR].sort())
     for (const ajena of SOLO_ADMIN) expect(within(nav).queryByRole('link', { name: ajena })).toBeNull()
     for (const grupo of ['Finanzas', 'Ajustes']) expect(within(nav).queryByText(grupo)).toBeNull()
-    expect(within(nav).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/escanear')
+    expect(within(nav).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/lugar')
     expect(within(nav).getByRole('link', { name: 'Activos' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -361,7 +361,7 @@ describe('AppShell del contador (spec 020, T3)', () => {
     await screen.findByRole('button', { name: 'Mostrar u ocultar el menú' })
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar u ocultar el menú' }))
     const menu = await screen.findByRole('dialog', { name: 'Menú de navegación' })
-    expect(within(menu).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/escanear')
+    expect(within(menu).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/lugar')
     expect(within(menu).queryByRole('link', { name: 'Ir a contar' })).toBeNull()
     expect(within(menu).queryByRole('link', { name: 'Usuarios' })).toBeNull()
   })

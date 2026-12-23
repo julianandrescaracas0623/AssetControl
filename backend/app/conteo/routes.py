@@ -14,7 +14,7 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from flask.typing import ResponseReturnValue
 
 from app.auth.decorators import current_session, current_user, require_auth, require_role
-from app.conteo import cierre, discrepancias, exportar, service, verificaciones
+from app.conteo import cierre, discrepancias, exportar, lugar, service, verificaciones
 from app.empresa import service as empresa_service
 from app.errors import error_response
 from app.fotos.almacen import EXTENSION_KEY
@@ -104,6 +104,34 @@ def ultima_verificacion(id: uuid.UUID) -> ResponseReturnValue:  # noqa: A002
         else None
     )
     return jsonify(verificacion=vista)
+
+
+# --- Spec 027: contar por lugar (ambos roles; el precio, solo admin) ----------------------
+
+
+@bp.get("/<uuid:id>/lugares/<uuid:ubicacion_id>")
+@require_auth
+def ver_lugar(id: uuid.UUID, ubicacion_id: uuid.UUID) -> ResponseReturnValue:  # noqa: A002
+    try:
+        return jsonify(lugar.lugar(current_session(), id, ubicacion_id, con_precio=_es_admin()))
+    except service.ErrorConteo as exc:
+        return _error(exc)
+
+
+@bp.post("/<uuid:id>/verificaciones/lote")
+@require_auth
+def verificar_lote(id: uuid.UUID) -> ResponseReturnValue:  # noqa: A002 - nombre del contrato
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error_response(400, "solicitud_invalida", "La solicitud no es válida.")
+    try:
+        metodo, datos = lugar.datos_de_lote(body)
+        resultados = lugar.verificar_lote(
+            current_session(), id, metodo, datos, current_user().usuario_id
+        )
+    except service.ErrorConteo as exc:
+        return _error(exc)
+    return jsonify(resultados=resultados)
 
 
 # --- Spec 007: discrepancias (resolver, solo admin) y pendientes (ambos) -----------------

@@ -653,6 +653,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sesiones/{id}/verificaciones/lote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Guardar varios activos vistos en un lugar (ambos roles; idempotente por id)
+         * @description Las reglas de verificar un activo, con hasta 25 por petición. Un activo dado de baja o inexistente sale en su resultado y no impide guardar los demás. El método (lista o escaneo) queda en el evento de cada activo.
+         */
+        post: operations["verificarLote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sesiones/{id}/lugares/{ubicacion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Los activos de un lugar y si ya se vieron en la sesión (ambos roles)
+         * @description precio_compra solo llega al admin (P13).
+         */
+        get: operations["verLugar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sesiones/{id}/discrepancias": {
         parameters: {
             query?: never;
@@ -1872,6 +1912,79 @@ export interface components {
              * @description Reloj del cliente, informativo.
              */
             ocurrido_en?: string | null;
+        };
+        VerificarLoteBody: {
+            /**
+             * @description Cómo se contó.
+             * @enum {string}
+             */
+            metodo: "lista" | "escaneo";
+            /**
+             * Format: uuid
+             * @description Lugar donde se está contando.
+             */
+            ubicacion_encontrada_id: string;
+            /**
+             * Format: date-time
+             * @description Reloj del cliente, informativo.
+             */
+            ocurrido_en?: string | null;
+            /** @description Entre 1 y 25, sin activos ni identificadores repetidos. */
+            verificaciones: {
+                /**
+                 * Format: uuid
+                 * @description Lo genera el cliente; reintentar con el mismo id no duplica.
+                 */
+                id: string;
+                /** Format: uuid */
+                activo_id: string;
+                /**
+                 * Format: uuid
+                 * @description Solo si se vio en otro lugar.
+                 */
+                ubicacion_encontrada_id?: string;
+                estado_fisico: components["schemas"]["EstadoFisico"];
+                nota?: components["schemas"]["NotaMotivo"];
+            }[];
+        };
+        ResultadosLote: {
+            resultados: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                activo_id: string;
+                /** @enum {string} */
+                resultado: "guardada" | "ya_guardada" | "dado_de_baja" | "no_encontrado";
+            }[];
+        };
+        ActivoDeLugar: {
+            /** Format: uuid */
+            id: string;
+            codigo: string;
+            nombre: string;
+            subtipo: string | null;
+            marca: string | null;
+            modelo: string | null;
+            serial: string | null;
+            categoria: components["schemas"]["Categoria"];
+            estado: components["schemas"]["EstadoActivo"];
+            /** Format: uuid */
+            foto_id: string | null;
+            precio_compra?: components["schemas"]["Precio"];
+            verificacion: components["schemas"]["VistoEnSesion"] | null;
+        };
+        VistoEnSesion: {
+            /** Format: uuid */
+            id: string;
+            estado_fisico: components["schemas"]["EstadoFisico"];
+            nota: string | null;
+            ubicacion_encontrada: components["schemas"]["UbicacionRuta"];
+            /** Format: date-time */
+            recibido_en: string;
+        };
+        LugarConteo: {
+            ubicacion: components["schemas"]["UbicacionRuta"];
+            activos: components["schemas"]["ActivoDeLugar"][];
         };
         ActivoConEstado: {
             /** Format: uuid */
@@ -3842,6 +3955,80 @@ export interface operations {
                 };
             };
             413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    verificarLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificarLoteBody"];
+            };
+        };
+        responses: {
+            /** @description Un resultado por activo, en el orden pedido. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadosLote"];
+                };
+            };
+            /** @description Cuerpo no válido, algo repetido o la ubicación no es una sala o box activos. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description La sesión no está abierta. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    verLugar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+                ubicacion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El lugar y sus activos, por código. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LugarConteo"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
         };
     };
     listarDiscrepancias: {

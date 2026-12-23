@@ -200,7 +200,7 @@ describe('Inicio y /contar según el dispositivo (R10, R11; req. 9, 11)', () => 
     const router = abrirCon('/', 'contador', { escritorio: true })
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'))
     const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
-    expect(within(nav).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/escanear')
+    expect(within(nav).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/lugar')
     expect(await screen.findByRole('progressbar', { name: 'Avance del conteo' })).toBeTruthy()
     expect(await screen.findByRole('region', { name: 'Activos hoy' })).toBeTruthy()
     expect(screen.queryByRole('heading', { level: 1, name: 'Resumen' })).toBeNull()

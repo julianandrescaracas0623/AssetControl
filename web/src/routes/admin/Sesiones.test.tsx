@@ -212,7 +212,7 @@ describe('Contar dentro de la sesión (spec 015, T9)', () => {
     abrirEn('/admin/sesiones', 'escritorio')
     const enCurso = await screen.findByRole('region', { name: 'En curso' })
     expect(within(enCurso).getByRole('link', { name: 'Ver avance' }).getAttribute('href')).toBe(`/app/sesiones/${SESION}`)
-    expect(within(enCurso).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/escanear')
+    expect(within(enCurso).getByRole('link', { name: 'Contar' }).getAttribute('href')).toBe('/contar/lugar')
     expect(within(enCurso).getAllByRole('link')).toHaveLength(2)
   })
 
@@ -225,11 +225,11 @@ describe('Contar dentro de la sesión (spec 015, T9)', () => {
   it('el detalle de la abierta ofrece «Contar esta sesión» y el conteo vuelve a la sesión', async () => {
     const { router } = abrirEn(`/admin/sesiones/${SESION}`, 'escritorio')
     const contar = await screen.findByRole('link', { name: 'Contar esta sesión' })
-    expect(contar.getAttribute('href')).toBe('/contar/escanear')
+    expect(contar.getAttribute('href')).toBe('/contar/lugar')
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeTruthy()
     fireEvent.click(contar)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/contar/escanear'))
-    const volver = await screen.findByRole('link', { name: 'Volver a la sesión' })
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/contar\/lugar\/.+/))
+    const volver = await screen.findByRole('link', { name: 'Salir del conteo' })
     expect(volver.getAttribute('href')).toBe(`/app/sesiones/${SESION}`)
     expect(screen.queryByRole('link', { name: 'Inicio del conteo' })).toBeNull()
     fireEvent.click(volver)

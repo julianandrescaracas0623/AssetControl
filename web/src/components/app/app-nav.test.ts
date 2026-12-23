@@ -11,7 +11,7 @@ describe('APP_NAV por rol', () => {
   it('el contador ve exactamente Inicio, Contar, Activos, Registrar activo, Sesiones y Discrepancias (R4)', () => {
     expect(titulos('contador').sort()).toEqual(['Activos', 'Contar', 'Discrepancias', 'Inicio', 'Registrar activo', 'Sesiones'].sort())
     const contar = navDeRol('contador').flatMap((g) => g.items).find((i) => i.titulo === 'Contar')
-    expect(contar?.ruta).toBe('/contar/escanear')
+    expect(contar?.ruta).toBe('/contar/lugar')
   })
 
   it('el contador no tiene grupos vacíos ni entradas del admin', () => {

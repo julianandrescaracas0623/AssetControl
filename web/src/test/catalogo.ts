@@ -560,6 +560,57 @@ export function crearCatalogo(
         return json(200, { resultados })
       }
     }
+    // Spec 027: contar por lugar.
+    const lug = ruta0.match(/^\/api\/sesiones\/([0-9a-f-]{36})\/(?:lugares\/([0-9a-f-]{36})|verificaciones\/lote)$/)
+    if (lug) {
+      const sesion = sesiones.find((x) => x.id === lug[1])
+      if (!sesion || (lug[2] && !ruta(lug[2]))) return errorApi(404, 'no_encontrado', 'El recurso no existe.')
+      if (lug[2]) {
+        const vigentes = vigentesDe(sesion.id)
+        const lista = activos
+          .filter((a) => a.ubicacion.id === lug[2] && a.estado !== 'dado_de_baja')
+          .map((a) => {
+            const v = vigentes.get(a.id)
+            const { id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado, precio_compra } = a
+            return {
+              ...{ id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado },
+              foto_id: principales.get(a.id)?.id ?? null,
+              ...(conPrecios ? { precio_compra } : {}),
+              verificacion: v
+                ? { id: v.id, estado_fisico: v.estado_fisico, nota: v.nota, ubicacion_encontrada: v.ubicacion_encontrada, recibido_en: v.recibido_en }
+                : null,
+            }
+          })
+        return json(200, { ubicacion: { id: lug[2], ruta: ruta(lug[2]) }, activos: lista })
+      }
+      const b = cuerpo(init) as unknown as { ubicacion_encontrada_id: string; metodo: string; verificaciones: Record<string, string>[] }
+      if (sesion.estado !== 'abierta') return errorApi(409, 'sesion_cerrada', 'La sesión se cerró: esta verificación no se guardó.')
+      const resultados = b.verificaciones.map((i) => {
+        const a = activos.find((x) => x.id === i.activo_id)
+        const salida = (resultado: string) => ({ id: i.id, activo_id: i.activo_id, resultado })
+        if (verificaciones.some((v) => v.id === i.id)) return salida('ya_guardada')
+        if (!a) return salida('no_encontrado')
+        if (a.estado === 'dado_de_baja') return salida('dado_de_baja')
+        const { ubicacion_encontrada_id: encontrada = b.ubicacion_encontrada_id } = i
+        verificaciones.push({
+          id: i.id,
+          sesion_id: sesion.id,
+          activo: { id: a.id, codigo: a.codigo, nombre: a.nombre },
+          ubicacion_esperada: { id: a.ubicacion.id, ruta: a.ubicacion.ruta },
+          ubicacion_encontrada: { id: encontrada, ruta: ruta(encontrada) },
+          estado_fisico: i.estado_fisico as Verificacion['estado_fisico'],
+          nota: i.nota ?? null,
+          verificado_por: { id: '00000000-0000-4000-8000-00000000000b', nombre: rol === 'admin' ? 'Ana Torres' : 'Luis Pérez' },
+          ocurrido_en: null,
+          recibido_en: '2026-11-14T15:44:00+00:00',
+          foto_id: null,
+          seq: verificaciones.length + 1,
+          precio_al_contar: a.precio_compra,
+        })
+        return salida('guardada')
+      })
+      return json(200, { resultados })
+    }
     const ses = ruta0.match(/^\/api\/sesiones\/([0-9a-f-]{36})(\/verificaciones)?$/)
     if (ses) {
       const sesion = sesiones.find((x) => x.id === ses[1])

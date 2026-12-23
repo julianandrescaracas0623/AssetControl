@@ -43,7 +43,7 @@ const SOLO_ADMIN: readonly Rol[] = ['admin']
 const SOLO_CONTADOR: readonly Rol[] = ['contador']
 
 /** Entrada «Contar» del contador: abre el espacio de conteo, fuera del marco. */
-export const RUTA_CONTAR = '/contar/escanear'
+export const RUTA_CONTAR = '/contar/lugar'
 
 export const APP_NAV: AppNavGrupo[] = [
   { titulo: 'General', items: [{ titulo: 'Inicio', ruta: RAIZ_APP, icono: House, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 010' }] },

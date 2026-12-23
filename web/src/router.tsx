@@ -18,6 +18,7 @@ import Valor from './routes/admin/Valor'
 import Escanear from './routes/contar/Escanear'
 import EspacioConteo from './routes/contar/Escritorio'
 import Escribir from './routes/contar/Escribir'
+import Lugar, { LugarSiguiente } from './routes/contar/Lugar'
 import Verificar from './routes/contar/Verificar'
 import { AliasAdmin, AltaConteo, HistorialConteo, InicioApp, InicioConteo, PendientesConteo } from './routes/app/rutasApp'
 import InicioPorRol from './routes/InicioPorRol'
@@ -134,6 +135,9 @@ export const routes: RouteObject[] = [
                       { path: 'activo/:codigo', element: <Verificar /> },
                     ],
                   },
+                  // Spec 027: contar por lugar, en el teléfono y en el computador.
+                  { path: 'lugar', element: <LugarSiguiente /> },
+                  { path: 'lugar/:id', element: <Lugar /> },
                   { path: 'activo/:codigo/historial', element: <HistorialConteo /> },
                   { path: 'nuevo', element: <AltaConteo /> },
                   { path: 'pendientes', element: <PendientesConteo /> },
