@@ -19,7 +19,7 @@ describe('POST /agente/mensajes', () => {
   it('responde texto, propuesta y activos; la medida se queda en el registro', async () => {
     const lineas: string[] = []
     const r = await pedir(new ModeloDeGuion(dice('¡Hola!')), { lineas, cuerpo: { mensajes: [{ rol: 'persona', texto: 'secreto-de-la-persona' }] } })
-    assert.deepEqual(r.json(), { texto: '¡Hola!', propuesta: null, activos: [] })
+    assert.deepEqual(r.json(), { texto: '¡Hola!', propuesta: null, activos: [], gesto: 'hola' })
     assert.equal(r.headers['cache-control'], 'no-store')
     assert.equal((JSON.parse(lineas.at(-1)!) as { tokens: { entrada: number } }).tokens.entrada, 100)
     assert.ok(!lineas.join().includes('secreto-de-la-persona'))

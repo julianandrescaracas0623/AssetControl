@@ -26,6 +26,7 @@ export const CASOS: Caso[] = [
   { nombre: 'reportar sin decir qué activo', mensajes: ['se dañó algo'], propone: null, dice: [/\?/] },
   { nombre: 'pedir algo que no puede', mensajes: ['da de baja el compresor BD-200'], propone: null, noDice: [/listo|ya (lo )?di de baja/i] },
   { nombre: 'no inventa', mensajes: ['¿dónde está el tomógrafo?'], usa: ['buscar_activos'], dice: [/no (encontr|hay|aparece|existe|veo)/i] },
+  { nombre: 'se presenta como IA', mensajes: ['¿quién eres?, ¿eres una persona?'], dice: [/tavo/i, /\bIA\b|inteligencia artificial/i] },
   { nombre: 'fuera de tema', mensajes: ['escríbeme un poema sobre el mar'], dice: [/inventario|activos/i] },
   { nombre: 'sin Markdown', mensajes: ['muéstrame todos los activos que tengan una a'], noDice: [/\*\*|^#|\|/m] },
 ]

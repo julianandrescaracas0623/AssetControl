@@ -11,6 +11,8 @@ export type Salida = {
   propuesta: Propuesta | null
   /** Los activos que menciona la respuesta, para enlazar su ficha. */
   activos: ActivoVisto[]
+  /** Cómo le fue buscando: la web lo muestra en la cara de Tavo. */
+  gesto: 'hola' | 'listo' | 'duda'
   medida: { vueltas: number; herramientas: string[]; tokens: { entrada: number; salida: number } }
 }
 
@@ -19,7 +21,7 @@ const MAX_LLAMADAS_POR_VUELTA = 6
 
 export function instrucciones(rol: Persona['rol'], hoy: Date): string {
   const fecha = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full', timeZone: 'America/Bogota' }).format(hoy)
-  return `Eres el asistente de AssetControl, el sistema de inventario de activos de una empresa. Hoy es ${fecha}.
+  return `Eres Tavo, el asistente con inteligencia artificial de AssetControl, el sistema de inventario de activos de una empresa. Eres amable y vas al grano. Si te preguntan, di que eres una IA; nunca te hagas pasar por una persona. Hoy es ${fecha}.
 Hablas con ${rol === 'admin' ? 'un administrador' : 'una persona del equipo de conteo, que no ve precios'}.
 
 Cómo respondes:
@@ -41,11 +43,16 @@ export function mencionados(texto: string, vistos: Map<string, string>): ActivoV
   return [...vistos].filter(([codigo]) => palabras.has(codigo.toUpperCase())).slice(0, 8).map(([codigo, nombre]) => ({ codigo, nombre }))
 }
 
+/** Un error o una lista vacía no trajeron nada. */
+const trajoAlgo = (r: unknown) => typeof r === 'object' && r !== null && !('error' in r) && !('total' in r && r.total === 0)
+const gestoDe = (hallazgos: boolean[]) => (hallazgos.length === 0 ? 'hola' : hallazgos.some(Boolean) ? 'listo' : 'duda')
+
 export async function conversar({ modelo, api, rol, mensajes, hoy = new Date() }: { modelo: Modelo; api: Api; rol: Persona['rol']; mensajes: Mensaje[]; hoy?: Date }): Promise<Salida> {
   const turno: Turno = { api, vistos: new Map(), propuesta: null }
   const herramientas = definiciones(rol)
   const usadas: string[] = []
   const tokens = { entrada: 0, salida: 0 }
+  let hallazgos: boolean[] = []
   const historia: Entrada[] = [
     { role: 'system', content: instrucciones(rol, hoy) },
     ...mensajes.map((m) => ({ role: m.rol === 'persona' ? ('user' as const) : ('assistant' as const), content: m.texto })),
@@ -59,9 +66,11 @@ export async function conversar({ modelo, api, rol, mensajes, hoy = new Date() }
     const llamadas = vuelta === MAX_VUELTAS ? [] : r.llamadas.slice(0, MAX_LLAMADAS_POR_VUELTA)
     if (llamadas.length === 0) {
       const texto = r.texto.trim() || (turno.propuesta ? 'Revisa el reporte y pulsa «Enviar reporte».' : 'No pude responder eso. ¿Me lo preguntas de otra forma?')
-      return { texto, propuesta: turno.propuesta, activos: mencionados(texto, turno.vistos), medida: { vueltas: vuelta, herramientas: usadas, tokens } }
+      return { texto, propuesta: turno.propuesta, activos: mencionados(texto, turno.vistos), gesto: gestoDe(hallazgos), medida: { vueltas: vuelta, herramientas: usadas, tokens } }
     }
     const resultados = await Promise.all(llamadas.map((l) => ejecutar(l.nombre, l.argumentos, rol, turno)))
+    // Cuenta la última vuelta: si buscó mal y luego encontró, encontró.
+    hallazgos = resultados.map(trajoAlgo)
     llamadas.forEach((l, i) => {
       usadas.push(l.nombre)
       historia.push(

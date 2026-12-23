@@ -1,4 +1,4 @@
-# Asistente de AssetControl
+# Tavo, el asistente de AssetControl
 
 Servicio en Node.js 24 y TypeScript que responde preguntas sobre el inventario con un modelo de IA. El porqué está en [ADR-005](../docs/adr/ADR-005-asistente-en-node.md); las reglas, en la [spec 033](../specs/033-asistente/spec.md).
 
@@ -19,7 +19,7 @@ cp .env.example .env      # pon XAI_API_KEY; el archivo está fuera de git
 npm run dev               # http://localhost:5100/agente/estado
 ```
 
-Con la API de Flask en el puerto 5000 y `npm run dev` en `web/`, el botón «Asistente» aparece en la cabecera.
+Con la API de Flask en el puerto 5000 y `npm run dev` en `web/`, el botón «Tavo» aparece en la cabecera.
 
 ```bash
 npm test                  # modelo de mentira: no gasta

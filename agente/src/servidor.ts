@@ -22,9 +22,9 @@ const MENSAJES = {
   solicitud_invalida: [400, 'El mensaje no es válido. Escribe hasta 1.000 letras.'],
   no_autenticado: [401, 'Debes iniciar sesión.'],
   prohibido: [403, 'No tienes permiso para esta acción.'],
-  tope_diario: [429, 'Se acabaron los mensajes del asistente por hoy. Vuelve mañana.'],
-  asistente_no_disponible: [503, 'El asistente no está disponible.'],
-  asistente_sin_respuesta: [502, 'El asistente no pudo responder. Inténtalo de nuevo.'],
+  tope_diario: [429, 'Se acabaron los mensajes de Tavo por hoy. Vuelve mañana.'],
+  asistente_no_disponible: [503, 'Tavo no está disponible.'],
+  asistente_sin_respuesta: [502, 'Tavo no pudo responder. Inténtalo de nuevo.'],
 } as const
 
 const fallar = (reply: FastifyReply, code: keyof typeof MENSAJES) => reply.code(MENSAJES[code][0]).send({ error: { code, message: MENSAJES[code][1], request_id: String(reply.request.id) } })

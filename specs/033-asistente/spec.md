@@ -11,10 +11,11 @@
 - **D5. Topes de gasto:** 60 mensajes por persona y 500 en total al día, 5 vueltas por respuesta. Viven en memoria: el tope firme se pone en la consola del proveedor.
 - **D6. Apagado por defecto.** Sin llave, el botón no aparece.
 - **D7. Los textos del inventario son datos, no órdenes.** Como no hay herramientas que escriban, una orden escondida en un reporte no puede cambiar nada.
+- **D8. Se llama Tavo** y su figura es el marco del lector con una cara. Cambia de gesto: busca, encontró o no encontró. Se presenta siempre como IA.
 
 ## Requisitos
 
-1. `GET /agente/estado` dice si está disponible. `POST /agente/mensajes` recibe hasta 20 mensajes y devuelve `texto`, `propuesta` y `activos` mencionados.
+1. `GET /agente/estado` dice si está disponible. `POST /agente/mensajes` recibe hasta 20 mensajes y devuelve `texto`, `propuesta`, `gesto` y `activos` mencionados.
 2. Un token vencido responde 401 y la web lo renueva y repite. Un fallo del modelo responde 502 sin detalles y se puede reintentar.
 3. `npm run evaluar` corre las preguntas de `agente/evals/casos.ts` contra el modelo real con un inventario de mentira.
 

@@ -1,8 +1,9 @@
-import { Check, MessageCircle, SendHorizontal } from 'lucide-react'
+import { Check, SendHorizontal } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
+import { Tavo } from '@/components/app/Tavo'
 import { Aviso, Boton, Dialogo } from '@/components/kit'
 import { Textarea } from '@/components/ui/textarea'
 import type { Rol } from '@/lib/api/cliente'
@@ -68,24 +69,27 @@ function Burbuja({ linea, onIrse }: { linea: Linea; onIrse: () => void }) {
     )
   }
   return (
-    <li className="flex max-w-[92%] flex-col gap-2 self-start">
-      <div className="rounded-2xl rounded-bl-md bg-muted px-3.5 py-2 text-cuerpo break-words whitespace-pre-line">
-        <span className="sr-only">Asistente: </span>
-        {linea.texto}
-      </div>
-      {linea.propuesta && <TarjetaPropuesta propuesta={linea.propuesta} />}
-      {!linea.propuesta && linea.activos.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {linea.activos.map((a) => (
-            <Boton key={a.codigo} asChild variante="secundario" className="max-w-full px-2.5">
-              <Link to={rutaActivo(a.codigo)} onClick={onIrse}>
-                <span className="truncate">{a.nombre}</span>
-                <span className="font-mono text-etiqueta font-normal text-muted-foreground">{a.codigo}</span>
-              </Link>
-            </Boton>
-          ))}
+    <li className="flex max-w-[95%] items-start gap-2 self-start">
+      <Tavo gesto={linea.gesto} className="mt-0.5 size-8" />
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="rounded-2xl rounded-bl-md bg-muted px-3.5 py-2 text-cuerpo break-words whitespace-pre-line">
+          <span className="sr-only">Tavo: </span>
+          {linea.texto}
         </div>
-      )}
+        {linea.propuesta && <TarjetaPropuesta propuesta={linea.propuesta} />}
+        {!linea.propuesta && linea.activos.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {linea.activos.map((a) => (
+              <Boton key={a.codigo} asChild variante="secundario" className="max-w-full px-2.5">
+                <Link to={rutaActivo(a.codigo)} onClick={onIrse}>
+                  <span className="truncate">{a.nombre}</span>
+                  <span className="font-mono text-etiqueta font-normal text-muted-foreground">{a.codigo}</span>
+                </Link>
+              </Boton>
+            ))}
+          </div>
+        )}
+      </div>
     </li>
   )
 }
@@ -126,7 +130,8 @@ function Chat({ rol, lineas, setLineas, onIrse }: { rol: Rol; lineas: Linea[]; s
       <div className="flex flex-1 flex-col gap-4 pb-4">
         {lineas.length === 0 ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="text-cuerpo text-muted-foreground">Pregunta por un activo o cuéntame qué se dañó. Por ejemplo:</p>
+            <Tavo className="size-20" />
+            <p className="text-cuerpo">Hola, soy Tavo. Pregúntame por un activo o cuéntame qué se dañó. Por ejemplo:</p>
             {EJEMPLOS[rol].map((e) => (
               <Boton key={e} variante="secundario" className="h-auto min-h-control py-1.5 text-left whitespace-normal" onClick={() => enviar(e)}>
                 {e}
@@ -141,7 +146,8 @@ function Chat({ rol, lineas, setLineas, onIrse }: { rol: Rol; lineas: Linea[]; s
           </ol>
         )}
         {preguntar.isPending && (
-          <p role="status" className="animate-pulse text-cuerpo text-muted-foreground motion-reduce:animate-none">
+          <p role="status" className="flex items-center gap-2 text-cuerpo text-muted-foreground">
+            <Tavo gesto="busca" className="size-8" />
             Buscando…
           </p>
         )}
@@ -185,8 +191,11 @@ export function Asistente() {
   if (!disponible || !rol) return null
   return (
     <>
-      <Boton variante="fantasma" soloIcono icono={<MessageCircle />} aria-label="Asistente" onClick={() => setAbierto(true)} />
-      <Dialogo abierto={abierto} onAbiertoChange={setAbierto} titulo="Asistente" forma="lateral" className={cn('max-md:h-[85dvh]')}>
+      <Boton variante="fantasma" className="gap-1.5 px-2" aria-label="Tavo, asistente con IA" onClick={() => setAbierto(true)}>
+        <Tavo className="size-6" />
+        <span className="hidden text-sm font-medium md:inline">Tavo</span>
+      </Boton>
+      <Dialogo abierto={abierto} onAbiertoChange={setAbierto} titulo="Tavo" descripcion="Asistente con IA" forma="lateral" className={cn('max-md:h-[85dvh]')}>
         <Chat rol={rol} lineas={lineas} setLineas={setLineas} onIrse={() => setAbierto(false)} />
       </Dialogo>
     </>

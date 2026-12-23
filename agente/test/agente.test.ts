@@ -38,6 +38,14 @@ describe('el ciclo del agente', () => {
     assert.deepEqual(modelo.recibido.at(-1)?.herramientas, [])
   })
 
+  it('el gesto dice cómo le fue en la última búsqueda', async () => {
+    const nada = pide('buscar_activos', { texto: 'tomógrafo' })
+    const algo = pide('buscar_activos', { texto: 'autoclave' })
+    assert.equal((await hablar(new ModeloDeGuion(dice('¡Hola!')), 'hola')).gesto, 'hola')
+    assert.equal((await hablar(new ModeloDeGuion(nada, dice('No hay.')), 'x')).gesto, 'duda')
+    assert.equal((await hablar(new ModeloDeGuion(nada, algo, dice('Aquí.')), 'x')).gesto, 'listo')
+  })
+
   it('si el modelo no dice nada, hay una frase', async () => {
     assert.match((await hablar(new ModeloDeGuion(dice('  ')), 'hola')).texto, /otra forma/)
   })

@@ -36,8 +36,8 @@ function abrir(respuestas: (RespuestaAsistente | Response)[], { rol = 'admin' as
   return { f, cuerpos }
 }
 const abrirPanel = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Asistente' }))
-  return screen.findByRole('dialog', { name: 'Asistente' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Tavo, asistente con IA' }))
+  return screen.findByRole('dialog', { name: 'Tavo' })
 }
 function escribir(panel: HTMLElement, texto: string) {
   const campo = within(panel).getByRole('textbox', { name: 'Escribe tu mensaje' })
@@ -48,12 +48,13 @@ function escribir(panel: HTMLElement, texto: string) {
 describe('Asistente', () => {
   it('pregunta con toda la conversación y enlaza los activos', async () => {
     const { cuerpos } = abrir([
-      { texto: 'La Autoclave (BD-100) está en Box 2.', propuesta: null, activos: [{ codigo: 'BD-100', nombre: 'Autoclave' }] },
-      { texto: 'Está activa.', propuesta: null, activos: [] },
+      { texto: 'La Autoclave (BD-100) está en Box 2.', propuesta: null, gesto: 'listo', activos: [{ codigo: 'BD-100', nombre: 'Autoclave' }] },
+      { texto: 'Está activa.', propuesta: null, gesto: 'hola', activos: [] },
     ])
     const panel = await abrirPanel()
     escribir(panel, '¿dónde está la autoclave?')
     expect(await within(panel).findByText('La Autoclave (BD-100) está en Box 2.')).toBeTruthy()
+    expect(panel.querySelector('li [data-gesto]')?.getAttribute('data-gesto')).toBe('listo')
     expect(within(panel).getByRole('link', { name: /Autoclave/ }).getAttribute('href')).toBe('/app/activos/BD-100')
     escribir(panel, '¿y funciona?')
     expect(await within(panel).findByText('Está activa.')).toBeTruthy()
@@ -67,7 +68,7 @@ describe('Asistente', () => {
   })
 
   it('un reporte solo se envía al confirmarlo', async () => {
-    const { cuerpos } = abrir([{ texto: 'Revisa y envía.', propuesta: PROPUESTA, activos: [] }], { rol: 'contador' })
+    const { cuerpos } = abrir([{ texto: 'Revisa y envía.', propuesta: PROPUESTA, gesto: 'hola', activos: [] }], { rol: 'contador' })
     const panel = await abrirPanel()
     escribir(panel, 'la autoclave bota agua')
     const enviar = await within(panel).findByRole('button', { name: 'Enviar reporte' })
@@ -78,7 +79,7 @@ describe('Asistente', () => {
   })
 
   it('si falla, se puede reintentar sin escribir de nuevo', async () => {
-    const { cuerpos } = abrir([errorApi(502, 'asistente_sin_respuesta', 'El asistente no pudo responder. Inténtalo de nuevo.'), { texto: 'Ahora sí.', propuesta: null, activos: [] }])
+    const { cuerpos } = abrir([errorApi(502, 'asistente_sin_respuesta', 'El asistente no pudo responder. Inténtalo de nuevo.'), { texto: 'Ahora sí.', propuesta: null, gesto: 'hola', activos: [] }])
     const panel = await abrirPanel()
     escribir(panel, 'hola')
     fireEvent.click(await within(panel).findByRole('button', { name: 'Reintentar' }))
@@ -87,7 +88,7 @@ describe('Asistente', () => {
   })
 
   it('la conversación sigue al cerrar y volver a abrir', async () => {
-    abrir([{ texto: 'Hola, Ana.', propuesta: null, activos: [] }])
+    abrir([{ texto: 'Hola, Ana.', propuesta: null, gesto: 'hola', activos: [] }])
     const panel = await abrirPanel()
     escribir(panel, 'hola')
     await within(panel).findByText('Hola, Ana.')
@@ -103,6 +104,6 @@ describe('Asistente', () => {
     const { f } = abrir([], { estado })
     await waitFor(() => expect(f.mock.calls.some(([u]) => String(u) === '/agente/estado')).toBe(true))
     await screen.findByRole('navigation', { name: 'Navegación principal' })
-    expect(screen.queryByRole('button', { name: 'Asistente' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tavo, asistente con IA' })).toBeNull()
   })
 })

@@ -9,7 +9,7 @@ import { useApiAutenticada } from '@/lib/sesion'
 
 export type MensajeAsistente = { rol: 'persona' | 'asistente'; texto: string }
 export type PropuestaReporte = { tipo: 'reporte'; activo_id: string; codigo: string; nombre: string; descripcion: string }
-export type RespuestaAsistente = { texto: string; propuesta: PropuestaReporte | null; activos: { codigo: string; nombre: string }[] }
+export type RespuestaAsistente = { texto: string; propuesta: PropuestaReporte | null; /** Cómo le fue buscando; decide la cara de Tavo. */ gesto: 'hola' | 'listo' | 'duda'; activos: { codigo: string; nombre: string }[] }
 
 export const MAX_TEXTO = 1000
 const MAX_MENSAJES = 20
