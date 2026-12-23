@@ -1239,6 +1239,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tavo/notas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lo que Tavo recuerda (las de la empresa y las propias; spec 034) */
+        get: operations["verNotasTavo"];
+        put?: never;
+        /**
+         * Guardar una nota (para la empresa, solo admin)
+         * @description En una sola línea. Repetir una que ya existe devuelve la misma (200).
+         */
+        post: operations["guardarNotaTavo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tavo/notas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Quitar una nota propia, o una de la empresa si es admin */
+        delete: operations["quitarNotaTavo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valor-actual": {
         parameters: {
             query?: never;
@@ -1524,7 +1562,7 @@ export interface components {
          * @description Código estable del error; el texto para la persona va en message.
          * @enum {string}
          */
-        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "reporte_cerrado" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
+        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "reporte_cerrado" | "memoria_llena" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -2105,6 +2143,26 @@ export interface components {
             /** @description Cuántos hay abiertos en total. */
             abiertos: number;
             reportes: components["schemas"]["Reporte"][];
+        };
+        /** @enum {string} */
+        AlcanceNotaTavo: "empresa" | "personal";
+        GuardarNotaTavoBody: {
+            texto: string;
+            alcance: components["schemas"]["AlcanceNotaTavo"];
+        };
+        NotaTavo: {
+            /** Format: uuid */
+            id: string;
+            alcance: components["schemas"]["AlcanceNotaTavo"];
+            texto: string;
+            /** Format: date-time */
+            creada_en: string;
+        };
+        NotaTavoRespuesta: {
+            nota: components["schemas"]["NotaTavo"];
+        };
+        NotasTavo: {
+            notas: components["schemas"]["NotaTavo"][];
         };
         ConfiguracionCopias: {
             /** @enum {string} */
@@ -5647,6 +5705,97 @@ export interface operations {
                 };
             };
             401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    verNotasTavo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description De la más vieja a la más nueva. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotasTavo"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+        };
+    };
+    guardarNotaTavo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarNotaTavoBody"];
+            };
+        };
+        responses: {
+            /** @description Ya la recordaba. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotaTavoRespuesta"];
+                };
+            };
+            /** @description Guardada. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotaTavoRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            /** @description La memoria está llena. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    quitarNotaTavo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quitada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
         };
     };

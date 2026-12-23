@@ -33,6 +33,7 @@ tags:
   - name: copias
   - name: mantenimientos
   - name: reportes
+  - name: tavo
   - name: plataforma
 
 paths:
@@ -2513,6 +2514,78 @@ paths:
         "404":
           $ref: "#/components/responses/NoEncontrado"
 
+  /tavo/notas:
+    get:
+      tags: [tavo]
+      operationId: verNotasTavo
+      summary: Lo que Tavo recuerda (las de la empresa y las propias; spec 034)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: De la más vieja a la más nueva.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotasTavo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+    post:
+      tags: [tavo]
+      operationId: guardarNotaTavo
+      summary: Guardar una nota (para la empresa, solo admin)
+      description: En una sola línea. Repetir una que ya existe devuelve la misma (200).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GuardarNotaTavoBody" }
+      responses:
+        "200":
+          description: Ya la recordaba.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotaTavoRespuesta" }
+        "201":
+          description: Guardada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotaTavoRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "409":
+          description: La memoria está llena.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [memoria_llena]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /tavo/notas/{id}:
+    delete:
+      tags: [tavo]
+      operationId: quitarNotaTavo
+      summary: Quitar una nota propia, o una de la empresa si es admin
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Quitada.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -3576,6 +3649,7 @@ components:
         - soporte_invalido
         - demasiadas_subidas
         - reporte_cerrado
+        - memoria_llena
         - soportes_no_disponibles
         - copia_en_curso
         - copia_danada
@@ -4386,6 +4460,35 @@ components:
       properties:
         abiertos: { type: integer, description: Cuántos hay abiertos en total. }
         reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
+    AlcanceNotaTavo: { type: string, enum: [empresa, personal] }
+    GuardarNotaTavoBody:
+      type: object
+      required: [texto, alcance]
+      additionalProperties: false
+      properties:
+        texto: { type: string, minLength: 3, maxLength: 200 }
+        alcance: { $ref: "#/components/schemas/AlcanceNotaTavo" }
+    NotaTavo:
+      type: object
+      required: [id, alcance, texto, creada_en]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        alcance: { $ref: "#/components/schemas/AlcanceNotaTavo" }
+        texto: { type: string }
+        creada_en: { type: string, format: date-time }
+    NotaTavoRespuesta:
+      type: object
+      required: [nota]
+      additionalProperties: false
+      properties:
+        nota: { $ref: "#/components/schemas/NotaTavo" }
+    NotasTavo:
+      type: object
+      required: [notas]
+      additionalProperties: false
+      properties:
+        notas: { type: array, items: { $ref: "#/components/schemas/NotaTavo" } }
     ConfiguracionCopias:
       type: object
       required: [frecuencia, conservar]

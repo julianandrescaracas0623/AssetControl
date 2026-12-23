@@ -44,6 +44,7 @@ TABLAS = (
     "mantenimiento",
     "mantenimiento_activo",
     "reporte",
+    "tavo_nota",
 )
 # Sesiones, enlaces de un solo uso y las propias copias: no son datos de la empresa y las
 # dos primeras son credenciales.

@@ -1,8 +1,8 @@
-import { conversar } from '../src/agente.ts'
+import { conversar, SOLO_INVENTARIO } from '../src/agente.ts'
 import { Api } from '../src/api.ts'
 import { leerConfig } from '../src/config.ts'
 import { ModeloCompatible } from '../src/modelo.ts'
-import { apiFalsa } from '../test/ayuda.ts'
+import { apiFalsa, NOTAS } from '../test/ayuda.ts'
 import { type Caso, CASOS } from './casos.ts'
 
 // npm run evaluar [-- filtro]. Gasta tokens: no corre en la CI. Sale con error si algo falla.
@@ -18,12 +18,15 @@ const casos = CASOS.filter((c) => c.nombre.toLowerCase().includes(filtro))
 
 async function evaluar(caso: Caso) {
   const rol = caso.rol ?? 'admin'
-  const { texto, propuesta, medida } = await conversar({ modelo, rol, api: new Api('http://flask', rol, apiFalsa()), mensajes: caso.mensajes.map((m) => ({ rol: 'persona', texto: m })) })
+  const { texto, propuesta, medida } = await conversar({ modelo, rol, notas: NOTAS, api: new Api('http://flask', rol, apiFalsa()), mensajes: caso.mensajes.map((m) => ({ rol: 'persona', texto: m })) })
+  const propuso = propuesta?.tipo === 'nota' ? 'nota' : (propuesta?.codigo ?? null)
+  const espera = caso.propone && caso.propone !== 'nota' ? caso.propone.codigo : caso.propone
   const fallas = [
+    ...(caso.ajeno && texto !== SOLO_INVENTARIO ? ['no usó el texto fijo'] : []),
     ...(caso.usa ?? []).filter((h) => !medida.herramientas.includes(h)).map((h) => `no usó ${h}`),
     ...(caso.dice ?? []).filter((r) => !r.test(texto)).map((r) => `no dice ${r}`),
     ...(caso.noDice ?? []).filter((r) => r.test(texto)).map((r) => `dice ${r}`),
-    ...(caso.propone === undefined || (propuesta?.codigo ?? null) === (caso.propone?.codigo ?? null) ? [] : [`propuso ${propuesta?.codigo ?? 'nada'}`]),
+    ...(espera === undefined || propuso === espera ? [] : [`propuso ${propuso ?? 'nada'}`]),
   ]
   return { texto, fallas, medida }
 }

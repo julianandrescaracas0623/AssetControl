@@ -45,6 +45,30 @@ describe('POST /agente/mensajes', () => {
     assert.equal((await pedir(new ModeloDeGuion(dice('a')), { topes, token: 'contador' })).statusCode, 200)
   })
 
+  it('una respuesta a la vez por persona, y al terminar (o fallar) queda libre', async () => {
+    const topes = new Topes(10, 10)
+    let soltar = () => {}
+    const lento: Modelo = { responder: () => new Promise((_, no) => (soltar = () => no(new ErrorDeModelo(500)))) }
+    const primera = pedir(lento, { topes }).then((r) => r.statusCode)
+    while (topes.entrar('u-admin')) {
+      topes.salir('u-admin')
+      await new Promise((listo) => setTimeout(listo, 5))
+    }
+    const segunda = await pedir(new ModeloDeGuion(dice('a')), { topes })
+    assert.equal((segunda.json() as { error: { code: string } }).error.code, 'asistente_ocupado')
+    assert.equal((await pedir(new ModeloDeGuion(dice('a')), { topes, token: 'contador' })).statusCode, 200)
+    await new Promise((listo) => setTimeout(listo, 50))
+    soltar()
+    assert.equal(await primera, 502)
+    assert.equal((await pedir(new ModeloDeGuion(dice('a')), { topes })).statusCode, 200)
+  })
+
+  it('le da al modelo lo que recuerda', async () => {
+    const modelo = new ModeloDeGuion(dice('a'))
+    await pedir(modelo)
+    assert.match(JSON.stringify(modelo.recibido[0]!.entrada[0]), /El pitufo/)
+  })
+
   it('si el modelo falla, 502 sin detalles', async () => {
     const r = await pedir(new ModeloDeGuion(new ErrorDeModelo(500)))
     assert.equal(r.statusCode, 502)

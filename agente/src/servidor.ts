@@ -23,6 +23,7 @@ const MENSAJES = {
   no_autenticado: [401, 'Debes iniciar sesión.'],
   prohibido: [403, 'No tienes permiso para esta acción.'],
   tope_diario: [429, 'Se acabaron los mensajes de Tavo por hoy. Vuelve mañana.'],
+  asistente_ocupado: [429, 'Tavo todavía está respondiendo tu mensaje anterior.'],
   asistente_no_disponible: [503, 'Tavo no está disponible.'],
   asistente_sin_respuesta: [502, 'Tavo no pudo responder. Inténtalo de nuevo.'],
 } as const
@@ -54,12 +55,21 @@ export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = 
 
     const cliente = new Api(api, token, conFetch)
     const inicio = performance.now()
+    let dentro: string | undefined
     try {
       // Quién es y qué rol tiene lo dice Flask, no el token leído aquí.
       const persona = await cliente.yo()
+      if (!topes.entrar(persona.id)) return fallar(reply, 'asistente_ocupado')
+      dentro = persona.id
       if (!topes.gastar(persona.id)) return fallar(reply, 'tope_diario')
-      const { medida, ...salida } = await conversar({ modelo, api: cliente, rol: persona.rol, mensajes: cuerpo.data.mensajes })
-      request.log.info({ ...medida, propuso: salida.propuesta !== null, ms: Math.round(performance.now() - inicio) }, 'turno')
+      // La memoria ayuda, pero sin ella Tavo igual responde.
+      const notas = await cliente.notas().catch((error: unknown) => {
+        if (error instanceof ErrorDeApi && error.status === 401) throw error
+        request.log.warn('sin memoria')
+        return []
+      })
+      const { medida, ...salida } = await conversar({ modelo, api: cliente, rol: persona.rol, mensajes: cuerpo.data.mensajes, notas })
+      request.log.info({ ...medida, propuso: salida.propuesta?.tipo ?? null, ms: Math.round(performance.now() - inicio) }, 'turno')
       return salida
     } catch (error) {
       const status = error instanceof ErrorDeApi || error instanceof ErrorDeModelo ? error.status : undefined
@@ -67,6 +77,8 @@ export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = 
       if (error instanceof ErrorDeApi && status === 401) return fallar(reply, 'no_autenticado')
       if (error instanceof ErrorDeApi && status === 403) return fallar(reply, 'prohibido')
       return fallar(reply, 'asistente_sin_respuesta')
+    } finally {
+      if (dentro) topes.salir(dentro)
     }
   })
   return app

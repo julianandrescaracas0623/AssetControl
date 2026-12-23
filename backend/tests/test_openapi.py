@@ -76,6 +76,7 @@ from app.plataforma.modulos.actividad import service as plataforma_actividad_ser
 from app.plataforma.modulos.empresas import service as plataforma_empresas_service
 from app.plataforma.modulos.usuarios import service as plataforma_usuarios_service
 from app.reportes import service as reportes_service
+from app.tavo import service as tavo_service
 from app.usuarios import routes as usuarios_routes
 
 CONTRACT_FILE = Path(__file__).resolve().parent.parent / "openapi.yaml"
@@ -1513,6 +1514,30 @@ def test_plataforma_responses(client, contrato_db):
     )
 
 
+def test_tavo_notas_responses(client, monkeypatch):
+    """Spec 034: la memoria de Tavo."""
+    admin, contador = bearer(ADMIN_A, TENANT_A), bearer(CONTADOR_A, TENANT_A)
+    ruta, una = "/tavo/notas", "/tavo/notas/{id}"
+    buena = {"texto": "El pitufo es el compresor del Box 2", "alcance": "empresa"}
+    for cuerpo, headers in (
+        (buena, admin),
+        (buena, admin),
+        (buena, contador),
+        (buena, {}),
+        ({}, admin),
+        ({**buena, "texto": "x" * 5000}, admin),
+    ):
+        check("post", ruta, client.post(ruta, json=cuerpo, headers=headers))
+    with monkeypatch.context() as mp:
+        mp.setitem(tavo_service.TOPES, "empresa", 1)
+        check("post", ruta, client.post(ruta, json={**buena, "texto": "Otra"}, headers=admin))
+    for headers in (admin, {}):
+        check("get", ruta, client.get(ruta, headers=headers))
+    id_ = client.get(ruta, headers=admin).get_json()["notas"][0]["id"]
+    for headers in (contador, {}, admin, admin):
+        check("delete", una, client.delete(f"{ruta}/{id_}", headers=headers))
+
+
 def test_reportes_responses(client, contrato_app, monkeypatch, tmp_path):
     """Spec 032: reportes de daño."""
     from io import BytesIO
@@ -2331,6 +2356,7 @@ def backend_error_codes() -> set[str]:
     codes |= {code for _, code, _ in copias_service.ERRORES}
     codes |= {code for _, code, _ in mantenimientos_service.ERRORES}
     codes |= {code for _, code, _ in reportes_service.ERRORES}
+    codes |= {code for _, code, _ in tavo_service.ERRORES}
     codes.add(cupo.SubidasExcedidas.code)
     codes |= {error.code for error in plataforma_empresas_service.ERRORES}
     codes |= {error.code for error in plataforma_usuarios_service.ERRORES}

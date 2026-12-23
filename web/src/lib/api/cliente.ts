@@ -481,6 +481,10 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 034: lo que Tavo recuerda (las notas de la empresa y las propias).
+  notasTavo: (token: string) => pedir('get', '/tavo/notas', { token }),
+  guardarNotaTavo: (token: string, cuerpo: Esquemas['GuardarNotaTavoBody']) => pedir('post', '/tavo/notas', { token, cuerpo }),
+  quitarNotaTavo: (token: string, id: string) => enviarMultipart<never>('DELETE', `/tavo/notas/${enRuta(id)}`, token),
   // Spec 032: reportes de daño (avisar, los dos roles; la bandeja, solo admin).
   reportes: (token: string, estado: 'abiertos' | 'cerrados') => pedir('get', '/reportes', { token, consulta: { estado } }),
   reportesDeActivo: (token: string, id: string) => pedir('get', '/reportes/activos/{id}', { token, parametros: { id } }),

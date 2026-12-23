@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
-import type { RespuestaAsistente } from '@/lib/asistente'
+import type { Nota, RespuestaAsistente } from '@/lib/asistente'
 import { routes } from '@/router'
 import { catalogoDemo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
@@ -19,7 +19,7 @@ afterEach(cleanup)
 
 const PROPUESTA = { tipo: 'reporte' as const, activo_id: '00000000-0000-4000-8000-000000000501', codigo: 'BD-100', nombre: 'Autoclave', descripcion: 'Bota agua' }
 
-function abrir(respuestas: (RespuestaAsistente | Response)[], { rol = 'admin' as Rol, estado = json(200, { disponible: true }) } = {}) {
+function abrir(respuestas: (RespuestaAsistente | Response)[], { rol = 'admin' as Rol, estado = json(200, { disponible: true }), notas = [] as Nota[] } = {}) {
   simularAncho({ movil: false })
   const catalogo = catalogoDemo(rol)
   const f = simularSesion(rol, (url, init) => {
@@ -29,6 +29,16 @@ function abrir(respuestas: (RespuestaAsistente | Response)[], { rol = 'admin' as
       return r instanceof Response ? r : json(200, r)
     }
     if (url === '/api/reportes' && init.method === 'POST') return json(201, { reporte: {} })
+    if (url === '/api/tavo/notas' && init.method === 'POST') {
+      const nota = { id: 'n9', creada_en: '2026-12-23T00:00:00Z', ...(JSON.parse(String(init.body)) as Pick<Nota, 'texto' | 'alcance'>) }
+      notas.push(nota)
+      return json(201, { nota })
+    }
+    if (url === '/api/tavo/notas') return json(200, { notas })
+    if (url.startsWith('/api/tavo/notas/')) {
+      notas.splice(notas.findIndex((n) => url.endsWith(n.id)), 1)
+      return new Response(null, { status: 204 })
+    }
     return catalogo.manejador(url, init)
   })
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/app/activos'] })} />)
@@ -76,6 +86,32 @@ describe('Asistente', () => {
     fireEvent.click(enviar)
     expect(await within(panel).findByText('Reporte enviado')).toBeTruthy()
     expect(cuerpos('/api/reportes')[0]).toMatchObject({ activo_id: PROPUESTA.activo_id, descripcion: 'Bota agua' })
+  })
+
+  it('recuerda solo lo que se confirma, y se puede quitar', async () => {
+    const { cuerpos } = abrir([{ texto: 'Pulsa «Recordar».', propuesta: { tipo: 'nota', alcance: 'empresa', texto: 'El pitufo es BD-200' }, gesto: 'listo', activos: [] }])
+    const panel = await abrirPanel()
+    escribir(panel, 'al compresor le decimos el pitufo')
+    const recordar = await within(panel).findByRole('button', { name: 'Recordar' })
+    expect(within(panel).getByText('La usará con todo el equipo.')).toBeTruthy()
+    expect(cuerpos('/api/tavo/notas')).toHaveLength(0)
+    fireEvent.click(recordar)
+    expect(await within(panel).findByText('Tavo lo recordará')).toBeTruthy()
+    expect(cuerpos('/api/tavo/notas')).toEqual([{ alcance: 'empresa', texto: 'El pitufo es BD-200' }])
+    fireEvent.click(within(panel).getByRole('button', { name: 'Memoria' }))
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Olvidar: El pitufo es BD-200' }))
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: /^Olvidar/ })).toBeNull())
+    fireEvent.click(within(panel).getByRole('button', { name: 'Volver al chat' }))
+    expect(within(panel).getByText('Tavo lo recordará')).toBeTruthy()
+  })
+
+  it('el contador ve las notas de la empresa pero solo quita las suyas', async () => {
+    const nota = (id: string, alcance: Nota['alcance'], texto: string) => ({ id, alcance, texto, creada_en: '2026-12-23T00:00:00Z' })
+    abrir([], { rol: 'contador', notas: [nota('n1', 'empresa', 'De todos'), nota('n2', 'personal', 'Mía')] })
+    const panel = await abrirPanel()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Memoria' }))
+    expect(await within(panel).findByText('De todos')).toBeTruthy()
+    expect(within(panel).getAllByRole('button', { name: /^Olvidar/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Olvidar: Mía'])
   })
 
   it('si falla, se puede reintentar sin escribir de nuevo', async () => {

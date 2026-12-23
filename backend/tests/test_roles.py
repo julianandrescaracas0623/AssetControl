@@ -447,6 +447,10 @@ PROTECTED_ENDPOINTS = {
     # Spec 015 (T4): exportar la lista lleva precios: solo admin (R1a).
     "activos.exportar_lista": frozenset({"admin"}),
     "activos.ver_por_completar": frozenset({"admin"}),
+    # Spec 034: cada quien, sus notas; las de la empresa las guarda y quita el admin (403).
+    "tavo.ver_notas": frozenset({"admin", "contador"}),
+    "tavo.guardar_nota": frozenset({"admin", "contador"}),
+    "tavo.quitar_nota": frozenset({"admin", "contador"}),
     # Spec 032: avisar, los dos roles; la bandeja y cerrar, solo admin.
     "reportes.crear": frozenset({"admin", "contador"}),
     "reportes.subir_foto": frozenset({"admin", "contador"}),

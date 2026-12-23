@@ -1,5 +1,5 @@
-import { Check, SendHorizontal } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Check, SendHorizontal, Trash2 } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -8,7 +8,7 @@ import { Aviso, Boton, Dialogo } from '@/components/kit'
 import { Textarea } from '@/components/ui/textarea'
 import type { Rol } from '@/lib/api/cliente'
 import { mensajeDeError } from '@/lib/api/cliente'
-import { MAX_TEXTO, type PropuestaReporte, type RespuestaAsistente, useAsistenteDisponible, usePreguntar } from '@/lib/asistente'
+import { MAX_TEXTO, type PropuestaNota, type PropuestaReporte, type RespuestaAsistente, useAsistenteDisponible, useGuardarNota, useNotas, usePreguntar, useQuitarNota } from '@/lib/asistente'
 import { useCrearReporte } from '@/lib/reportes'
 import { rutaActivo } from '@/lib/rutas'
 import { useRol } from '@/lib/sesion'
@@ -24,37 +24,111 @@ const EJEMPLOS: Record<Rol, string[]> = {
   contador: ['¿Dónde está el autoclave?', 'Quiero reportar un daño', '¿Cuántos activos hay?'],
 }
 
-/** El reporte que armó el asistente. Nada se envía hasta pulsar el botón. */
-function TarjetaPropuesta({ propuesta }: { propuesta: PropuestaReporte }) {
-  const crear = useCrearReporte()
-  const [id] = useState(() => crypto.randomUUID())
+/** Lo que armó Tavo. Nada se envía hasta pulsar el botón. */
+function TarjetaPropuesta({ children, accion, enviando, listo, hecho, onConfirmar }: { children: ReactNode; accion: string; enviando: boolean; listo: string; hecho: boolean; onConfirmar: () => void }) {
   const [descartado, setDescartado] = useState(false)
-  if (descartado) return <p className="text-etiqueta font-normal text-muted-foreground">Reporte descartado.</p>
+  if (descartado) return <p className="text-etiqueta font-normal text-muted-foreground">Descartado.</p>
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+      {children}
+      {hecho ? (
+        <p role="status" className="flex items-center gap-1.5 text-cuerpo font-medium text-success">
+          <Check className="size-4" aria-hidden="true" /> {listo}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-separacion">
+          <Boton cargando={enviando} textoCargando="Enviando…" onClick={onConfirmar}>
+            {accion}
+          </Boton>
+          <Boton variante="fantasma" disabled={enviando} onClick={() => setDescartado(true)}>
+            Descartar
+          </Boton>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TarjetaReporte({ propuesta }: { propuesta: PropuestaReporte }) {
+  const crear = useCrearReporte()
+  const [id] = useState(() => crypto.randomUUID())
+  return (
+    <TarjetaPropuesta
+      accion="Enviar reporte"
+      listo="Reporte enviado"
+      enviando={crear.isPending}
+      hecho={crear.isSuccess}
+      onConfirmar={() => crear.mutate({ id, activo_id: propuesta.activo_id, descripcion: propuesta.descripcion }, { onError: (e) => toast.error(mensajeDeError(e)) })}
+    >
       <div>
         <p className="text-cuerpo font-medium break-words">{propuesta.nombre}</p>
         <p className="font-mono text-etiqueta font-normal text-muted-foreground">{propuesta.codigo}</p>
       </div>
       <p className="text-cuerpo break-words whitespace-pre-line">{propuesta.descripcion}</p>
-      {crear.isSuccess ? (
-        <p role="status" className="flex items-center gap-1.5 text-cuerpo font-medium text-success">
-          <Check className="size-4" aria-hidden="true" /> Reporte enviado
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-separacion">
-          <Boton
-            cargando={crear.isPending}
-            textoCargando="Enviando…"
-            onClick={() => crear.mutate({ id, activo_id: propuesta.activo_id, descripcion: propuesta.descripcion }, { onError: (e) => toast.error(mensajeDeError(e)) })}
-          >
-            Enviar reporte
-          </Boton>
-          <Boton variante="fantasma" disabled={crear.isPending} onClick={() => setDescartado(true)}>
-            Descartar
-          </Boton>
-        </div>
-      )}
+    </TarjetaPropuesta>
+  )
+}
+
+function TarjetaNota({ propuesta: { texto, alcance } }: { propuesta: PropuestaNota }) {
+  const guardar = useGuardarNota()
+  return (
+    <TarjetaPropuesta
+      accion="Recordar"
+      listo="Tavo lo recordará"
+      enviando={guardar.isPending}
+      hecho={guardar.isSuccess}
+      onConfirmar={() => guardar.mutate({ texto, alcance }, { onError: (e) => toast.error(mensajeDeError(e)) })}
+    >
+      <p className="text-cuerpo break-words">{texto}</p>
+      <p className="text-etiqueta font-normal text-muted-foreground">{alcance === 'empresa' ? 'La usará con todo el equipo.' : 'La usará solo contigo.'}</p>
+    </TarjetaPropuesta>
+  )
+}
+
+const ALCANCES = [
+  { alcance: 'empresa', titulo: 'De la empresa' },
+  { alcance: 'personal', titulo: 'Solo contigo' },
+] as const
+
+/** Lo que Tavo recuerda. Se agrega conversando; aquí se revisa y se quita. */
+function Memoria({ rol, onVolver }: { rol: Rol; onVolver: () => void }) {
+  const notas = useNotas()
+  const quitar = useQuitarNota()
+  return (
+    <div className="flex flex-col gap-4">
+      <Boton variante="fantasma" className="self-start px-2" icono={<ArrowLeft />} onClick={onVolver}>
+        Volver al chat
+      </Boton>
+      <p className="text-cuerpo text-muted-foreground">Para que Tavo recuerde algo, díselo en el chat. Por ejemplo: «recuerda que al compresor le decimos el pitufo».</p>
+      {notas.isPending && <p role="status" className="text-cuerpo text-muted-foreground">Cargando…</p>}
+      {notas.isError && <Aviso tono="error" titulo={mensajeDeError(notas.error)} accion={<Boton variante="secundario" onClick={() => void notas.refetch()}>Reintentar</Boton>} />}
+      {notas.data &&
+        ALCANCES.map(({ alcance, titulo }) => {
+          const lista = notas.data.filter((n) => n.alcance === alcance)
+          return (
+            <section key={alcance} aria-label={titulo} className="flex flex-col gap-1">
+              <h3 className="text-cuerpo font-medium">{titulo}</h3>
+              {lista.length === 0 && <p className="text-cuerpo text-muted-foreground">Nada todavía.</p>}
+              <ul className="divide-y">
+                {lista.map((n) => (
+                  <li key={n.id} className="flex items-center gap-2 py-1.5">
+                    <p className="min-w-0 flex-1 text-cuerpo break-words">{n.texto}</p>
+                    {(alcance === 'personal' || rol === 'admin') && (
+                      <Boton
+                        variante="fantasma"
+                        soloIcono
+                        icono={<Trash2 />}
+                        aria-label={`Olvidar: ${n.texto}`}
+                        disabled={quitar.isPending}
+                        onClick={() => quitar.mutate(n.id, { onError: (e) => toast.error(mensajeDeError(e)) })}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
     </div>
   )
 }
@@ -76,7 +150,8 @@ function Burbuja({ linea, onIrse }: { linea: Linea; onIrse: () => void }) {
           <span className="sr-only">Tavo: </span>
           {linea.texto}
         </div>
-        {linea.propuesta && <TarjetaPropuesta propuesta={linea.propuesta} />}
+        {linea.propuesta?.tipo === 'reporte' && <TarjetaReporte propuesta={linea.propuesta} />}
+        {linea.propuesta?.tipo === 'nota' && <TarjetaNota propuesta={linea.propuesta} />}
         {!linea.propuesta && linea.activos.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {linea.activos.map((a) => (
@@ -94,7 +169,7 @@ function Burbuja({ linea, onIrse }: { linea: Linea; onIrse: () => void }) {
   )
 }
 
-function Chat({ rol, lineas, setLineas, onIrse }: { rol: Rol; lineas: Linea[]; setLineas: (cambio: (x: Linea[]) => Linea[]) => void; onIrse: () => void }) {
+function Chat({ rol, lineas, setLineas, onIrse, onMemoria }: { rol: Rol; lineas: Linea[]; setLineas: (cambio: (x: Linea[]) => Linea[]) => void; onIrse: () => void; onMemoria: () => void }) {
   const preguntar = usePreguntar()
   const [texto, setTexto] = useState('')
   const final = useRef<HTMLDivElement>(null)
@@ -175,7 +250,12 @@ function Chat({ rol, lineas, setLineas, onIrse }: { rol: Rol; lineas: Linea[]; s
           />
           <Boton type="submit" soloIcono icono={<SendHorizontal />} aria-label="Enviar" disabled={!texto.trim() || preguntar.isPending} />
         </div>
-        <p className="text-etiqueta font-normal text-muted-foreground">Puede equivocarse: revisa lo importante. No escribas datos de pacientes.</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-etiqueta font-normal text-muted-foreground">Puede equivocarse: revisa lo importante. No escribas datos de pacientes.</p>
+          <Boton variante="fantasma" className="shrink-0 px-2" onClick={onMemoria}>
+            Memoria
+          </Boton>
+        </div>
       </form>
       <div ref={final} />
     </div>
@@ -188,6 +268,7 @@ export function Asistente() {
   const rol = useRol()
   const [abierto, setAbierto] = useState(false)
   const [lineas, setLineas] = useState<Linea[]>([])
+  const [enMemoria, setEnMemoria] = useState(false)
   if (!disponible || !rol) return null
   return (
     <>
@@ -196,7 +277,11 @@ export function Asistente() {
         <span className="hidden text-sm font-medium md:inline">Tavo</span>
       </Boton>
       <Dialogo abierto={abierto} onAbiertoChange={setAbierto} titulo="Tavo" descripcion="Asistente con IA" forma="lateral" className={cn('max-md:h-[85dvh]')}>
-        <Chat rol={rol} lineas={lineas} setLineas={setLineas} onIrse={() => setAbierto(false)} />
+        {/* El chat sigue montado: una respuesta en camino no se pierde por mirar la memoria. */}
+        <div className={enMemoria ? 'hidden' : 'contents'}>
+          <Chat rol={rol} lineas={lineas} setLineas={setLineas} onIrse={() => setAbierto(false)} onMemoria={() => setEnMemoria(true)} />
+        </div>
+        {enMemoria && <Memoria rol={rol} onVolver={() => setEnMemoria(false)} />}
       </Dialogo>
     </>
   )

@@ -10,11 +10,22 @@ export class Topes {
   #dia = ''
   #usados = new Map<string, number>()
   #suma = 0
+  readonly #enCurso = new Set<string>()
 
   constructor(porPersona: number, total: number, ahora: () => Date = () => new Date()) {
     this.#porPersona = porPersona
     this.#total = total
     this.#ahora = ahora
+  }
+
+  /** Una respuesta a la vez por persona: `false` si ya hay otra en curso. */
+  entrar(persona: string): boolean {
+    if (this.#enCurso.has(persona)) return false
+    this.#enCurso.add(persona)
+    return true
+  }
+  salir(persona: string): void {
+    this.#enCurso.delete(persona)
   }
 
   /** Suma un mensaje de la persona; `false` si ella o el servicio ya llegaron al tope. */

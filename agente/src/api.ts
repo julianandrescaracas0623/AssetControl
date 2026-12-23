@@ -29,6 +29,8 @@ export type ActivoApi = {
 }
 export type PlanApi = { tipo: string; cada_meses: number; proxima_fecha: string; dias: number; ultima_fecha: string | null }
 export type ReporteApi = { descripcion: string; estado: string; respuesta: string | null; creado_en: string; activo: { codigo: string; nombre: string; ubicacion: string } }
+/** Lo que Tavo recuerda. `empresa` la guardó un administrador; `personal`, quien escribe. */
+export type NotaApi = { alcance: 'empresa' | 'personal'; texto: string }
 export type InicioApi = {
   activos_hoy: { unidades: number; en_reparacion: number }
   valor_actual?: { total: string }
@@ -68,5 +70,6 @@ export class Api {
   reportesDe = async (id: string) => (await this.#get<{ reportes: ReporteApi[] }>(`/reportes/activos/${id}`)).reportes
   planes = async () => (await this.#get<{ planes: (PlanApi & { activo: ActivoApi })[] }>('/mantenimientos')).planes
   reportesAbiertos = () => this.#get<{ abiertos: number; reportes: ReporteApi[] }>('/reportes', { estado: 'abiertos' })
+  notas = async () => (await this.#get<{ notas: NotaApi[] }>('/tavo/notas')).notas
   inicio = () => this.#get<InicioApi>('/inicio')
 }
