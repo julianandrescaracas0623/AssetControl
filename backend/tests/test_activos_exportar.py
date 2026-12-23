@@ -50,7 +50,8 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 from flask import Flask
 from openpyxl import load_workbook
 from PIL import Image
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.engine import Engine
 from utils_logo import comprobar_logo_con_borde
 
 from app.activos import exportar, service
@@ -214,6 +215,42 @@ def test_export_has_the_same_rows_and_order_as_the_list_with_each_filter(client)
         assert [f[0] for f in filas(exportar_(client, **params))] == esperados, params
     # «Todos» incluye los dados de baja, igual que la lista (Q3 A).
     assert baja["codigo"] in [f[0] for f in filas(exportar_(client))]
+
+
+def test_export_query_count_does_not_grow_with_the_rows(client):
+    """Las consultas no dependen de cuántos activos hay.
+
+    Con la base lejos del servidor, unas pocas consultas por activo agotan los 20 s que
+    espera la web y la descarga falla como «No se pudo conectar con el servidor».
+    """
+    c = Catalogo(client)
+    consultas: list[str] = []
+
+    def contar(_conn, _cursor, sentencia, *_resto) -> None:
+        consultas.append(sentencia)
+
+    def medir(cantidad_esperada: int) -> int:
+        consultas.clear()
+        assert len(filas(exportar_(client))) == cantidad_esperada
+        return len(consultas)
+
+    c.activo("Silla", categoria=c.mob, ubicacion=c.box)
+    c.activo("Autoclave", categoria=c.bio, ubicacion=c.bodega)
+    event.listen(Engine, "before_cursor_execute", contar)
+    try:
+        con_pocos = medir(2)
+        event.remove(Engine, "before_cursor_execute", contar)
+        for i in range(20):
+            c.activo(
+                f"Silla {i}",
+                categoria=c.mob if i % 2 else c.bio,
+                ubicacion=c.box if i % 3 else c.bodega,
+            )
+        event.listen(Engine, "before_cursor_execute", contar)
+        assert medir(22) == con_pocos
+    finally:
+        if event.contains(Engine, "before_cursor_execute", contar):
+            event.remove(Engine, "before_cursor_execute", contar)
 
 
 def test_export_matches_the_list_for_category_and_order(client):
@@ -1027,6 +1064,9 @@ def test_las_celdas_vacias_de_cada_columna_llevan_su_estilo_con_borde(client):
 
 class SinCatalogo:
     """Sesión sin catálogo: el generador no encuentra categoría ni ubicación."""
+
+    def scalars(self, *_args):
+        return []
 
     def get(self, *_args):
         return None
