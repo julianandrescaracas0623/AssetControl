@@ -38,6 +38,10 @@ Cuentas de desarrollador de la consola de plataforma (spec 017, T1; R7–R10; pl
 §2.4): ``flask crear-desarrollador <email>``, ``flask restablecer-desarrollador <email>`` y
 ``flask desactivar-desarrollador <email> [--reactivar]``.
 
+``flask sembrar-demo <email> [--activos N] [--sin-sesion] [--password-stdin]``: datos de
+demostración por la API con la cuenta de un admin (``app.demo``). No corre con
+``ENVIRONMENT=production``; pide la contraseña sin eco y solo usa ``DATABASE_URL``.
+
 - Crear pide el **nombre** (``click.prompt``) y la **contraseña** sin eco y con
   confirmación; restablecer pide solo la contraseña. Con ``--password-stdin`` la contraseña
   es la siguiente línea de la entrada estándar (en crear, después de la línea del nombre),
@@ -64,7 +68,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
-from app import conexiones, roles
+from app import conexiones, demo, roles
 from app.auth.credentials import PasswordPolicyError, new_token, token_key
 from app.config import (
     LOCAL_ENVIRONMENTS,
@@ -81,7 +85,6 @@ from app.sembrar import (
     CONTADOR_CLAVE_LOCAL,
     SembrarError,
     sembrar_contador,
-    sembrar_demo,
 )
 
 INVITATION_LINK_PREFIX = "/invitacion#"
@@ -434,21 +437,46 @@ def desactivar_desarrollador_command(email: str, reactivar: bool) -> None:
 
 @click.command("sembrar-demo")
 @click.argument("email")
+@click.option("--activos", "cantidad", default=40, show_default=True, help="Cuántos activos.")
+@click.option("--sin-sesion", is_flag=True, help="No abrir ni cerrar una sesión de conteo.")
+@click.option(
+    "--password-stdin", is_flag=True, help="Leer la contraseña de la primera línea de stdin."
+)
 @with_appcontext
-def sembrar_demo_command(email: str) -> None:
-    """Siembra activos sintéticos DEMO-* en la empresa del admin (solo local)."""
-    if get_config(current_app).environment not in LOCAL_ENVIRONMENTS:
-        raise click.ClickException("sembrar-demo solo se admite en development y pruebas locales.")
-    failure: str | None = None
+def sembrar_demo_command(email: str, cantidad: int, sin_sesion: bool, password_stdin: bool) -> None:
+    """Siembra datos de demostración por la API con la cuenta de un admin (no producción).
+
+    Crea salas, categorías, activos SEM-001… (repetible: no duplica) y, salvo
+    --sin-sesion, una sesión de conteo cerrada para ver el informe. Pide la contraseña
+    del admin sin eco; nunca por argumento.
+    """
+    app = current_app._get_current_object()  # type: ignore[attr-defined]
+    if get_config(app).environment == "production":
+        raise click.ClickException("sembrar-demo no se ejecuta con ENVIRONMENT=production.")
+    if password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        password = click.prompt("Contraseña del admin", hide_input=True)
     try:
-        resultado = sembrar_demo(email)
-    except SembrarError as exc:
-        failure = str(exc)
-    except (SQLAlchemyError, psycopg.Error) as exc:
-        failure = f"error de base ({_database_error_summary(exc)})"
-    if failure is not None:
-        raise click.ClickException(failure)
-    click.echo(f"{resultado.nuevos} activos nuevos, {resultado.existentes} ya estaban.")
+        resultado = demo.sembrar(
+            app, email, password, cantidad=cantidad, sesion=not sin_sesion, avisar=click.echo
+        )
+    except demo.SiembraError as exc:
+        raise click.ClickException(str(exc)) from None
+    click.echo(f"Ubicaciones creadas: {', '.join(resultado.ubicaciones_creadas) or 'ninguna'}")
+    click.echo(f"Categorías creadas: {', '.join(resultado.categorias_creadas) or 'ninguna'}")
+    click.echo(
+        f"Activos: {resultado.activos_nuevos} nuevos, {resultado.activos_existentes} ya existían"
+    )
+    if resultado.sesion_omitida:
+        click.echo(resultado.sesion_omitida)
+    elif resultado.sesion_id:
+        t = resultado.totales or {}
+        click.echo(
+            f"Sesión cerrada {resultado.sesion_id}: {t.get('unidades_encontrado')} de "
+            f"{t.get('unidades_registrado')} encontrados; registrado {t.get('registrado')}, "
+            f"encontrado {t.get('encontrado')}, no encontrado {t.get('no_encontrado')}"
+        )
 
 
 @click.command("sembrar-contador")
