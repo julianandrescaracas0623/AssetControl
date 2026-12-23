@@ -31,6 +31,7 @@ tags:
   - name: activos
   - name: empresa
   - name: copias
+  - name: mantenimientos
   - name: plataforma
 
 paths:
@@ -2045,6 +2046,258 @@ paths:
         "503":
           $ref: "#/components/responses/CopiasNoDisponibles"
 
+  /mantenimientos:
+    get:
+      tags: [mantenimientos]
+      operationId: verMantenimientos
+      summary: Planes de mantenimiento y activos sin programar (solo admin; spec 031)
+      description: >-
+        Los planes vigentes del más urgente al más lejano. Los activos dados de baja no salen.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Planes y activos sin plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mantenimientos" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+    post:
+      tags: [mantenimientos]
+      operationId: registrarMantenimiento
+      summary: Registrar una visita hecha a uno o varios activos (solo admin)
+      description: >-
+        Adelanta la próxima fecha de los planes de ese tipo; nunca la atrasa. Reintentar con el mismo id no duplica (200).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistrarMantenimientoBody" }
+      responses:
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "201":
+          description: Registrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: Uno de los activos está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /mantenimientos/planes:
+    post:
+      tags: [mantenimientos]
+      operationId: programarMantenimiento
+      summary: Poner o cambiar el plan de uno o varios activos (solo admin)
+      description: >-
+        Todos o ninguno. Si un activo ya tenía plan de ese tipo, lo reemplaza.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProgramarMantenimientoBody" }
+      responses:
+        "200":
+          description: Cuántos quedaron programados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Programados" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: Uno de los activos está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /mantenimientos/planes/{id}:
+    delete:
+      tags: [mantenimientos]
+      operationId: quitarPlanMantenimiento
+      summary: Dejar de programar (solo admin)
+      description: >-
+        Las visitas registradas se conservan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Quitado.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /mantenimientos/{id}:
+    delete:
+      tags: [mantenimientos]
+      operationId: anularMantenimiento
+      summary: Anular una visita registrada por error (solo admin)
+      description: >-
+        Deja de verse. La próxima fecha no cambia.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Anulada.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /mantenimientos/{id}/soporte:
+    put:
+      tags: [mantenimientos]
+      operationId: subirSoporte
+      summary: Adjuntar o cambiar el soporte de una visita (solo admin)
+      description: >-
+        PDF, JPG o PNG de hasta 10 MB; el tipo se mira en el contenido.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SubirSoporteBody" }
+      responses:
+        "200":
+          description: La visita con su soporte.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "413":
+          description: El soporte pesa más de 10 MB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [cuerpo_demasiado_grande, soporte_demasiado_grande]
+        "415":
+          description: No es un PDF ni una foto JPG o PNG.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soporte_invalido]
+        "429":
+          description: Demasiadas subidas en poco tiempo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [demasiadas_subidas]
+        "503":
+          description: El almacenamiento no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soportes_no_disponibles]
+    get:
+      tags: [mantenimientos]
+      operationId: verSoporte
+      summary: Descargar el soporte de una visita
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: El archivo, siempre como descarga.
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          description: El almacenamiento no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soportes_no_disponibles]
+
+  /mantenimientos/activos/{id}:
+    get:
+      tags: [mantenimientos]
+      operationId: mantenimientosDeActivo
+      summary: Planes y visitas de un activo, para su ficha
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Planes y visitas, de la más nueva a la más vieja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MantenimientosDeActivo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -3104,6 +3357,10 @@ components:
         - empresa_sin_admin
         - logos_no_disponibles
         - copias_no_disponibles
+        - soporte_demasiado_grande
+        - soporte_invalido
+        - demasiadas_subidas
+        - soportes_no_disponibles
         - copia_en_curso
         - copia_danada
         - almacen_no_disponible
@@ -3759,6 +4016,101 @@ components:
       properties:
         foto_id: { type: string, format: uuid }
         archivo: { type: string, description: "Archivo de imagen (binario)." }
+    TipoMantenimiento: { type: string, enum: [mantenimiento, calibracion] }
+    ProgramarMantenimientoBody:
+      type: object
+      required: [activo_ids, tipo, cada_meses, proxima_fecha]
+      additionalProperties: false
+      properties:
+        activo_ids: { type: array, description: Entre 1 y 100 sin repetir., items: { type: string, format: uuid } }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, description: De 1 a 60. }
+        proxima_fecha: { type: string, format: date, description: "Puede ser pasada: queda vencido." }
+    RegistrarMantenimientoBody:
+      type: object
+      required: [id, activo_ids, tipo, fecha, realizado_por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: Lo genera el cliente. }
+        activo_ids: { type: array, description: Entre 1 y 100 sin repetir., items: { type: string, format: uuid } }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        fecha: { type: string, format: date, description: No puede ser futura. }
+        realizado_por: { type: string, minLength: 1, maxLength: 120 }
+        nota: { type: [string, "null"], maxLength: 500 }
+    SubirSoporteBody:
+      type: object
+      required: [archivo]
+      additionalProperties: false
+      properties:
+        archivo: { type: string, description: "PDF, JPG o PNG (binario)." }
+    Programados:
+      type: object
+      required: [programados]
+      additionalProperties: false
+      properties:
+        programados: { type: integer }
+    PlanMantenimiento:
+      type: object
+      required: [id, tipo, cada_meses, proxima_fecha, dias, ultima_fecha]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, minimum: 1 }
+        proxima_fecha: { type: string, format: date }
+        dias: { type: integer, description: Días que faltan; negativo si está vencido. }
+        ultima_fecha: { type: [string, "null"], format: date }
+    PlanConActivo:
+      type: object
+      required: [id, tipo, cada_meses, proxima_fecha, dias, ultima_fecha, activo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, minimum: 1 }
+        proxima_fecha: { type: string, format: date }
+        dias: { type: integer, description: Días que faltan; negativo si está vencido. }
+        ultima_fecha: { type: [string, "null"], format: date }
+        activo: { $ref: "#/components/schemas/Activo" }
+    VisitaMantenimiento:
+      type: object
+      required: [id, tipo, fecha, realizado_por, nota, activos, soporte, registrado_por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        fecha: { type: string, format: date }
+        realizado_por: { type: string }
+        nota: { type: [string, "null"] }
+        activos: { type: integer, description: A cuántos activos cubre. }
+        soporte:
+          type: [object, "null"]
+          required: [nombre, bytes]
+          additionalProperties: false
+          properties:
+            nombre: { type: string }
+            bytes: { type: integer }
+        registrado_por: { type: string }
+    VisitaRespuesta:
+      type: object
+      required: [visita]
+      additionalProperties: false
+      properties:
+        visita: { $ref: "#/components/schemas/VisitaMantenimiento" }
+    MantenimientosDeActivo:
+      type: object
+      required: [planes, visitas]
+      additionalProperties: false
+      properties:
+        planes: { type: array, items: { $ref: "#/components/schemas/PlanMantenimiento" } }
+        visitas: { type: array, items: { $ref: "#/components/schemas/VisitaMantenimiento" } }
+    Mantenimientos:
+      type: object
+      required: [planes, sin_programar]
+      additionalProperties: false
+      properties:
+        planes: { type: array, items: { $ref: "#/components/schemas/PlanConActivo" } }
+        sin_programar: { type: array, items: { $ref: "#/components/schemas/Activo" } }
     ConfiguracionCopias:
       type: object
       required: [frecuencia, conservar]
@@ -4506,6 +4858,16 @@ components:
               oneOf:
                 - { $ref: "#/components/schemas/RefSesion" }
                 - { type: "null" }
+        mantenimientos:
+          description: Solo admin. Planes vencidos y los de los próximos 30 días; null sin ninguno.
+          oneOf:
+            - type: object
+              required: [vencidos, proximos]
+              additionalProperties: false
+              properties:
+                vencidos: { type: integer, minimum: 0 }
+                proximos: { type: integer, minimum: 0 }
+            - { type: "null" }
         ultimo_informe:
           description: Solo admin. Tres cifras congeladas del último cierre de tipo conteo.
           oneOf:

@@ -61,6 +61,7 @@ from app.conteo import models as conteo_models  # noqa: F401 - registra las tabl
 from app.copias import models as copias_models  # noqa: F401 - registra las copias
 from app.empresa import models as empresa_models  # noqa: F401 - registra las tablas de 0014
 from app.fotos import models as fotos_models  # noqa: F401 - registra la tabla foto
+from app.mantenimientos import models as mantenimientos_models  # noqa: F401 - registra sus tablas
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -132,6 +133,10 @@ TENANT_TABLES = frozenset(
         # Spec 030 (0037): copias de seguridad.
         "copia_config",
         "copia_seguridad",
+        # Spec 031 (0038): mantenimientos y calibraciones.
+        "mantenimiento_plan",
+        "mantenimiento",
+        "mantenimiento_activo",
     }
 )
 
@@ -256,6 +261,27 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
     ),
     ("copia_seguridad", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento_plan", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento_activo", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
         "{app}",
@@ -475,7 +501,32 @@ COPIA_INSERT = {
     "creada_por",
 }
 
+PLAN_DATOS = {"cada_meses", "proxima_fecha", "actualizado_por"}
+PLAN_INSERT = {*PLAN_DATOS, "id", "tenant_id", "activo_id", "tipo"}
+PLAN_UPDATE = {*PLAN_DATOS, "actualizado_en", "retirado_en"}
+VISITA_INSERT = {"id", "tenant_id", "tipo", "fecha", "realizado_por", "nota", "creado_por"}
+VISITA_UPDATE = {
+    "soporte_clave",
+    "soporte_nombre",
+    "soporte_tipo",
+    "soporte_bytes",
+    "anulado_en",
+    "anulado_por",
+}
+VISITA_ACTIVO = {"tenant_id", "mantenimiento_id", "activo_id"}
+
 EXPECTED_APP_COLUMNS = {
+    "mantenimiento_plan": {
+        "SELECT": PLAN_INSERT | PLAN_UPDATE,
+        "INSERT": PLAN_INSERT,
+        "UPDATE": PLAN_UPDATE,
+    },
+    "mantenimiento": {
+        "SELECT": {*VISITA_INSERT, *VISITA_UPDATE, "creado_en"},
+        "INSERT": VISITA_INSERT,
+        "UPDATE": VISITA_UPDATE,
+    },
+    "mantenimiento_activo": {"SELECT": VISITA_ACTIVO, "INSERT": VISITA_ACTIVO},
     "copia_config": {
         "SELECT": {*COPIA_CONFIG, "tenant_id", "actualizada_en"},
         "INSERT": {*COPIA_CONFIG, "tenant_id"},
@@ -633,6 +684,9 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "mantenimiento_plan": {"SELECT"},
+    "mantenimiento": {"SELECT"},
+    "mantenimiento_activo": {"SELECT"},
     "copia_config": {"SELECT"},
     "copia_seguridad": {"SELECT"},
     "alembic_version": set(),
@@ -1092,6 +1146,9 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "mantenimiento_plan": {},
+    "mantenimiento": {},
+    "mantenimiento_activo": {},
     "copia_config": {},
     "copia_seguridad": {},
     "alembic_version": {},

@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Building2,
+  CalendarClock,
   ClipboardCheck,
   DatabaseBackup,
   House,
@@ -55,6 +56,7 @@ export const APP_NAV: AppNavGrupo[] = [
       { titulo: 'Activos', ruta: rutaApp('activos'), icono: Package, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
       { titulo: 'Registrar activo', ruta: rutaApp('activos/nuevo'), icono: SquarePlus, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
       { titulo: 'Por completar', ruta: rutaApp('por-completar'), icono: ListTodo, roles: SOLO_ADMIN, llega: 'la spec 029' },
+      { titulo: 'Mantenimientos', ruta: rutaApp('mantenimientos'), icono: CalendarClock, roles: SOLO_ADMIN, llega: 'la spec 031' },
       { titulo: 'Ubicaciones', ruta: rutaApp('ubicaciones'), icono: MapPin, roles: SOLO_ADMIN, llega: 'la spec 003' },
       { titulo: 'Categorías', ruta: rutaApp('categorias'), icono: Tags, roles: SOLO_ADMIN, llega: 'la spec 003' },
     ],

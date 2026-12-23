@@ -29,6 +29,7 @@ from app.fotos import almacen as fotos_almacen
 from app.fotos.routes import bp as fotos_bp
 from app.inicio.routes import bp as inicio_bp
 from app.invitaciones.routes import bp as invitaciones_bp
+from app.mantenimientos.routes import bp as mantenimientos_bp
 from app.meta.routes import bp as meta_bp
 from app.plataforma import register_plataforma
 from app.usuarios.routes import bp as usuarios_bp
@@ -98,6 +99,7 @@ def create_app(config: Config | None = None) -> Flask:
     app.register_blueprint(empresa_bp)
     app.register_blueprint(fotos_bp)
     app.register_blueprint(copias_bp)
+    app.register_blueprint(mantenimientos_bp)
     # Spec 017 (R1): consola de plataforma; sin PLATAFORMA_HABILITADA=true no registra nada.
     register_plataforma(app)
     register_cli(app)

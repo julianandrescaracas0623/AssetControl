@@ -81,10 +81,13 @@ MEMBRESIA_AUDITORIA = "0034_membresia_auditoria"
 AUDIT_TABLES = ["membresia_auditoria"]
 # Spec 030 (0037).
 BACKUP_TABLES = ["copia_config", "copia_seguridad"]
+# Spec 031 (0038).
+MAINTENANCE_TABLES = ["mantenimiento", "mantenimiento_activo", "mantenimiento_plan"]
 # Vida útil para la depreciación (spec 028).
 VIDA_UTIL = "0036_vida_util"
 COPIAS = "0037_copias"
-HEAD = COPIAS
+MANTENIMIENTOS = "0038_mantenimientos"
+HEAD = MANTENIMIENTOS
 MIGRATION_0002 = BACKEND_DIR / "migrations" / "versions" / "0002_acceso_y_usuarios.py"
 MIGRATION_0003 = BACKEND_DIR / "migrations" / "versions" / "0003_politicas_del_dueno.py"
 MIGRATION_0004 = BACKEND_DIR / "migrations" / "versions" / "0004_funciones_de_acceso.py"
@@ -239,6 +242,7 @@ def test_revision_chain():
 
     assert script.get_heads() == [HEAD]
     assert [r.revision for r in revisions] == [
+        MANTENIMIENTOS,
         COPIAS,
         VIDA_UTIL,
         MEMBRESIA_AUDITORIA,
@@ -272,38 +276,39 @@ def test_revision_chain():
         ACCESO,
         BASELINE,
     ]
-    assert revisions[0].down_revision == VIDA_UTIL
-    assert revisions[1].down_revision == MEMBRESIA_AUDITORIA
-    assert revisions[2].down_revision == USUARIOS_CAMBIAR_MEMBRESIA
-    assert revisions[3].down_revision == PLATAFORMA_PASSWORD_USUARIO
-    assert revisions[4].down_revision == PLATAFORMA_EDITAR_USUARIO
-    assert revisions[5].down_revision == PLATAFORMA_EDICION
-    assert revisions[6].down_revision == PLATAFORMA_LOGO
-    assert revisions[7].down_revision == PLATAFORMA_ACTIVIDAD
-    assert revisions[8].down_revision == PLATAFORMA_USUARIOS
-    assert revisions[9].down_revision == SESIONES_VALIDAS_DESDE
-    assert revisions[10].down_revision == LIMITE_TASA_PLATAFORMA
-    assert revisions[11].down_revision == CAMBIO_PASSWORD
-    assert revisions[12].down_revision == INVITACION_TENANT_ACTIVO
-    assert revisions[13].down_revision == FUNCIONES_PLATAFORMA
-    assert revisions[14].down_revision == PLATAFORMA
-    assert revisions[15].down_revision == FUNCIONES_RECUPERACION
-    assert revisions[16].down_revision == RECUPERACION
-    assert revisions[17].down_revision == EMPRESA
-    assert revisions[18].down_revision == FOTOS
-    assert revisions[19].down_revision == SUPABASE_FUNCIONES
-    assert revisions[20].down_revision == CIERRE
-    assert revisions[21].down_revision == DISCREPANCIAS
-    assert revisions[22].down_revision == CONTEO
-    assert revisions[23].down_revision == CAMBIOS
-    assert revisions[24].down_revision == ACTIVOS
-    assert revisions[25].down_revision == CATALOGO
-    assert revisions[26].down_revision == LIMITE_TASA
-    assert revisions[27].down_revision == FUNCIONES
-    assert revisions[28].down_revision == POLITICAS
-    assert revisions[29].down_revision == ACCESO
-    assert revisions[30].down_revision == BASELINE
-    assert revisions[31].down_revision is None
+    assert revisions[0].down_revision == COPIAS
+    assert revisions[1].down_revision == VIDA_UTIL
+    assert revisions[2].down_revision == MEMBRESIA_AUDITORIA
+    assert revisions[3].down_revision == USUARIOS_CAMBIAR_MEMBRESIA
+    assert revisions[4].down_revision == PLATAFORMA_PASSWORD_USUARIO
+    assert revisions[5].down_revision == PLATAFORMA_EDITAR_USUARIO
+    assert revisions[6].down_revision == PLATAFORMA_EDICION
+    assert revisions[7].down_revision == PLATAFORMA_LOGO
+    assert revisions[8].down_revision == PLATAFORMA_ACTIVIDAD
+    assert revisions[9].down_revision == PLATAFORMA_USUARIOS
+    assert revisions[10].down_revision == SESIONES_VALIDAS_DESDE
+    assert revisions[11].down_revision == LIMITE_TASA_PLATAFORMA
+    assert revisions[12].down_revision == CAMBIO_PASSWORD
+    assert revisions[13].down_revision == INVITACION_TENANT_ACTIVO
+    assert revisions[14].down_revision == FUNCIONES_PLATAFORMA
+    assert revisions[15].down_revision == PLATAFORMA
+    assert revisions[16].down_revision == FUNCIONES_RECUPERACION
+    assert revisions[17].down_revision == RECUPERACION
+    assert revisions[18].down_revision == EMPRESA
+    assert revisions[19].down_revision == FOTOS
+    assert revisions[20].down_revision == SUPABASE_FUNCIONES
+    assert revisions[21].down_revision == CIERRE
+    assert revisions[22].down_revision == DISCREPANCIAS
+    assert revisions[23].down_revision == CONTEO
+    assert revisions[24].down_revision == CAMBIOS
+    assert revisions[25].down_revision == ACTIVOS
+    assert revisions[26].down_revision == CATALOGO
+    assert revisions[27].down_revision == LIMITE_TASA
+    assert revisions[28].down_revision == FUNCIONES
+    assert revisions[29].down_revision == POLITICAS
+    assert revisions[30].down_revision == ACCESO
+    assert revisions[31].down_revision == BASELINE
+    assert revisions[32].down_revision is None
 
 
 def test_migrations_readme_documents_the_business_table_pattern():
@@ -422,6 +427,7 @@ def test_upgrade_downgrade_upgrade_on_an_empty_database(migrate_env):
             *AUTH_TABLES,
             *AUDIT_TABLES,
             *BACKUP_TABLES,
+            *MAINTENANCE_TABLES,
             *CATALOG_TABLES,
             *ASSET_TABLES,
             *COUNT_TABLES,

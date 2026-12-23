@@ -21,8 +21,10 @@ from typing import Any, Protocol
 
 _UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # Fotos: ``.jpg`` y ``_mini.jpg``; logos de la empresa (spec 013): ``.png``.
-# Copias de seguridad (spec 030): carpeta propia, ``.zip``.
-_CLAVE = re.compile(rf"{_UUID}/({_UUID}(_mini\.jpg|\.jpg|\.png)|copias/{_UUID}\.zip)")
+# Copias de seguridad (spec 030) y soportes de mantenimiento (spec 031): carpeta propia.
+_CLAVE = re.compile(
+    rf"{_UUID}/({_UUID}(_mini\.jpg|\.jpg|\.png)|copias/{_UUID}\.zip|soportes/{_UUID}\.(pdf|jpg|png))"
+)
 TIPOS = ("carpeta", "s3")
 S3_VARS = ("S3_ENDPOINT_URL", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY")
 CARPETA_POR_DEFECTO = Path(__file__).resolve().parents[2] / ".almacen"

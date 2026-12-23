@@ -40,6 +40,9 @@ TABLAS = (
     "sesion_desglose",
     "sesion_no_encontrado",
     "sesion_detalle",
+    "mantenimiento_plan",
+    "mantenimiento",
+    "mantenimiento_activo",
 )
 # Sesiones, enlaces de un solo uso y las propias copias: no son datos de la empresa y las
 # dos primeras son credenciales.
@@ -73,7 +76,7 @@ def armar(
         "empresa": empresa,
         "creada_en": ahora.isoformat(),
         "revision": revision,
-        "sin_incluir": "Las contraseñas y los archivos de las fotos no van en la copia.",
+        "sin_incluir": "Las contraseñas y los archivos de fotos y soportes no van en la copia.",
         "sha256": {n: hashlib.sha256(d).hexdigest() for n, d in archivos.items()},
     }
     salida = io.BytesIO()

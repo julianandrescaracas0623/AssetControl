@@ -260,12 +260,12 @@ export async function enviarMultipart<T>(
   metodo: 'POST' | 'PUT' | 'DELETE',
   ruta: string,
   token: string,
-  campos?: { id: [string, string]; archivo: Blob; nombre: string },
+  campos?: { id?: [string, string]; archivo: Blob; nombre: string },
 ): Promise<T | undefined> {
   let body: FormData | undefined
   if (campos) {
     body = new FormData()
-    body.append(campos.id[0], campos.id[1])
+    if (campos.id) body.append(campos.id[0], campos.id[1])
     body.append('archivo', campos.archivo, campos.nombre)
   }
   const plazo = new AbortController()
@@ -455,6 +455,16 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 031: mantenimientos y calibraciones (los del activo y su soporte, ambos roles).
+  mantenimientos: (token: string) => pedir('get', '/mantenimientos', { token }),
+  mantenimientosDeActivo: (token: string, id: string) => pedir('get', '/mantenimientos/activos/{id}', { token, parametros: { id } }),
+  programarMantenimiento: (token: string, cuerpo: Esquemas['ProgramarMantenimientoBody']) => pedir('post', '/mantenimientos/planes', { token, cuerpo }),
+  registrarMantenimiento: (token: string, cuerpo: Esquemas['RegistrarMantenimientoBody']) => pedir('post', '/mantenimientos', { token, cuerpo }),
+  quitarPlan: (token: string, id: string) => enviarMultipart<never>('DELETE', `/mantenimientos/planes/${enRuta(id)}`, token),
+  anularMantenimiento: (token: string, id: string) => enviarMultipart<never>('DELETE', `/mantenimientos/${enRuta(id)}`, token),
+  subirSoporte: async (token: string, id: string, archivo: File) =>
+    (await enviarMultipart<Esquemas['VisitaRespuesta']>('PUT', `/mantenimientos/${enRuta(id)}/soporte`, token, { archivo, nombre: archivo.name }))!.visita,
+  verSoporte: (token: string, id: string) => descargar(`/mantenimientos/${enRuta(id)}/soporte`, token, 'soporte.pdf'),
   // Spec 030: copias de seguridad (solo admin).
   copias: (token: string) => pedir('get', '/copias', { token }),
   crearCopia: (token: string) => pedir('post', '/copias', { token }),

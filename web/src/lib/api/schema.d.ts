@@ -1047,6 +1047,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mantenimientos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Planes de mantenimiento y activos sin programar (solo admin; spec 031)
+         * @description Los planes vigentes del más urgente al más lejano. Los activos dados de baja no salen.
+         */
+        get: operations["verMantenimientos"];
+        put?: never;
+        /**
+         * Registrar una visita hecha a uno o varios activos (solo admin)
+         * @description Adelanta la próxima fecha de los planes de ese tipo; nunca la atrasa. Reintentar con el mismo id no duplica (200).
+         */
+        post: operations["registrarMantenimiento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mantenimientos/planes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Poner o cambiar el plan de uno o varios activos (solo admin)
+         * @description Todos o ninguno. Si un activo ya tenía plan de ese tipo, lo reemplaza.
+         */
+        post: operations["programarMantenimiento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mantenimientos/planes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Dejar de programar (solo admin)
+         * @description Las visitas registradas se conservan.
+         */
+        delete: operations["quitarPlanMantenimiento"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mantenimientos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Anular una visita registrada por error (solo admin)
+         * @description Deja de verse. La próxima fecha no cambia.
+         */
+        delete: operations["anularMantenimiento"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mantenimientos/{id}/soporte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Descargar el soporte de una visita */
+        get: operations["verSoporte"];
+        /**
+         * Adjuntar o cambiar el soporte de una visita (solo admin)
+         * @description PDF, JPG o PNG de hasta 10 MB; el tipo se mira en el contenido.
+         */
+        put: operations["subirSoporte"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mantenimientos/activos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Planes y visitas de un activo, para su ficha */
+        get: operations["mantenimientosDeActivo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valor-actual": {
         parameters: {
             query?: never;
@@ -1332,7 +1454,7 @@ export interface components {
          * @description Código estable del error; el texto para la persona va en message.
          * @enum {string}
          */
-        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
+        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -1772,6 +1894,96 @@ export interface components {
             foto_id: string;
             /** @description Archivo de imagen (binario). */
             archivo: string;
+        };
+        /** @enum {string} */
+        TipoMantenimiento: "mantenimiento" | "calibracion";
+        ProgramarMantenimientoBody: {
+            /** @description Entre 1 y 100 sin repetir. */
+            activo_ids: string[];
+            tipo: components["schemas"]["TipoMantenimiento"];
+            /** @description De 1 a 60. */
+            cada_meses: number;
+            /**
+             * Format: date
+             * @description Puede ser pasada: queda vencido.
+             */
+            proxima_fecha: string;
+        };
+        RegistrarMantenimientoBody: {
+            /**
+             * Format: uuid
+             * @description Lo genera el cliente.
+             */
+            id: string;
+            /** @description Entre 1 y 100 sin repetir. */
+            activo_ids: string[];
+            tipo: components["schemas"]["TipoMantenimiento"];
+            /**
+             * Format: date
+             * @description No puede ser futura.
+             */
+            fecha: string;
+            realizado_por: string;
+            nota?: string | null;
+        };
+        SubirSoporteBody: {
+            /** @description PDF, JPG o PNG (binario). */
+            archivo: string;
+        };
+        Programados: {
+            programados: number;
+        };
+        PlanMantenimiento: {
+            /** Format: uuid */
+            id: string;
+            tipo: components["schemas"]["TipoMantenimiento"];
+            cada_meses: number;
+            /** Format: date */
+            proxima_fecha: string;
+            /** @description Días que faltan; negativo si está vencido. */
+            dias: number;
+            /** Format: date */
+            ultima_fecha: string | null;
+        };
+        PlanConActivo: {
+            /** Format: uuid */
+            id: string;
+            tipo: components["schemas"]["TipoMantenimiento"];
+            cada_meses: number;
+            /** Format: date */
+            proxima_fecha: string;
+            /** @description Días que faltan; negativo si está vencido. */
+            dias: number;
+            /** Format: date */
+            ultima_fecha: string | null;
+            activo: components["schemas"]["Activo"];
+        };
+        VisitaMantenimiento: {
+            /** Format: uuid */
+            id: string;
+            tipo: components["schemas"]["TipoMantenimiento"];
+            /** Format: date */
+            fecha: string;
+            realizado_por: string;
+            nota: string | null;
+            /** @description A cuántos activos cubre. */
+            activos: number;
+            soporte: {
+                nombre: string;
+                bytes: number;
+            } | null;
+            registrado_por: string;
+        };
+        VisitaRespuesta: {
+            visita: components["schemas"]["VisitaMantenimiento"];
+        };
+        MantenimientosDeActivo: {
+            planes: components["schemas"]["PlanMantenimiento"][];
+            visitas: components["schemas"]["VisitaMantenimiento"][];
+        };
+        Mantenimientos: {
+            planes: components["schemas"]["PlanConActivo"][];
+            sin_programar: components["schemas"]["Activo"][];
         };
         ConfiguracionCopias: {
             /** @enum {string} */
@@ -2304,6 +2516,11 @@ export interface components {
                 danados: number;
                 sesion: components["schemas"]["RefSesion"] | null;
             };
+            /** @description Solo admin. Planes vencidos y los de los próximos 30 días; null sin ninguno. */
+            mantenimientos?: {
+                vencidos: number;
+                proximos: number;
+            } | null;
             /** @description Solo admin. Tres cifras congeladas del último cierre de tipo conteo. */
             ultimo_informe?: {
                 sesion: components["schemas"]["SesionConteo"];
@@ -4764,6 +4981,292 @@ export interface operations {
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
             503: components["responses"]["CopiasNoDisponibles"];
+        };
+    };
+    verMantenimientos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planes y activos sin plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mantenimientos"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    registrarMantenimiento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrarMantenimientoBody"];
+            };
+        };
+        responses: {
+            /** @description Ya estaba registrada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitaRespuesta"];
+                };
+            };
+            /** @description Registrada. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitaRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description Uno de los activos está dado de baja. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    programarMantenimiento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramarMantenimientoBody"];
+            };
+        };
+        responses: {
+            /** @description Cuántos quedaron programados. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Programados"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description Uno de los activos está dado de baja. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["CuerpoDemasiadoGrande"];
+        };
+    };
+    quitarPlanMantenimiento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quitado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    anularMantenimiento: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Anulada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    verSoporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo, siempre como descarga. */
+            200: {
+                headers: {
+                    "Content-Disposition": string;
+                    "Cache-Control": "no-store";
+                    "X-Content-Type-Options": "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El almacenamiento no está disponible. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    subirSoporte: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirSoporteBody"];
+            };
+        };
+        responses: {
+            /** @description La visita con su soporte. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitaRespuesta"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            /** @description El soporte pesa más de 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No es un PDF ni una foto JPG o PNG. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Demasiadas subidas en poco tiempo. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description El almacenamiento no está disponible. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mantenimientosDeActivo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planes y visitas, de la más nueva a la más vieja. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MantenimientosDeActivo"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
         };
     };
     valorActual: {

@@ -10,6 +10,7 @@ import CopiasPagina from './routes/admin/Copias'
 import EmpresaPagina from './routes/admin/Empresa'
 import Sesiones from './routes/admin/Sesiones'
 import Informe from './routes/admin/Informe'
+import MantenimientosPagina from './routes/admin/Mantenimientos'
 import PorCompletar from './routes/admin/PorCompletar'
 import RegistrarActivo from './routes/admin/RegistrarActivo'
 import RequiereAdmin from './routes/admin/RequiereAdmin'
@@ -110,6 +111,7 @@ export const routes: RouteObject[] = [
                 element: <RequiereAdmin />,
                 children: [
                   { path: 'sesiones/:id/informe', element: <Informe /> },
+                  { path: 'mantenimientos', element: <MantenimientosPagina /> },
                   { path: 'por-completar', element: <PorCompletar /> },
                   { path: 'usuarios', element: <Usuarios /> },
                   { path: 'empresa', element: <EmpresaPagina /> },

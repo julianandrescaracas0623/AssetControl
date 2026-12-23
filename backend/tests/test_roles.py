@@ -447,6 +447,15 @@ PROTECTED_ENDPOINTS = {
     # Spec 015 (T4): exportar la lista lleva precios: solo admin (R1a).
     "activos.exportar_lista": frozenset({"admin"}),
     "activos.ver_por_completar": frozenset({"admin"}),
+    # Spec 031: programar y registrar, solo admin; la ficha y el soporte, los dos roles.
+    "mantenimientos.ver": frozenset({"admin"}),
+    "mantenimientos.programar": frozenset({"admin"}),
+    "mantenimientos.quitar_plan": frozenset({"admin"}),
+    "mantenimientos.registrar": frozenset({"admin"}),
+    "mantenimientos.anular": frozenset({"admin"}),
+    "mantenimientos.subir_soporte": frozenset({"admin"}),
+    "mantenimientos.ver_soporte": frozenset({"admin", "contador"}),
+    "mantenimientos.de_activo": frozenset({"admin", "contador"}),
     # Spec 030: la copia lleva precios y correos.
     "copias.ver": frozenset({"admin"}),
     "copias.crear": frozenset({"admin"}),

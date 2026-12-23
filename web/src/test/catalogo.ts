@@ -331,6 +331,8 @@ export function crearCatalogo(
         },
       })
     }
+    // Spec 031: sin planes ni visitas; las pruebas de mantenimientos ponen los suyos.
+    if (ruta0.startsWith('/api/mantenimientos/activos/') && metodo === 'GET') return json(200, { planes: [], visitas: [] })
     // Spec 029: bandeja «Por completar» (solo admin), con las reglas del servidor en pequeño.
     if (ruta0 === '/api/activos/por-completar' && metodo === 'GET') {
       if (rol !== 'admin') return errorApi(403, 'prohibido', 'No tienes permiso.')

@@ -127,9 +127,9 @@ function Contenido({ datos }: { datos: Copias }) {
           <Configuracion key={`${configuracion.frecuencia}-${configuracion.conservar}`} actual={configuracion} />
           <Panel titulo="Qué lleva cada copia">
             <ul className="flex list-disc flex-col gap-1.5 pl-4 text-cuerpo">
-              <li>Los activos con sus precios, historial, ubicaciones y categorías, y todos los conteos.</li>
+              <li>Los activos con sus precios, historial, ubicaciones y categorías, y todos los conteos y mantenimientos.</li>
               <li>Un Excel con la lista de activos, para abrirlo sin este sistema.</li>
-              <li>No lleva los archivos de las fotos ni las contraseñas.</li>
+              <li>No lleva los archivos de fotos y soportes ni las contraseñas.</li>
             </ul>
             <p className="mt-3 text-cuerpo text-muted-foreground">Trae precios y correos: guárdala en un lugar seguro. Para restaurarla, pídeselo a quien administra el sistema.</p>
           </Panel>

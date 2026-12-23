@@ -243,7 +243,7 @@ Como «pruebas» se despliega automáticamente en cada push a `develop` (P10, de
 
 **Ensayado en local el 2026-11-30** (spec 018, T9) con PostgreSQL 17.11, en una base preparada como Supabase (igual que el trabajo `c8` de la CI: migrador `postgres` sin superusuario y con `BYPASSRLS`, conexión con `sslmode=require`) y con los comandos de esta sección tal cual, cambiando solo host, puerto, base y contraseñas. Tres restauraciones encadenadas a partir de la base local de desarrollo (la última con el script de comprobación final): filas, huellas, totales congelados, secuencias, RLS y permisos idénticos en las 24 tablas. **Falta repetirlo en Supabase** (8.4).
 
-**Qué entra en el respaldo:** solo los **datos** del esquema `public` (26 tablas desde `0037_copias` y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
+**Qué entra en el respaldo:** solo los **datos** del esquema `public` (29 tablas desde `0038_mantenimientos` y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
 
 **Qué hace falta:** Docker Desktop. Los comandos usan la imagen `postgres:17` para `pg_dump`, `pg_restore` y `psql`; no hay que instalar las herramientas cliente. Su versión mayor debe ser igual o mayor que la de Supabase (la comprobación la muestra en `version_postgres`); si Supabase usa una más nueva, cambia `postgres:17` por esa.
 
@@ -399,6 +399,8 @@ $faltan
 ```
 
 `sin archivo` debe ser `0`; si no, la lista muestra las claves sin archivo. Ensayado en local contra el almacén en carpeta (`backend/.almacen`): 4 claves, 0 sin archivo; contra una carpeta equivocada, 4 sin archivo. La descarga del bucket desde Supabase no se ensayó.
+
+Los **soportes de mantenimiento** (spec 031) están en el mismo bucket, en `<tenant>/soportes/`, y tampoco van en el respaldo de la base. Si el bucket limita los tipos de archivo, permite `application/pdf`, `image/jpeg` e `image/png`.
 
 ### 8.6 Copias automáticas de la aplicación (spec 030)
 
