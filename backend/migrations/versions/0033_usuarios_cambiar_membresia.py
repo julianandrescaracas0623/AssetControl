@@ -32,8 +32,9 @@ hace para el admin de la propia empresa, dentro de su ``tenant_session``:
 - ``GRANT UPDATE (rol, activa) ON membresia TO auth_owner``: nada más. La aplicación no
   recibe ningún ``UPDATE`` ni ``INSERT`` nuevo sobre tablas.
 
-Residual conocido: esta acción no deja registro de auditoría propio de la empresa (la
-``plataforma_auditoria`` es solo de la consola).
+Auditoría: esta migración no deja registro propio de la empresa (la ``plataforma_auditoria``
+es solo de la consola); ese residual lo cierra 0034 (``membresia_auditoria``), que reemplaza
+esta función por la misma con los ``INSERT`` de auditoría.
 
 ``downgrade``: borra la función como ``auth_owner``, sus cuatro políticas y el ``GRANT``. No
 borra datos: los roles y activaciones cambiados se conservan.

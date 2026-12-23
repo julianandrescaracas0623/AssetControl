@@ -1,1 +1,1 @@
-"""Catálogo de la clínica: ubicaciones y categorías (spec 003)."""
+"""Catálogo de la empresa: ubicaciones y categorías (spec 003)."""

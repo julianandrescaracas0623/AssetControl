@@ -207,7 +207,7 @@ export default function Ubicaciones() {
     <div className="flex flex-col gap-6">
       <EncabezadoPagina
         titulo="Ubicaciones"
-        descripcion="Sedes, salas y boxes de tu clínica. Quien cuenta elige entre las salas y boxes activos."
+        descripcion="Sedes, salas y boxes de tu empresa. Quien cuenta elige entre las salas y boxes activos."
         acciones={
           <Boton icono={<Plus />} onClick={nuevaSede}>
             Nueva sede

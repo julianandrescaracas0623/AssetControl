@@ -158,6 +158,8 @@ describe('/recuperar', () => {
     abrir('/recuperar', recuperarResponde(() => errorApi(400, 'solicitud_invalida')))
     await pedirEnlace('persona@sin-dominio')
     const error = await screen.findByText(/Revisa el correo/)
+    // Spec 025, T2 (req. 5): el ejemplo no es de un sector.
+    expect(error.textContent).toContain('escribe la dirección completa, por ejemplo nombre@empresa.com.')
     const campo = screen.getByLabelText('Correo')
     expect(campo.getAttribute('aria-invalid')).toBe('true')
     expect(campo.getAttribute('aria-describedby')).toContain(error.id)

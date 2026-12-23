@@ -33,6 +33,8 @@ describe('/admin/categorias', () => {
   it('vacía: carga las 6 sugeridas con un botón', async () => {
     const { f } = abrir()
     await titulo()
+    // Spec 025, T2 (req. 1).
+    expect(screen.getByText('Lista cerrada de tu empresa para clasificar los activos. Cada nombre es único, sin importar mayúsculas ni tildes.')).toBeTruthy()
     expect(await screen.findByText('Aún no hay categorías')).toBeTruthy()
     expect(screen.queryByRole('searchbox')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Cargar las 6 sugeridas' }))

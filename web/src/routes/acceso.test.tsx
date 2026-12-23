@@ -92,6 +92,13 @@ function loginResponde(respuesta: () => Response): Manejador {
 }
 
 describe('/login', () => {
+  // AssetControl es para empresas de cualquier sector, no solo para clínicas.
+  it('sin cuenta, dice que se pida la invitación al administrador de la empresa', async () => {
+    abrir('/login', null)
+    await h1('Iniciar sesión')
+    expect(screen.getByText('¿No tienes cuenta? Pide una invitación al administrador de tu empresa.')).toBeTruthy()
+  })
+
   it('pide solo correo y contraseña, con autocompletado', async () => {
     abrir('/login', null)
     await h1('Iniciar sesión')

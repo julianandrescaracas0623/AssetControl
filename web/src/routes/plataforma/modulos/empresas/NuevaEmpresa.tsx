@@ -232,7 +232,7 @@ function Formulario({ empresaId, onTerminado }: { empresaId: string; onTerminado
             Datos de la empresa
           </span>
         }
-        descripcion="Salen en los informes de la clínica. Su admin podrá cambiarlos después."
+        descripcion="Salen en los informes de la empresa. Su admin podrá cambiarlos después."
       >
         <CamposFicha
           prefijo="alta"
@@ -456,7 +456,7 @@ function Alta({ onOtra }: { onOtra: () => void }) {
       <EncabezadoPagina
         titulo="Nueva empresa"
         migas={[{ etiqueta: 'Empresas', href: RUTA_LISTA }, { etiqueta: 'Nueva empresa' }]}
-        descripcion={resultado ? undefined : 'La clínica, su logo si lo tienes y su primer admin, en un solo paso.'}
+        descripcion={resultado ? undefined : 'La empresa, su logo si lo tienes y su primer admin, en un solo paso.'}
       />
       {contenido}
       {editando && resultado && (

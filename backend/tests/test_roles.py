@@ -47,6 +47,7 @@ from acceso_db import (
     temporary_acceso_db,
 )
 from flask import Flask
+from sqlalchemy import text
 
 from app.auth import decorators
 from app.auth.decorators import require_auth, require_role
@@ -253,6 +254,35 @@ def test_contador_gets_403_prohibido_on_admin_routes(client, roles_db, cuenta, t
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Referrer-Policy"] == "no-referrer"
     assert invitaciones_de(roles_db, tenant) == before
+
+
+def _limite_tasa_invitar(db: AccesoDb) -> list[tuple]:
+    with db.migrator.connect() as conn:
+        return [
+            tuple(row)
+            for row in conn.execute(
+                text(
+                    "select ambito, clave_hash, intentos from limite_tasa "
+                    "where ambito in ('invitar_creador', 'invitar_empresa') order by ambito, 2"
+                )
+            )
+        ]
+
+
+@pytest.mark.parametrize("caso", ["sin_token", "contador", "contador_con_claim_admin"])
+def test_invite_401_and_403_do_not_count_towards_the_invite_limit(client, roles_db, caso):
+    """Spec 026 (T3, A9; condición de T2): autenticación y rol antes de ``limit_invite``."""
+    before = _limite_tasa_invitar(roles_db)
+    headers = {
+        "sin_token": {},
+        "contador": bearer(CONTADOR_A, TENANT_A),
+        "contador_con_claim_admin": bearer(CONTADOR_A, TENANT_A, rol="admin"),
+    }[caso]
+
+    response = invitar(client, headers)
+
+    assert response.status_code == (401 if caso == "sin_token" else 403)
+    assert _limite_tasa_invitar(roles_db) == before
 
 
 def test_role_from_the_claim_does_not_authorize(client, roles_db):

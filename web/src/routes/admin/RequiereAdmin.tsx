@@ -14,11 +14,11 @@ export default function RequiereAdmin() {
   if (sesion?.rol === 'admin') return <Outlet />
   return (
     <div className="flex flex-col gap-6">
-      <EncabezadoPagina titulo="No tienes permiso para ver esto" descripcion="Esta parte es solo para administradores de la clínica." />
+      <EncabezadoPagina titulo="No tienes permiso para ver esto" descripcion="Esta parte es solo para administradores de la empresa." />
       <Estado.Vacio
         icono={<Lock />}
         titulo="Pantalla del administrador"
-        descripcion="Si necesitas algo de aquí, pídeselo al administrador de la clínica."
+        descripcion="Si necesitas algo de aquí, pídeselo al administrador de la empresa."
         accion={
           <Boton asChild>
             <Link to={RAIZ_APP}>Ir al inicio</Link>

@@ -223,7 +223,7 @@ function FormularioFicha({
         }}
       />
       <p className="text-etiqueta font-normal text-muted-foreground">
-        Salen en los próximos informes de la clínica. Los informes ya cerrados conservan los datos que tenían.
+        Salen en los próximos informes de la empresa. Los informes ya cerrados conservan los datos que tenían.
       </p>
     </form>
   )
@@ -305,7 +305,7 @@ function SeccionLogo({
       <p className="text-etiqueta font-normal text-muted-foreground">
         {tieneLogo
           ? 'Aquí no se ve el logo vigente. Si subes otro, lo reemplaza en los próximos informes; los ya cerrados conservan el anterior.'
-          : 'Sale arriba a la izquierda en los informes de la clínica.'}
+          : 'Sale arriba a la izquierda en los informes de la empresa.'}
       </p>
       <BloqueLogo
         prefijo="editar"

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -187,5 +187,44 @@ describe('CountShell: encabezado de dos líneas (spec 016, T10)', () => {
     expect(titulo.parentElement?.contains(estado)).toBe(true)
     expect(estado.parentElement).toBe(sala.parentElement)
     expect(titulo.parentElement?.className).toContain('text-left')
+  })
+})
+
+// Spec 022, Cambio C2, T18 (req. 37, H7): el subtítulo puede ser un enlace corto (sin
+// sala: «Sin sala», que lleva a elegirla) en vez de un texto que se corta a 375 px.
+describe('CountShell: subtítulo como enlace (spec 022, T18)', () => {
+  function con(subtitulo: Parameters<typeof CountShell>[0]['subtitulo']) {
+    render(
+      <MemoryRouter>
+        <CountShell titulo="Conteo nov 2026" subtitulo={subtitulo} volver="/contar" estadoRed="en_linea">
+          <p>Contenido</p>
+        </CountShell>
+      </MemoryRouter>,
+    )
+    return screen.getByRole('banner')
+  }
+
+  it('con un enlace: texto corto visible, nombre accesible propio y destino', () => {
+    const cabecera = con({ texto: 'Sin sala', etiqueta: 'Sin sala, elegir sala', a: '/contar' })
+    const enlace = within(cabecera).getByRole('link', { name: /Sin sala/ })
+    expect(enlace.textContent).toBe('Sin sala')
+    expect(enlace.getAttribute('aria-label')).toBe('Sin sala, elegir sala')
+    expect(enlace.getAttribute('href')).toBe('/contar')
+    // No se corta: el enlace no se encoge ni lleva puntos suspensivos.
+    expect(enlace.className).toContain('shrink-0')
+    expect(enlace.className).not.toContain('truncate')
+    // Sigue en la segunda línea, junto al estado de red.
+    expect(within(cabecera).getByRole('status').parentElement).toBe(enlace.parentElement)
+  })
+
+  it('con un texto: sigue siendo un párrafo, no un enlace', () => {
+    const cabecera = con('Administración')
+    expect(within(cabecera).getByText('Administración').tagName).toBe('P')
+    expect(within(cabecera).getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Volver'])
+  })
+
+  it('sin subtítulo: solo el estado de red en la segunda línea', () => {
+    const cabecera = con(undefined)
+    expect(within(cabecera).getByRole('status').parentElement?.children).toHaveLength(1)
   })
 })

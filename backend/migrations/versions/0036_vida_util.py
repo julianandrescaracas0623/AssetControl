@@ -7,14 +7,10 @@ configurada, la depreciación no aparece: la migración no cambia nada de lo que
 La aplicación escribe la de la categoría al crearla y al editarla; la del activo, solo al
 editarlo (el alta no la pide). RLS no cambia: son columnas de tablas que ya la tienen.
 
-El número 0035 lo usa ``0035_limite_tasa_invitar`` en ``develop`` (spec 026), que también
-sigue a 0034. La segunda que llegue a una rama debe encadenarse a la otra: Alembic no admite
-dos cabezas (lo detecta ``test_migrations``).
-
 ``downgrade`` borra las dos columnas y lo configurado en ellas.
 
 Revision ID: 0036_vida_util
-Revises: 0034_membresia_auditoria
+Revises: 0035_limite_tasa_invitar
 Create Date: 2026-12-22
 """
 
@@ -25,7 +21,7 @@ from pathlib import Path
 from alembic import op
 
 revision: str = "0036_vida_util"
-down_revision: str | Sequence[str] | None = "0034_membresia_auditoria"
+down_revision: str | Sequence[str] | None = "0035_limite_tasa_invitar"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

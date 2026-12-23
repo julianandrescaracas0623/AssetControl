@@ -443,7 +443,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el texto (sugerencia; sin precio) */
+        /** Hasta 5 activos cuyo código coincide sin ceros a la izquierda (solo si el texto son dígitos) o termina en el texto (sugerencia; sin precio) */
         get: operations["codigosParecidos"];
         put?: never;
         post?: never;
@@ -610,7 +610,7 @@ export interface paths {
         /** Sesiones de conteo; la abierta primero y luego las más recientes */
         get: operations["listarSesiones"];
         put?: never;
-        /** Abrir una sesión de conteo (solo admin; una abierta por clínica) */
+        /** Abrir una sesión de conteo (solo admin; una abierta por empresa) */
         post: operations["abrirSesion"];
         delete?: never;
         options?: never;
@@ -1524,7 +1524,7 @@ export interface paths {
         get: operations["plataformaLeerFichaEmpresa"];
         /**
          * Editar la ficha de una empresa (sin cambios, 200 sin escribir)
-         * @description Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la pantalla Empresa de la clínica (422 con campo, sin cambios). Con la ficha bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién la actualizó) y, si cambia el nombre, también el nombre de la empresa en la consola y en las listas; escribe empresa_editada sin valores en la misma transacción. Si ningún valor cambia, responde 200 sin escribir ni auditar. Los informes cerrados no cambian (guardan su copia de la empresa). Sin If-Match: si el admin edita a la vez, gana la última escritura. Se permite también con la empresa desactivada. Cuenta en plat_accion antes de validar.
+         * @description Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la pantalla Empresa del admin (422 con campo, sin cambios). Con la ficha bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién la actualizó) y, si cambia el nombre, también el nombre de la empresa en la consola y en las listas; escribe empresa_editada sin valores en la misma transacción. Si ningún valor cambia, responde 200 sin escribir ni auditar. Los informes cerrados no cambian (guardan su copia de la empresa). Sin If-Match: si el admin edita a la vez, gana la última escritura. Se permite también con la empresa desactivada. Cuenta en plat_accion antes de validar.
          */
         put: operations["plataformaEditarFichaEmpresa"];
         post?: never;
@@ -1880,6 +1880,11 @@ export interface components {
             invitacion: components["schemas"]["Invitacion"];
             /** @description Ruta relativa /invitacion#<token>; se muestra una sola vez. */
             enlace: string;
+            /**
+             * @description Estado del correo de invitación (spec 026). enviando: se programó el envío (no garantiza la entrega); desactivado: el correo está apagado y no se envía; no_entregable: la dirección no admite envío y no se envía. Depende solo de la configuración y de la forma de la dirección, nunca de si el correo ya tiene cuenta. El enlace sirve en los tres casos.
+             * @enum {string}
+             */
+            correo: "enviando" | "desactivado" | "no_entregable";
         };
         Vigencia: {
             vigente: boolean;
@@ -3398,7 +3403,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Invitación creada. El enlace sale solo en esta respuesta y vence en 72 horas. */
+            /** @description Invitación creada. El enlace sale solo en esta respuesta y vence en 72 horas. Con el correo activo y una dirección simple, la invitación se envía por correo a la persona después de confirmar (spec 026); el envío nunca cambia esta respuesta. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -3411,6 +3416,8 @@ export interface operations {
             401: components["responses"]["NoAutenticado"];
             403: components["responses"]["Prohibido"];
             413: components["responses"]["CuerpoDemasiadoGrande"];
+            429: components["responses"]["DemasiadasSolicitudes"];
+            503: components["responses"]["ServicioNoDisponible"];
         };
     };
     validarInvitacion: {
@@ -3649,7 +3656,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Lista cerrada de la clínica. */
+            /** @description Lista cerrada de la empresa. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3973,7 +3980,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. Sin precio para ningún rol. No busca por serial ni por nombre. */
+            /** @description Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y después los que terminan en el texto; dentro de cada grupo, el más corto primero. La regla de ceros solo se aplica si el texto son solo dígitos 0-9 y no solo ceros («0A1» no encuentra «A1»). Sin precio para ningún rol. No busca por serial ni por nombre. */
             200: {
                 headers: {
                     [name: string]: unknown;

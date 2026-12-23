@@ -91,6 +91,8 @@ describe('lista de empresas (CU-05; R21)', () => {
     await h1('Empresas')
     expect(router.state.location.pathname).toBe('/plataforma/empresas')
     expect(screen.getByRole('link', { name: 'Empresas' }).getAttribute('aria-current')).toBe('page')
+    // Spec 025 (req. 6): la consola habla de empresas, no de clínicas.
+    expect(screen.getByText(/^Las empresas que usan AssetControl./)).toBeTruthy()
   })
 
   it('muestra nombre, estado, fecha, conteos y logo; marca «Sin admin activo»', async () => {
@@ -149,6 +151,8 @@ describe('lista de empresas (CU-05; R21)', () => {
   it('vacía: «Aún no hay empresas. Crea la primera.» con «Nueva empresa»', async () => {
     abrir('/plataforma/empresas', { empresas: [] })
     expect(await screen.findByText('Aún no hay empresas. Crea la primera.')).toBeTruthy()
+    // Spec 025, D1.
+    expect(screen.getByText('Cada empresa se crea con su primer admin.')).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Nueva empresa' }).length).toBeGreaterThan(0)
   })
 
@@ -303,6 +307,9 @@ describe('nueva empresa: un solo formulario (CU-03, CU-04; R16–R20, R39, R46)'
     fireEvent.click(screen.getByRole('link', { name: 'Nueva empresa' }))
     await h1('Nueva empresa')
     expect(router.state.location.pathname).toBe('/plataforma/empresas/nueva')
+    // Spec 025 (req. 6).
+    expect(screen.getByText('La empresa, su logo si lo tienes y su primer admin, en un solo paso.')).toBeTruthy()
+    expect(screen.getByText('Salen en los informes de la empresa. Su admin podrá cambiarlos después.')).toBeTruthy()
     // C1c: no hay asistente.
     expect(screen.queryByText(/Paso \d de 2/)).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
@@ -358,6 +365,8 @@ describe('nueva empresa: un solo formulario (CU-03, CU-04; R16–R20, R39, R46)'
     fireEvent.click(screen.getByRole('button', { name: 'Crear empresa' }))
     expect(await screen.findByText('Escribe el nombre de la empresa (máximo 120 caracteres).')).toBeTruthy()
     expect(screen.getByText('Escribe el nombre del primer admin (máximo 120 caracteres).')).toBeTruthy()
+    // Spec 025 (req. 5): el correo de ejemplo es de una empresa.
+    expect(screen.getByText('Escribe un correo válido para el primer admin, como nombre@empresa.com.')).toBeTruthy()
     expect(screen.getByText('La contraseña debe tener entre 10 y 128 caracteres.')).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(campo(/^Nombre o razón social/)))
     expect(llamadas(f, '/api/plataforma/empresas', 'POST')).toHaveLength(0)
@@ -829,6 +838,8 @@ describe('editar empresa (CU-12; R41–R44)', () => {
     expect(enDialogo(dialogo, /^Teléfono/).value).toBe(VIGENTE.telefono)
     expect(enDialogo(dialogo, /^Correo de la empresa/).value).toBe(VIGENTE.correo)
     expect(guardar(dialogo).disabled).toBe(true)
+    // Spec 025 (req. 6).
+    expect(within(dialogo).getByText(/^Salen en los próximos informes de la empresa./)).toBeTruthy()
     const [, init] = llamadas(f, URL_FICHA)[0]
     expect(new Headers((init as RequestInit).headers).get('Authorization')).toBe('Bearer jwt.plataforma')
     // Bloque del logo: tiene logo, se reemplaza.
@@ -840,6 +851,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
   it('sin logo: «Sin logo» y «Subir logo»', async () => {
     const { dialogo } = await abrirEditar({ ficha: { ...VIGENTE, tiene_logo: false } })
     expect(await within(dialogo).findByText('Sin logo')).toBeTruthy()
+    expect(within(dialogo).getByText('Sale arriba a la izquierda en los informes de la empresa.')).toBeTruthy()
     expect(within(dialogo).getByRole('button', { name: 'Subir logo' })).toBeTruthy()
   })
 

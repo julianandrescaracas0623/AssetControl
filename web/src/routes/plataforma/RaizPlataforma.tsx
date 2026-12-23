@@ -4,9 +4,9 @@ import { Outlet } from 'react-router'
 
 import { ErrorApi } from '@/lib/api/cliente'
 
-// Raíz de /plataforma/** (spec 017, T8; plan §2.2): fuera de la Raiz de la clínica, con su
+// Raíz de /plataforma/** (spec 017, T8; plan §2.2): fuera de la Raiz de la empresa, con su
 // propio cliente de TanStack Query. Así ni la caché ni el token de la consola se mezclan
-// con los de la clínica: cada árbol solo ve su cliente. Las páginas de la consola piden no
+// con los de la empresa: cada árbol solo ve su cliente. Las páginas de la consola piden no
 // indexarse (plan §2.7; React lleva la etiqueta a <head>).
 
 /** Reintenta solo lo que puede mejorar solo: sin red o 5xx, hasta 2 veces (como Raiz). */

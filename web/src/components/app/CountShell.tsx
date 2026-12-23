@@ -20,6 +20,12 @@ import { useDensidad } from '@/hooks/use-densidad'
 // para que el conteo en computador no se vea como una pantalla de teléfono.
 // Spec 022, T8 (D7, req. 21): `barraInvisible` vuelve invisible la barra sin quitarle su
 // lugar (sin saltos al abrir y cerrar el teclado). Solo la usa el alta, con el teclado abierto.
+// Spec 022, Cambio C2, T18 (req. 37, H7): el subtítulo puede ser un enlace corto. Sin sala
+// decía «Elige dónde estás cont…» (cortado a 375 px); ahora «Sin sala» lleva a elegirla.
+
+/** Subtítulo que es un enlace: texto corto a la vista y nombre accesible con la acción.
+ * La `etiqueta` debe contener el `texto` visible (WCAG 2.5.3): «Sin sala, elegir sala». */
+export type SubtituloEnlace = { texto: string; etiqueta: string; a: string }
 
 export function CountShell({
   titulo,
@@ -33,7 +39,8 @@ export function CountShell({
   children,
 }: {
   titulo: string
-  subtitulo?: string
+  /** La sala (texto) o, si falta, un enlace corto para elegirla. */
+  subtitulo?: string | SubtituloEnlace
   /** Ruta del retroceso; sin ella no hay botón (pantalla de inicio). */
   volver?: string
   /** En el inicio (sin retroceso): menú de cuenta en su lugar. */
@@ -79,7 +86,20 @@ export function CountShell({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-1 pr-3 text-left">
             <p className="truncate text-titulo-seccion leading-tight">{titulo}</p>
             <div className="flex min-w-0 items-center gap-2">
-              {subtitulo && <p className="min-w-0 truncate text-etiqueta font-normal text-muted-foreground">{subtitulo}</p>}
+              {typeof subtitulo === 'string'
+                ? subtitulo && <p className="min-w-0 truncate text-etiqueta font-normal text-muted-foreground">{subtitulo}</p>
+                : subtitulo && (
+                    // Enlace de texto en cobalto y subrayado (no depende solo del color). Mide 24 px
+                    // de alto, como el estado de red; `after` amplía el área táctil a 44 px sin mover
+                    // el encabezado. No se encoge ni se corta: el texto es corto a propósito.
+                    <Link
+                      to={subtitulo.a}
+                      aria-label={subtitulo.etiqueta}
+                      className="relative inline-flex h-6 shrink-0 items-center rounded-sm text-etiqueta font-medium whitespace-nowrap text-primary underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-2.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none"
+                    >
+                      {subtitulo.texto}
+                    </Link>
+                  )}
               <NetworkStatus estado={estadoRed} className="h-6 shrink-0 px-2" />
             </div>
           </div>
