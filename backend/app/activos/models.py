@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Date, DateTime, FetchedValue, Numeric, Text, Uuid
+from sqlalchemy import BigInteger, Date, DateTime, FetchedValue, Numeric, SmallInteger, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,6 +35,8 @@ class Activo(TenantScoped, Base):
     atributos: Mapped[dict] = mapped_column(JSONB, default=dict)
     precio_compra: Mapped[Decimal] = mapped_column(Numeric(14, 2, asdecimal=True))
     fecha_compra: Mapped[date | None] = mapped_column(Date)
+    # Spec 028: excepción a la vida útil de su categoría. No se envía en el alta (sin INSERT).
+    vida_util_anios: Mapped[int | None] = mapped_column(SmallInteger, server_default=FetchedValue())
     estado: Mapped[str] = mapped_column(Text, server_default=FetchedValue())
     row_version: Mapped[int] = mapped_column(server_default=FetchedValue())
     creado_por: Mapped[uuid.UUID] = mapped_column(Uuid)

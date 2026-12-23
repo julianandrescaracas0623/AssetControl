@@ -245,7 +245,7 @@ Las specs 002 y 003 son pequeñas y podrían fusionarse si el planner confirma q
 | Alta de activo sin sticker | Prohibido por R8 |
 | Fotos de activos y verificaciones (M10) | No figura en el alcance, aunque `foto` está en el modelo y en la arquitectura; decidir si entra o se difiere `[PENDIENTE]` |
 | Reconocimiento por imagen, OCR de seriales | Fuera de alcance |
-| Consumibles, stock, depreciación, compras, proveedores | Fuera de alcance |
+| Consumibles, stock, depreciación contable, compras, proveedores | Fuera de alcance |
 | Multisucursal con permisos avanzados | Fuera de alcance |
 | Desactivar usuarios y restablecer contraseña | Restablecer contraseña: por correo con enlace de 30 min (spec 014, CU-ACC-06). Desactivar usuarios: sigue pendiente (P17) |
 | Pantalla de alta de tenant | El tenant se crea por script/CLI (03) |

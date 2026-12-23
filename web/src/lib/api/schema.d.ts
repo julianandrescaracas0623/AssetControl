@@ -323,7 +323,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Renombrar una categoría (solo admin) */
+        /** Cambiar el nombre o la vida útil de una categoría (solo admin) */
         patch: operations["renombrarCategoria"];
         trace?: never;
     };
@@ -1610,6 +1610,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             nombre: string;
+            /** @description Años de vida útil para la depreciación de referencia (spec 028); null = sin regla. Viene en la lista de categorías, no dentro de un activo. */
+            vida_util_anios?: number | null;
         };
         CategoriaRespuesta: {
             categoria: components["schemas"]["Categoria"];
@@ -1620,6 +1622,11 @@ export interface components {
         SugeridasCargadas: {
             categorias: components["schemas"]["Categoria"][];
             creadas: number;
+        };
+        CategoriaBody: {
+            nombre: components["schemas"]["NombreVisible"];
+            /** @description Años de vida útil, hasta 50; null la quita y sin el campo no cambia (spec 028). */
+            vida_util_anios?: number | null;
         };
         NombreBody: {
             nombre: components["schemas"]["NombreVisible"];
@@ -1649,8 +1656,21 @@ export interface components {
             /** Format: date-time */
             creado_en: string;
             precio_compra?: components["schemas"]["Precio"];
+            /** @description Vida útil propia, si se aparta de la de su categoría (spec 028). Solo admin. */
+            vida_util_anios?: number | null;
+            /** @description Valor de referencia de hoy (spec 028); null sin vida útil. Solo admin; no viene en la búsqueda. */
+            depreciacion?: components["schemas"]["Depreciacion"] | null;
             /** @description Foto principal vigente (spec 012); viene en la ficha, en por-codigo y en la respuesta de editar, mover, estado, baja y su 412 (spec 015, R4). No viene en la búsqueda ni en el alta. */
             foto?: components["schemas"]["Foto"] | null;
+        };
+        Depreciacion: {
+            vida_util_anios: number;
+            /** @enum {string} */
+            origen: "activo" | "categoria";
+            /** @description En línea recta, por meses completos; null si falta un dato. */
+            valor_hoy: components["schemas"]["Precio"] | null;
+            /** @enum {string|null} */
+            falta: "fecha_compra" | "precio_compra" | null;
         };
         Foto: {
             /** Format: uuid */
@@ -1794,6 +1814,8 @@ export interface components {
              * @description No futura.
              */
             fecha_compra?: string | null;
+            /** @description Hasta 50. Solo admin; null vuelve a la de la categoría (spec 028). */
+            vida_util_anios?: number | null;
         };
         Autor: {
             /** Format: uuid */
@@ -3120,7 +3142,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NombreBody"];
+                "application/json": components["schemas"]["CategoriaBody"];
             };
         };
         responses: {
@@ -3152,7 +3174,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NombreBody"];
+                "application/json": components["schemas"]["CategoriaBody"];
             };
         };
         responses: {

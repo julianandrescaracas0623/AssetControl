@@ -27,7 +27,7 @@ Reemplazar los inventarios manuales (hojas de cálculo, libros o listas en papel
 - Funcionamiento sin internet (conteo offline). Se reevalúa después del primer piloto; ver [ADR-002](adr/ADR-002-solo-online-cliente-web.md).
 - App móvil nativa.
 - Control de consumibles, entradas y salidas de stock.
-- Depreciación contable y cálculo de valor en libros.
+- Depreciación contable oficial y valor en libros. Desde el 2026-12-22 sí hay una depreciación de referencia, configurable por categoría (spec 028).
 - Reconocimiento visual de objetos sin sticker.
 - Generación o impresión de etiquetas por el sistema.
 - Lectura automática de seriales por OCR (queda para una fase posterior).

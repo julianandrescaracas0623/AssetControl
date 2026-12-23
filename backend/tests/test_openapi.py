@@ -753,6 +753,8 @@ def test_categorias_responses(client):
     patch(categoria["id"], {"nombre": f"{nombre} renombrada"})
     patch(categoria["id"], {"nombre": otra["nombre"]})
     patch(categoria["id"], {})
+    patch(categoria["id"], {"nombre": nombre, "vida_util_anios": 10})
+    patch(categoria["id"], {"nombre": nombre, "vida_util_anios": 51})
     patch(categoria["id"], {"nombre": "X"}, headers={})
     patch(categoria["id"], {"nombre": "X"}, headers=contador)
     patch(uuid.uuid4(), {"nombre": "X"})

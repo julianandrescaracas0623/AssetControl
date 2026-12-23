@@ -100,7 +100,11 @@ def crear_categoria() -> ResponseReturnValue:
     if body is None:
         return error_response(400, *BAD_REQUEST)
     try:
-        creada = service.crear_categoria(current_session(), nombre=body.get("nombre"))
+        creada = service.crear_categoria(
+            current_session(),
+            nombre=body.get("nombre"),
+            vida_util_anios=body.get("vida_util_anios"),
+        )
     except service.ErrorCatalogo as exc:
         return _error(exc)
     return jsonify(categoria=creada.to_json()), 201
@@ -113,7 +117,12 @@ def renombrar_categoria(id: uuid.UUID) -> ResponseReturnValue:  # noqa: A002 - n
     if body is None:
         return error_response(400, *BAD_REQUEST)
     try:
-        renombrada = service.renombrar_categoria(current_session(), id, nombre=body.get("nombre"))
+        renombrada = service.renombrar_categoria(
+            current_session(),
+            id,
+            nombre=body.get("nombre"),
+            vida_util_anios=body.get("vida_util_anios", service.SIN_CAMBIO),
+        )
     except service.ErrorCatalogo as exc:
         return _error(exc)
     return jsonify(categoria=renombrada.to_json())

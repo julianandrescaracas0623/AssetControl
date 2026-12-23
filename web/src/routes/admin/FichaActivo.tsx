@@ -11,6 +11,7 @@ import { Aviso, Boton, Confirmar, EncabezadoPagina, Esqueleto, Estado, Insignia,
 import { type Activo, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { etiquetaMotivo, useAlternarReparacion, useHistorial } from '@/lib/cambiosActivo'
+import { textoAnios } from '@/lib/depreciacion'
 import { formatCOP, NO_APLICA } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { rutaApp } from '@/lib/rutas'
@@ -208,6 +209,8 @@ function useMargenPegado(ref: RefObject<HTMLElement | null>, listo: boolean) {
   return pegado
 }
 
+const FALTA = { fecha_compra: 'Falta la fecha de compra', precio_compra: 'Falta el precio' } as const
+
 /** Sección del expediente: región nombrada por el encabezado, sin tarjeta propia. */
 function Seccion({
   titulo,
@@ -344,7 +347,7 @@ export default function FichaActivo() {
                 activo.precio_compra !== undefined && (
                   <p className="mt-3 flex items-center gap-1.5 text-etiqueta font-normal text-muted-foreground">
                     <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-                    El precio solo lo ven los administradores.
+                    {activo.depreciacion ? 'Solo lo ven los administradores. «Valor hoy» es una referencia, no la contabilidad.' : 'El precio solo lo ven los administradores.'}
                   </p>
                 )
               }
@@ -362,6 +365,18 @@ export default function FichaActivo() {
                     siVacio: '—',
                   },
                   { rotulo: 'Fecha de compra', valor: activo.fecha_compra ? fecha.format(new Date(`${activo.fecha_compra}T12:00:00`)) : '', siVacio: '—' },
+                  // Spec 028: solo con vida útil configurada (el servidor solo se la manda al admin).
+                  esAdmin &&
+                    activo.depreciacion && {
+                      rotulo: 'Valor hoy',
+                      valor: activo.depreciacion.valor_hoy ? formatCOP(activo.depreciacion.valor_hoy) : FALTA[activo.depreciacion.falta ?? 'fecha_compra'],
+                      tipo: activo.depreciacion.valor_hoy ? 'cifra' : 'texto',
+                    },
+                  esAdmin &&
+                    activo.depreciacion && {
+                      rotulo: 'Vida útil',
+                      valor: `${textoAnios(activo.depreciacion.vida_util_anios)} (${activo.depreciacion.origen === 'activo' ? 'propia' : 'de su categoría'})`,
+                    },
                   { rotulo: 'Registrado', valor: fecha.format(new Date(activo.creado_en)) },
                 ]}
               />

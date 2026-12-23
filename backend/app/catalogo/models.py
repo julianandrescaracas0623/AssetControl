@@ -10,7 +10,7 @@ leen con ``RETURNING``.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, FetchedValue, Text, Uuid
+from sqlalchemy import DateTime, FetchedValue, SmallInteger, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.auth.models import Base
@@ -40,3 +40,5 @@ class Categoria(TenantScoped, Base):
     creado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=FetchedValue()
     )
+    # Spec 028: años de vida útil de la categoría; NULL = no se deprecia.
+    vida_util_anios: Mapped[int | None] = mapped_column(SmallInteger)

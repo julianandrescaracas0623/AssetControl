@@ -347,6 +347,7 @@ ACTIVO_UPDATE = {
     "estado",
     "row_version",
     "actualizado_en",
+    "vida_util_anios",
 }
 EVENTO_INSERT = {
     "tenant_id",
@@ -517,15 +518,22 @@ EXPECTED_APP_COLUMNS = {
         "UPDATE": {"nombre", "nombre_clave", "activa"},
     },
     "categoria": {
-        "SELECT": {"id", "tenant_id", "nombre", "nombre_clave", "creado_en"},
-        "INSERT": {"tenant_id", "nombre", "nombre_clave"},
-        "UPDATE": {"nombre", "nombre_clave"},
+        "SELECT": {"id", "tenant_id", "nombre", "nombre_clave", "creado_en", "vida_util_anios"},
+        "INSERT": {"tenant_id", "nombre", "nombre_clave", "vida_util_anios"},
+        "UPDATE": {"nombre", "nombre_clave", "vida_util_anios"},
     },
     # Spec 004, T1 (0007): estado, row_version y fechas por DEFAULT. Spec 005, T1 (0008):
     # UPDATE por columna sin codigo, id, tenant_id, creado_por, creado_en ni atributos
     # (el código es inmutable); el historial es inmutable (sin UPDATE nunca).
     "activo": {
-        "SELECT": {*ACTIVO_INSERT, "estado", "row_version", "creado_en", "actualizado_en"},
+        "SELECT": {
+            *ACTIVO_INSERT,
+            "estado",
+            "row_version",
+            "creado_en",
+            "actualizado_en",
+            "vida_util_anios",  # Spec 028 (0036): se edita, no se envía en el alta.
+        },
         "INSERT": ACTIVO_INSERT,
         "UPDATE": ACTIVO_UPDATE,
     },

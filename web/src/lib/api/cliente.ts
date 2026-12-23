@@ -338,8 +338,8 @@ export const api = {
   actualizarUbicacion: (token: string, id: string, cuerpo: Esquemas['ActualizarUbicacionBody']) =>
     pedir('patch', '/ubicaciones/{id}', { token, cuerpo, parametros: { id } }),
   listarCategorias: (token: string) => pedir('get', '/categorias', { token }),
-  crearCategoria: (token: string, cuerpo: Esquemas['NombreBody']) => pedir('post', '/categorias', { token, cuerpo }),
-  renombrarCategoria: (token: string, id: string, cuerpo: Esquemas['NombreBody']) =>
+  crearCategoria: (token: string, cuerpo: Esquemas['CategoriaBody']) => pedir('post', '/categorias', { token, cuerpo }),
+  renombrarCategoria: (token: string, id: string, cuerpo: Esquemas['CategoriaBody']) =>
     pedir('patch', '/categorias/{id}', { token, cuerpo, parametros: { id } }),
   cargarCategoriasSugeridas: (token: string) => pedir('post', '/categorias/sugeridas', { token }),
   // Spec 004: activos.

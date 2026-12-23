@@ -562,7 +562,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NombreBody" }
+            schema: { $ref: "#/components/schemas/CategoriaBody" }
       responses:
         "201":
           description: Creada.
@@ -584,7 +584,7 @@ paths:
     patch:
       tags: [catalogo]
       operationId: renombrarCategoria
-      summary: Renombrar una categoría (solo admin)
+      summary: Cambiar el nombre o la vida útil de una categoría (solo admin)
       security:
         - bearerAuth: []
       parameters:
@@ -593,7 +593,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NombreBody" }
+            schema: { $ref: "#/components/schemas/CategoriaBody" }
       responses:
         "200":
           description: Renombrada.
@@ -3474,6 +3474,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         nombre: { type: string }
+        vida_util_anios:
+          type: [integer, "null"]
+          description: >-
+            Años de vida útil para la depreciación de referencia (spec 028); null = sin regla.
+            Viene en la lista de categorías, no dentro de un activo.
     CategoriaRespuesta:
       type: object
       required: [categoria]
@@ -3497,6 +3502,16 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Categoria" }
         creadas: { type: integer, minimum: 0 }
+    CategoriaBody:
+      type: object
+      required: [nombre]
+      additionalProperties: false
+      properties:
+        nombre: { $ref: "#/components/schemas/NombreVisible" }
+        vida_util_anios:
+          type: [integer, "null"]
+          minimum: 1
+          description: Años de vida útil, hasta 50; null la quita y sin el campo no cambia (spec 028).
     NombreBody:
       type: object
       required: [nombre]
@@ -3539,6 +3554,14 @@ components:
           description: Versión para If-Match al cambiar el activo (spec 005).
         creado_en: { type: string, format: date-time }
         precio_compra: { $ref: "#/components/schemas/Precio" }
+        vida_util_anios:
+          type: [integer, "null"]
+          description: Vida útil propia, si se aparta de la de su categoría (spec 028). Solo admin.
+        depreciacion:
+          description: Valor de referencia de hoy (spec 028); null sin vida útil. Solo admin; no viene en la búsqueda.
+          oneOf:
+            - { $ref: "#/components/schemas/Depreciacion" }
+            - { type: "null" }
         foto:
           description: >-
             Foto principal vigente (spec 012); viene en la ficha, en por-codigo y en la
@@ -3547,6 +3570,19 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Foto" }
             - { type: "null" }
+    Depreciacion:
+      type: object
+      required: [vida_util_anios, origen, valor_hoy, falta]
+      additionalProperties: false
+      properties:
+        vida_util_anios: { type: integer, minimum: 1 }
+        origen: { type: string, enum: [activo, categoria] }
+        valor_hoy:
+          description: En línea recta, por meses completos; null si falta un dato.
+          oneOf:
+            - { $ref: "#/components/schemas/Precio" }
+            - { type: "null" }
+        falta: { type: [string, "null"], enum: [fecha_compra, precio_compra, null] }
     Foto:
       type: object
       required: [id, creada_en, ancho, alto]
@@ -3759,6 +3795,7 @@ components:
         modelo: { $ref: "#/components/schemas/TextoOpcional" }
         subtipo: { $ref: "#/components/schemas/TextoOpcional" }
         fecha_compra: { type: [string, "null"], format: date, description: No futura. }
+        vida_util_anios: { type: [integer, "null"], minimum: 1, description: Hasta 50. Solo admin; null vuelve a la de la categoría (spec 028). }
     Autor:
       type: object
       required: [id, nombre]

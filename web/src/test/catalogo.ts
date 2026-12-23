@@ -709,6 +709,8 @@ export function crearCatalogo(
           const c = categorias.find((x) => x.id === b.categoria_id)!
           a.categoria = { id: c.id, nombre: c.nombre }
         }
+        // Spec 028: el cálculo es del servidor; aquí solo se guarda lo que manda la web.
+        if ('vida_util_anios' in b) a.vida_util_anios = b.vida_util_anios as number | null
         for (const campo of ['serial', 'marca', 'modelo', 'subtipo', 'fecha_compra'] as const) {
           if (campo in b) a[campo] = (b[campo] as string | null) ?? null
         }
@@ -789,7 +791,8 @@ export function crearCatalogo(
     }
     if (url === '/api/categorias' && metodo === 'GET') return json(200, { categorias })
     if (url === '/api/categorias' && metodo === 'POST') {
-      const c = { id: nuevoId(), nombre: String(cuerpo(init).nombre).trim() }
+      const b = cuerpo(init)
+      const c = { id: nuevoId(), nombre: String(b.nombre).trim(), vida_util_anios: (b.vida_util_anios as number | null | undefined) ?? null }
       categorias.push(c)
       return json(201, { categoria: c })
     }
@@ -797,7 +800,9 @@ export function crearCatalogo(
     if (cat && cat[1] !== 'sugeridas' && metodo === 'PATCH') {
       const c = categorias.find((x) => x.id === decodeURIComponent(cat[1]))
       if (!c) return errorApi(404, 'no_encontrado', 'El recurso no existe.')
-      c.nombre = String(cuerpo(init).nombre)
+      const b = cuerpo(init)
+      c.nombre = String(b.nombre)
+      if ('vida_util_anios' in b) c.vida_util_anios = b.vida_util_anios as number | null
       return json(200, { categoria: c })
     }
     if (url === '/api/categorias/sugeridas' && metodo === 'POST') {

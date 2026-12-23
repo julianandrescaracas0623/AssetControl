@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.activos.depreciacion import anios_validos
 from app.activos.models import Activo
 from app.catalogo.models import Categoria, Ubicacion
 from app.nombres import normalize_display_name
@@ -45,6 +46,10 @@ class ErrorCatalogo(Exception):
 
 class NombreInvalido(ErrorCatalogo):
     pass
+
+
+class VidaUtilInvalida(ErrorCatalogo):
+    message = "La vida útil va de 1 a 50 años."
 
 
 class NoEncontrado(ErrorCatalogo):
@@ -244,13 +249,20 @@ def actualizar_ubicacion(
 class CategoriaVista:
     id: uuid.UUID
     nombre: str
+    vida_util_anios: int | None
 
     def to_json(self) -> dict[str, object]:
-        return {"id": str(self.id), "nombre": self.nombre}
+        return {
+            "id": str(self.id),
+            "nombre": self.nombre,
+            "vida_util_anios": self.vida_util_anios,
+        }
 
 
 def _vista_categoria(categoria: Categoria) -> CategoriaVista:
-    return CategoriaVista(id=categoria.id, nombre=categoria.nombre)
+    return CategoriaVista(
+        id=categoria.id, nombre=categoria.nombre, vida_util_anios=categoria.vida_util_anios
+    )
 
 
 # Lista de P8 (docs/05; decisión Q4 de la spec 003): se cargan con un botón, una vez.
@@ -269,11 +281,23 @@ def listar_categorias(session: Session) -> list[CategoriaVista]:
     return [_vista_categoria(c) for c in session.scalars(consulta)]
 
 
-def crear_categoria(session: Session, *, nombre: object) -> CategoriaVista:
+SIN_CAMBIO = object()  # distingue «no vino» de ``None`` («quitar la vida útil»)
+
+
+def _vida_util(valor: object) -> int | None:
+    if not anios_validos(valor):
+        raise VidaUtilInvalida()
+    return valor  # type: ignore[return-value]
+
+
+def crear_categoria(
+    session: Session, *, nombre: object, vida_util_anios: object = None
+) -> CategoriaVista:
     visible, clave = nombre_y_clave(nombre)
+    vida = _vida_util(vida_util_anios)
 
     def escribir() -> Categoria:
-        categoria = Categoria(nombre=visible, nombre_clave=clave)
+        categoria = Categoria(nombre=visible, nombre_clave=clave, vida_util_anios=vida)
         session.add(categoria)
         return categoria
 
@@ -281,9 +305,15 @@ def crear_categoria(session: Session, *, nombre: object) -> CategoriaVista:
 
 
 def renombrar_categoria(
-    session: Session, categoria_id: uuid.UUID, *, nombre: object
+    session: Session,
+    categoria_id: uuid.UUID,
+    *,
+    nombre: object,
+    vida_util_anios: object = SIN_CAMBIO,
 ) -> CategoriaVista:
+    """Cambia el nombre y, si viene, la vida útil (spec 028)."""
     visible, clave = nombre_y_clave(nombre)
+    vida = None if vida_util_anios is SIN_CAMBIO else _vida_util(vida_util_anios)
     categoria = session.scalars(
         select(Categoria).where(Categoria.id == categoria_id).with_for_update()
     ).one_or_none()
@@ -292,6 +322,8 @@ def renombrar_categoria(
 
     def escribir() -> Categoria:
         categoria.nombre, categoria.nombre_clave = visible, clave
+        if vida_util_anios is not SIN_CAMBIO:
+            categoria.vida_util_anios = vida
         return categoria
 
     return _vista_categoria(_guardar(session, escribir))
