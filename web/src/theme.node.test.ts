@@ -223,14 +223,20 @@ describe('tema', () => {
     expect(rootVariables()[name]).toBe(value)
   })
 
-  it('densidad por defecto (conteo y admin por debajo de md): control 48 px, fila 56 px, acción 56 px', () => {
+  it('densidad por defecto (conteo y admin por debajo de md): control 44 px, fila 52 px, acción 48 px', () => {
     const vars = rootVariables()
-    expect(vars['control-h']).toBe('3rem')
-    expect(vars['fila-h']).toBe('3.5rem')
-    expect(vars['accion-h']).toBe('3.5rem')
+    expect(vars['control-h']).toBe('2.75rem')
+    expect(vars['fila-h']).toBe('3.25rem')
+    expect(vars['accion-h']).toBe('3rem')
     expect(vars['separacion-objetivo']).toBe('0.5rem')
     // El conteo fija la densidad de móvil aunque esté dentro de otra.
-    expect(themeCss()).toMatch(/\[data-densidad="conteo"\]\s*\{[^}]*--control-h:\s*3rem;[^}]*--fila-h:\s*3\.5rem;/)
+    expect(themeCss()).toMatch(/\[data-densidad="conteo"\]\s*\{[^}]*--control-h:\s*2\.75rem;[^}]*--fila-h:\s*3\.25rem;/)
+  })
+
+  it('el conteo con mouse y pantalla ancha mide como el resto de la app: 36, 44 y 40 px', () => {
+    expect(themeCss()).toMatch(
+      /@media \(min-width: 64rem\) and \(pointer: fine\)\s*\{\s*\[data-densidad="conteo"\]\s*\{\s*--control-h:\s*2\.25rem;\s*--fila-h:\s*2\.75rem;\s*--accion-h:\s*2\.5rem;/,
+    )
   })
 
   it('densidad de admin desde md: control 36 px, fila 44 px', () => {

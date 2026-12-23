@@ -150,9 +150,9 @@
 
 :root {
     /* Densidad por defecto = conteo y admin por debajo de md (D6) */
-    --control-h: 3rem;
-    --fila-h: 3.5rem;
-    --accion-h: 3.5rem;
+    --control-h: 2.75rem;
+    --fila-h: 3.25rem;
+    --accion-h: 3rem;
     --separacion-objetivo: 0.5rem;
     /* Escala tipográfica, móvil (plan §3) */
     --fs-titulo-pagina: 1.25rem;
@@ -169,10 +169,19 @@
     --lh-codigo: 1.5rem;
 }
 
-/* El conteo es siempre de pulgar, también en computador. */
+/* El conteo es de pulgar en el teléfono y la tableta: 44 px, el mínimo táctil. */
 [data-densidad="conteo"] {
-    --control-h: 3rem;
-    --fila-h: 3.5rem;
+    --control-h: 2.75rem;
+    --fila-h: 3.25rem;
+}
+
+/* Con mouse y pantalla ancha (la misma regla que use-escritorio) mide como el resto. */
+@media (min-width: 64rem) and (pointer: fine) {
+    [data-densidad="conteo"] {
+        --control-h: 2.25rem;
+        --fila-h: 2.75rem;
+        --accion-h: 2.5rem;
+    }
 }
 
 @media (width >= 48rem) {
@@ -190,6 +199,7 @@
     [data-densidad="admin"] {
         --control-h: 2.25rem;
         --fila-h: 2.75rem;
+        --accion-h: 2.5rem;
     }
 }
 
