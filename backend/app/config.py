@@ -192,6 +192,10 @@ class Config:
     argon2_max_concurrency: int = DEFAULT_ARGON2_MAX_CONCURRENCY
     # Spec 012 (Q3): dónde se guardan las fotos; ``None`` = fotos desactivadas (503).
     almacen: AlmacenConfig | None = None
+    # Spec 030: destino propio de las copias de seguridad; ``None`` = junto a las fotos.
+    copias: AlmacenConfig | None = None
+    # Spec 030: copias automáticas; las pruebas las llaman a mano.
+    copias_automaticas: bool = False
     # Spec 014 (R7, R18): correo de recuperación; ``None`` = recuperación desactivada.
     correo: CorreoConfig | None = None
     # Spec 017 (R1): consola de plataforma; apagada por defecto.
@@ -293,6 +297,21 @@ def load_almacen(source: Mapping[str, str], environment: str) -> AlmacenConfig |
     )
 
 
+def load_copias(source: Mapping[str, str]) -> AlmacenConfig | None:
+    """Destino aparte de las copias (spec 030): las cinco ``COPIAS_S3_*``, o ninguna.
+
+    Ninguna: las copias se guardan junto a las fotos. A medias no arranca: sería creer que
+    las copias salen del proveedor cuando no es así.
+    """
+    valores = {n: (source.get(f"COPIAS_{n}") or "").strip() for n in S3_VARS}
+    if not any(valores.values()):
+        return None
+    faltan = [f"COPIAS_{n}" for n, valor in valores.items() if not valor]
+    if faltan:
+        raise MissingConfigError(faltan)
+    return AlmacenConfig(tipo="s3", **{n.lower(): v for n, v in valores.items()})
+
+
 def get_config(app: "Flask") -> Config:
     """``Config`` con la que se creó ``app`` (``create_app`` la guarda en ``extensions``)."""
     return app.extensions[CONFIG_EXTENSION_KEY]
@@ -384,6 +403,8 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
             *ARGON2_MAX_CONCURRENCY_RANGE,
         ),
         almacen=load_almacen(source, source["ENVIRONMENT"].strip()),
+        copias=load_copias(source),
+        copias_automaticas=source["ENVIRONMENT"].strip() != TEST_ENVIRONMENT,
         correo=load_correo(source, source["ENVIRONMENT"].strip()),
         plataforma=load_plataforma(source),
     )

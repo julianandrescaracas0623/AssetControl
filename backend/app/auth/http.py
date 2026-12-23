@@ -31,6 +31,7 @@ SMALL_BODY_PATH_PREFIXES: tuple[str, ...] = (
     "/activos",
     "/sesiones",
     "/empresa",
+    "/copias",
 )
 AUTH_MAX_BODY_BYTES = 4096
 # Spec 012: las subidas de fotos (multipart) admiten la imagen de 10 MB y el formulario.

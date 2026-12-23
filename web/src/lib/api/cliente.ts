@@ -455,4 +455,9 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 030: copias de seguridad (solo admin).
+  copias: (token: string) => pedir('get', '/copias', { token }),
+  crearCopia: (token: string) => pedir('post', '/copias', { token }),
+  configurarCopias: (token: string, cuerpo: Esquemas['ConfiguracionCopias']) => pedir('put', '/copias/configuracion', { token, cuerpo }),
+  descargarCopia: (token: string, id: string) => descargar(`/copias/${enRuta(id)}/archivo`, token, 'copia.zip'),
 }

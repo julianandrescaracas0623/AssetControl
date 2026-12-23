@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Building2,
   ClipboardCheck,
+  DatabaseBackup,
   House,
   ListTodo,
   MapPin,
@@ -72,6 +73,7 @@ export const APP_NAV: AppNavGrupo[] = [
     items: [
       { titulo: 'Usuarios', ruta: rutaApp('usuarios'), icono: Users, roles: SOLO_ADMIN, llega: 'invitar en la spec 002b; lista de usuarios en una spec posterior' },
       { titulo: 'Empresa', ruta: rutaApp('empresa'), icono: Building2, roles: SOLO_ADMIN, llega: 'la spec 013' },
+      { titulo: 'Copias de seguridad', ruta: rutaApp('copias'), icono: DatabaseBackup, roles: SOLO_ADMIN, llega: 'la spec 030' },
     ],
   },
 ]

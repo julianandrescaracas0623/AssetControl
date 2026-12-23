@@ -61,6 +61,7 @@ from app.config import RateLimits
 from app.conteo import cierre as conteo_cierre
 from app.conteo import service as conteo_service
 from app.conteo import verificaciones as conteo_verificaciones
+from app.copias import service as copias_service
 from app.db import CounterRow, CounterUnavailableError
 from app.empresa import service as empresa_service
 from app.fotos import imagen as fotos_imagen
@@ -1509,6 +1510,33 @@ def test_plataforma_responses(client, contrato_db):
     )
 
 
+def test_copias_responses(client, contrato_app, monkeypatch, tmp_path):
+    """Spec 030: copias de seguridad (solo admin)."""
+    admin, contador = bearer(ADMIN_A, TENANT_A), bearer(CONTADOR_A, TENANT_A)
+    destino = copias_service.Destino(CarpetaLocal(tmp_path), aparte=False)
+    monkeypatch.setitem(contrato_app.extensions, copias_service.EXTENSION_KEY, destino)
+    lista, ruta_config, ruta = "/copias", "/copias/configuracion", "/copias/{id}/archivo"
+    buena = {"frecuencia": "diaria", "conservar": 30}
+    for headers in (admin, contador, {}):
+        check("post", lista, client.post(lista, headers=headers))
+        check("get", lista, client.get(lista, headers=headers))
+        check("put", ruta_config, client.put(ruta_config, json=buena, headers=headers))
+    check("put", ruta_config, client.put(ruta_config, json={}, headers=admin))
+    id_ = client.get(lista, headers=admin).get_json()["copias"][0]["id"]
+    for headers in (admin, contador, {}):
+        check("get", ruta, client.get(f"/copias/{id_}/archivo", headers=headers))
+    check("get", ruta, client.get(f"/copias/{uuid.uuid4()}/archivo", headers=admin))
+    with monkeypatch.context() as mp:
+        mp.setattr(copias_service, "crear", lambda *_: False)
+        check("post", lista, client.post(lista, headers=admin))  # 409 copia_en_curso
+    monkeypatch.delitem(contrato_app.extensions, copias_service.EXTENSION_KEY)
+    check("get", lista, client.get(lista, headers=admin))
+    check("post", lista, client.post(lista, headers=admin))
+    check("get", ruta, client.get(f"/copias/{id_}/archivo", headers=admin))
+    monkeypatch.setitem(contrato_app.extensions, copias_service.EXTENSION_KEY, None)
+    check("put", ruta_config, client.put(ruta_config, json=buena, headers=admin))
+
+
 def test_plataforma_empresas_responses(client, contrato_db, monkeypatch):
     """Spec 017 (T3b): lista, alta y estado de las empresas de la consola."""
     from app.errors import ServiceUnavailableError
@@ -2081,6 +2109,7 @@ def backend_error_codes() -> set[str]:
     codes |= {error.code for error in conteo_cierre.ERRORES}
     codes |= {error.code for error in fotos_service.ERRORES}
     codes |= {error.code for error in empresa_service.ERRORES}
+    codes |= {code for _, code, _ in copias_service.ERRORES}
     codes |= {error.code for error in plataforma_empresas_service.ERRORES}
     codes |= {error.code for error in plataforma_usuarios_service.ERRORES}
     codes |= {error.code for error in plataforma_actividad_service.ERRORES}

@@ -30,6 +30,7 @@ tags:
   - name: catalogo
   - name: activos
   - name: empresa
+  - name: copias
   - name: plataforma
 
 paths:
@@ -1931,6 +1932,119 @@ paths:
         "503":
           $ref: "#/components/responses/FotosNoDisponibles"
 
+  /copias:
+    get:
+      tags: [copias]
+      operationId: verCopias
+      summary: Copias de seguridad de la empresa (solo admin; spec 030)
+      description: >-
+        La configuración y las copias que se conservan, de la más nueva a la más vieja. Las
+        automáticas las hace el servidor cada noche o con el primer uso del día.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Configuración y copias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+    post:
+      tags: [copias]
+      operationId: crearCopia
+      summary: Hacer una copia ahora (solo admin)
+      description: Se conservan las 20 últimas hechas a mano.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: La lista, con la copia nueva.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "409":
+          description: Ya se está haciendo una copia de esta empresa.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [copia_en_curso]
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
+  /copias/configuracion:
+    put:
+      tags: [copias]
+      operationId: configurarCopias
+      summary: Frecuencia y cuántas copias automáticas se conservan (solo admin)
+      description: Al bajar cuántas se conservan, las sobrantes se borran con la siguiente copia.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfiguracionCopias" }
+      responses:
+        "200":
+          description: La configuración guardada y las copias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
+  /copias/{id}/archivo:
+    get:
+      tags: [copias]
+      operationId: descargarCopia
+      summary: El ZIP de una copia (solo admin)
+      description: >-
+        Lleva los datos de la empresa en JSON, un Excel con la lista de activos y las huellas
+        para comprobarlo. No lleva contraseñas ni los archivos de las fotos.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: El archivo, comprobado contra su huella.
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -2744,6 +2858,14 @@ components:
       schema: { type: string }
 
   responses:
+    CopiasNoDisponibles:
+      description: >-
+        Las copias no están configuradas, no se llegó a donde se guardan o el archivo pedido
+        falta o está dañado.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+      x-codigos: [copias_no_disponibles, almacen_no_disponible, copia_danada]
     SesionPlataformaIniciada:
       description: >-
         Sesión de plataforma emitida; deja la cookie de refresh de plataforma (HttpOnly,
@@ -2981,6 +3103,10 @@ components:
         - cambio_propio_no_permitido
         - empresa_sin_admin
         - logos_no_disponibles
+        - copias_no_disponibles
+        - copia_en_curso
+        - copia_danada
+        - almacen_no_disponible
     Error:
       type: object
       required: [error]
@@ -3633,6 +3759,35 @@ components:
       properties:
         foto_id: { type: string, format: uuid }
         archivo: { type: string, description: "Archivo de imagen (binario)." }
+    ConfiguracionCopias:
+      type: object
+      required: [frecuencia, conservar]
+      additionalProperties: false
+      properties:
+        frecuencia: { type: string, enum: [diaria, semanal, apagada] }
+        conservar: { type: integer, description: Cuántas automáticas se conservan (7 a 90). }
+    Copias:
+      type: object
+      required: [configuracion, guardada_aparte, atrasada, copias]
+      additionalProperties: false
+      properties:
+        configuracion: { $ref: "#/components/schemas/ConfiguracionCopias" }
+        guardada_aparte: { type: boolean, description: "Si se guardan en un proveedor distinto al de la base y las fotos." }
+        atrasada: { type: boolean, description: La última copia es más vieja de lo que pide la frecuencia. }
+        copias:
+          type: array
+          items: { $ref: "#/components/schemas/Copia" }
+    Copia:
+      type: object
+      required: [id, origen, creada_en, creada_por, bytes, activos]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        origen: { type: string, enum: [automatica, manual] }
+        creada_en: { type: string, format: date-time }
+        creada_por: { type: [string, "null"], description: Quién la hizo; null en las automáticas. }
+        bytes: { type: integer }
+        activos: { type: integer, description: "Activos que llevaba, incluidos los dados de baja." }
     Empresa:
       type: object
       required: [nombre, direccion, nit, telefono, correo, logo, completa]

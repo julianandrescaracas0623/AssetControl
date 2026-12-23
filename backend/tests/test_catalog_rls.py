@@ -58,6 +58,7 @@ from app.activos import models as activos_models  # noqa: F401 - registra activo
 from app.auth import models
 from app.catalogo import models as catalogo_models  # noqa: F401 - registra ubicacion y categoria
 from app.conteo import models as conteo_models  # noqa: F401 - registra las tablas del conteo
+from app.copias import models as copias_models  # noqa: F401 - registra las copias
 from app.empresa import models as empresa_models  # noqa: F401 - registra las tablas de 0014
 from app.fotos import models as fotos_models  # noqa: F401 - registra la tabla foto
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
@@ -128,6 +129,9 @@ TENANT_TABLES = frozenset(
         "sesion_empresa",
         "sesion_detalle",
         "recuperacion_contrasena",
+        # Spec 030 (0037): copias de seguridad.
+        "copia_config",
+        "copia_seguridad",
     }
 )
 
@@ -238,6 +242,20 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
     ),
     ("sesion_no_encontrado", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("copia_config", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("copia_seguridad", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
         "{app}",
@@ -445,7 +463,29 @@ VERIFICACION_INSERT = {
     "verificado_por",
     "ocurrido_en",
 }
+COPIA_CONFIG = {"frecuencia", "conservar", "actualizada_por"}
+COPIA_INSERT = {
+    "id",
+    "tenant_id",
+    "clave",
+    "origen",
+    "bytes",
+    "sha256",
+    "activos",
+    "creada_por",
+}
+
 EXPECTED_APP_COLUMNS = {
+    "copia_config": {
+        "SELECT": {*COPIA_CONFIG, "tenant_id", "actualizada_en"},
+        "INSERT": {*COPIA_CONFIG, "tenant_id"},
+        "UPDATE": {*COPIA_CONFIG, "actualizada_en"},
+    },
+    "copia_seguridad": {
+        "SELECT": {*COPIA_INSERT, "creada_en", "retirada_en"},
+        "INSERT": COPIA_INSERT,
+        "UPDATE": {"retirada_en"},
+    },
     # Spec 017, T3a (0018): SELECT por columna; la aplicación no lee desactivado_en ni
     # desactivado_por (quién y cuándo desactivó la empresa).
     "tenant": {"SELECT": {"id", "nombre", "creado_en", "activo"}},
@@ -593,6 +633,8 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "copia_config": {"SELECT"},
+    "copia_seguridad": {"SELECT"},
     "alembic_version": set(),
     "tenant": set(),
     "usuario": set(),
@@ -1050,6 +1092,8 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "copia_config": {},
+    "copia_seguridad": {},
     "alembic_version": {},
     # SELECT solo de id y creado_en, y solo de la fila creada en su transacción (I2);
     # creado_en nunca en INSERT.

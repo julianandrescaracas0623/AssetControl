@@ -6,6 +6,7 @@ import Activos from './routes/admin/Activos'
 import FichaActivo from './routes/admin/FichaActivo'
 import RutaDetalleSesion from './routes/admin/DetalleSesion'
 import Discrepancias from './routes/admin/Discrepancias'
+import CopiasPagina from './routes/admin/Copias'
 import EmpresaPagina from './routes/admin/Empresa'
 import Sesiones from './routes/admin/Sesiones'
 import Informe from './routes/admin/Informe'
@@ -112,6 +113,7 @@ export const routes: RouteObject[] = [
                   { path: 'por-completar', element: <PorCompletar /> },
                   { path: 'usuarios', element: <Usuarios /> },
                   { path: 'empresa', element: <EmpresaPagina /> },
+                  { path: 'copias', element: <CopiasPagina /> },
                   { path: 'ubicaciones', element: <Ubicaciones /> },
                   { path: 'categorias', element: <Categorias /> },
                   { path: 'valor', element: <Valor /> },

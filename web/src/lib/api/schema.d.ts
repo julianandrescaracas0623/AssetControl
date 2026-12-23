@@ -983,6 +983,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/copias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Copias de seguridad de la empresa (solo admin; spec 030)
+         * @description La configuración y las copias que se conservan, de la más nueva a la más vieja. Las automáticas las hace el servidor cada noche o con el primer uso del día.
+         */
+        get: operations["verCopias"];
+        put?: never;
+        /**
+         * Hacer una copia ahora (solo admin)
+         * @description Se conservan las 20 últimas hechas a mano.
+         */
+        post: operations["crearCopia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copias/configuracion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Frecuencia y cuántas copias automáticas se conservan (solo admin)
+         * @description Al bajar cuántas se conservan, las sobrantes se borran con la siguiente copia.
+         */
+        put: operations["configurarCopias"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copias/{id}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El ZIP de una copia (solo admin)
+         * @description Lleva los datos de la empresa en JSON, un Excel con la lista de activos y las huellas para comprobarlo. No lleva contraseñas ni los archivos de las fotos.
+         */
+        get: operations["descargarCopia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valor-actual": {
         parameters: {
             query?: never;
@@ -1268,7 +1332,7 @@ export interface components {
          * @description Código estable del error; el texto para la persona va en message.
          * @enum {string}
          */
-        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles";
+        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -1708,6 +1772,33 @@ export interface components {
             foto_id: string;
             /** @description Archivo de imagen (binario). */
             archivo: string;
+        };
+        ConfiguracionCopias: {
+            /** @enum {string} */
+            frecuencia: "diaria" | "semanal" | "apagada";
+            /** @description Cuántas automáticas se conservan (7 a 90). */
+            conservar: number;
+        };
+        Copias: {
+            configuracion: components["schemas"]["ConfiguracionCopias"];
+            /** @description Si se guardan en un proveedor distinto al de la base y las fotos. */
+            guardada_aparte: boolean;
+            /** @description La última copia es más vieja de lo que pide la frecuencia. */
+            atrasada: boolean;
+            copias: components["schemas"]["Copia"][];
+        };
+        Copia: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            origen: "automatica" | "manual";
+            /** Format: date-time */
+            creada_en: string;
+            /** @description Quién la hizo; null en las automáticas. */
+            creada_por: string | null;
+            bytes: number;
+            /** @description Activos que llevaba, incluidos los dados de baja. */
+            activos: number;
         };
         Empresa: {
             nombre: string;
@@ -2375,6 +2466,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Las copias no están configuradas, no se llegó a donde se guardan o el archivo pedido falta o está dañado. */
+        CopiasNoDisponibles: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Sesión de plataforma emitida; deja la cookie de refresh de plataforma (HttpOnly, SameSite=Lax). */
         SesionPlataformaIniciada: {
             headers: {
@@ -4551,6 +4651,119 @@ export interface operations {
             403: components["responses"]["Prohibido"];
             404: components["responses"]["SinLogo"];
             503: components["responses"]["FotosNoDisponibles"];
+        };
+    };
+    verCopias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuración y copias. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Copias"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            503: components["responses"]["CopiasNoDisponibles"];
+        };
+    };
+    crearCopia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La lista, con la copia nueva. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Copias"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            /** @description Ya se está haciendo una copia de esta empresa. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["CopiasNoDisponibles"];
+        };
+    };
+    configurarCopias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfiguracionCopias"];
+            };
+        };
+        responses: {
+            /** @description La configuración guardada y las copias. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Copias"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            503: components["responses"]["CopiasNoDisponibles"];
+        };
+    };
+    descargarCopia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un id de otro tenant responde 404, igual que uno inexistente. */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo, comprobado contra su huella. */
+            200: {
+                headers: {
+                    "Content-Disposition": string;
+                    "Cache-Control": "no-store";
+                    "X-Content-Type-Options": "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            503: components["responses"]["CopiasNoDisponibles"];
         };
     };
     valorActual: {
