@@ -160,6 +160,25 @@ describe('Campo', () => {
     expect(combo.className).toContain('h-control')
   })
 
+  it('selección sin opciones: deshabilitada y dice «No hay opciones»; la carga y el error no se pisan', () => {
+    const { rerender } = render(<Campo id="cat" etiqueta="Categoría" tipo="seleccion" opciones={[]} placeholder="Elige una categoría" />)
+    let combo = screen.getByRole('combobox', { name: 'Categoría' })
+    expect(combo.textContent).toContain('No hay opciones')
+    expect(combo.hasAttribute('disabled')).toBe(true)
+
+    rerender(<Campo id="cat" etiqueta="Categoría" tipo="seleccion" opciones={[]} error="No se pudo cargar" placeholder="Elige una categoría" />)
+    combo = screen.getByRole('combobox', { name: 'Categoría' })
+    expect(combo.textContent).not.toContain('No hay opciones')
+    expect(combo.textContent).toContain('Elige una categoría')
+    expect(combo.getAttribute('aria-invalid')).toBe('true')
+
+    rerender(<Campo id="cat" etiqueta="Categoría" tipo="seleccion" opciones={[]} cargando placeholder="Elige una categoría" />)
+    combo = screen.getByRole('combobox', { name: 'Categoría' })
+    expect(combo.textContent).toContain('Cargando…')
+    expect(combo.textContent).not.toContain('No hay opciones')
+    expect(combo.hasAttribute('disabled')).toBe(true)
+  })
+
   it('deshabilitado y solo lectura se transmiten al control', () => {
     render(
       <>
@@ -217,6 +236,14 @@ describe('MarcoCampo', () => {
     const clases = screen.getByRole('textbox', { name: 'Código del sticker' }).className
     for (const clase of ['h-accion', 'font-mono', 'text-center', 'text-2xl']) expect(clases, clase).toContain(clase)
     expect(clases).not.toMatch(/(^|\s)h-control(\s|$)/)
+  })
+
+  it('captura: alto de acción, mono y alineado a la izquierda', () => {
+    render(<Campo id="captura" tipo="codigo" captura etiqueta="Buscar" />)
+    const clases = screen.getByRole('textbox', { name: 'Buscar' }).className
+    for (const clase of ['h-accion', 'font-mono', 'text-left', 'text-base']) expect(clases, clase).toContain(clase)
+    expect(clases).not.toMatch(/text-center/)
+    expect(clases).not.toMatch(/tracking-widest/)
   })
 })
 

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
 import { routes } from '@/router'
+import { primerNoValido } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, sesionDe, simularSesion } from '@/test/sesion'
 
 // Spec 002b, T3 (R2, R3, R5, R6; A18, A19): sesión real, guardas, login y cerrar sesión.
@@ -33,17 +34,19 @@ describe('guardas', () => {
   it('/ lleva al inicio de cada rol', async () => {
     const admin = abrir('/', 'admin')
     await h1('Resumen')
-    expect(admin.router.state.location.pathname).toBe('/admin')
+    expect(admin.router.state.location.pathname).toBe('/app')
     cleanup()
     const contador = abrir('/', 'contador')
     await h1('Conteo')
     expect(contador.router.state.location.pathname).toBe('/contar')
   })
 
-  it('un contador en /admin ve «Sin permiso» con salida a contar', async () => {
-    abrir('/admin/usuarios', 'contador')
+  // Spec 020, T3 (R3; req. 8): «Sin permiso» va dentro del marco, con salida a su Inicio.
+  it('un contador en una pantalla exclusiva del admin ve «Sin permiso» con salida a su inicio', async () => {
+    const { router } = abrir('/admin/usuarios', 'contador')
     await h1('No tienes permiso para ver esto')
-    expect(screen.getByRole('link', { name: 'Ir a contar' }).getAttribute('href')).toBe('/contar')
+    expect(router.state.location.pathname).toBe('/app/usuarios')
+    expect(screen.getAllByRole('link', { name: 'Ir al inicio' }).some((a) => a.getAttribute('data-variante') === 'principal')).toBe(true)
   })
 
   it('un admin puede contar', async () => {
@@ -89,6 +92,13 @@ function loginResponde(respuesta: () => Response): Manejador {
 }
 
 describe('/login', () => {
+  // AssetControl es para empresas de cualquier sector, no solo para clínicas.
+  it('sin cuenta, dice que se pida la invitación al administrador de la empresa', async () => {
+    abrir('/login', null)
+    await h1('Iniciar sesión')
+    expect(screen.getByText('¿No tienes cuenta? Pide una invitación al administrador de tu empresa.')).toBeTruthy()
+  })
+
   it('pide solo correo y contraseña, con autocompletado', async () => {
     abrir('/login', null)
     await h1('Iniciar sesión')
@@ -102,7 +112,7 @@ describe('/login', () => {
   })
 
   it.each([
-    ['admin', '/admin', 'Resumen'],
+    ['admin', '/app', 'Resumen'],
     ['contador', '/contar', 'Conteo'],
   ] as const)('%s entra y llega a %s', async (rol, ruta, titulo) => {
     const { router, f } = abrir('/login', null, loginResponde(() => json(200, sesionDe(rol))))
@@ -121,7 +131,7 @@ describe('/login', () => {
     await h1('Iniciar sesión')
     entrar()
     await h1('Activos')
-    expect(router.state.location.pathname).toBe('/admin/activos')
+    expect(router.state.location.pathname).toBe('/app/activos')
   })
 
   it('credenciales incorrectas muestran el mensaje del servidor', async () => {
@@ -181,6 +191,25 @@ describe('cuenta y cerrar sesión', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: /Menú de usuario/ }), { key: 'Enter' })
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Cerrar sesión' }))
     expect(await screen.findByText('No se pudo cerrar la sesión. Intenta de nuevo.')).toBeTruthy()
-    expect(router.state.location.pathname).toBe('/admin')
+    expect(router.state.location.pathname).toBe('/app')
+  })
+})
+
+// Spec 022, T2 (req. 3, D5): /login «ya cumple». Delega en el navegador (`required` sin
+// `noValidate`): con un campo vacío no envía y lleva al primero no válido en su orden. Los
+// errores del servidor (credenciales, 429) son generales, no de un campo: van en el aviso.
+describe('/login: ir al primer error (022-T2)', () => {
+  it('ya cumple: con todo vacío el primero no válido es el correo; con el correo, la contraseña', async () => {
+    const { f } = abrir('/login', null)
+    await h1('Iniciar sesión')
+    const correo = screen.getByLabelText('Correo')
+    const clave = screen.getByLabelText('Contraseña')
+    const form = correo.closest('form')!
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(correo)
+    fireEvent.change(correo, { target: { value: 'admin@ejemplo.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(primerNoValido(form)).toBe(clave)
+    expect(llamadas(f, '/api/auth/login')).toHaveLength(0)
   })
 })

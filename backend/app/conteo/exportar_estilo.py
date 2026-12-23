@@ -23,14 +23,13 @@ rechaza. Texto: siempre ``write_string`` (nunca fórmula).
 
 from __future__ import annotations
 
+import functools
 import io
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
-
-from xlsxwriter.color import Color
 
 EMU_POR_PX = 9525
 PX_POR_CARACTER = 7  # ancho guardado exacto con set_column_pixels (T1)
@@ -44,7 +43,11 @@ GRIS = "#6B7280"  # informe: fecha, contacto, dirección, notas
 GRIS_ACTIVOS = "#4B5563"  # activos: fecha, «Correo», contacto, dirección (R7)
 FONDO_CABECERA = "#1F2937"
 BLANCO = "#FFFFFF"
+DIVISOR = "#E5E7EB"  # línea fina bajo «Informe · …» (encabezado, 2026-11-24)
+MARCO_LOGO = "#9CA3AF"  # borde del logo: gris medio (decisión del humano 2026-11-25)
+LINEA_PANEL = "#D1D5DB"  # borde del panel «Sesión» del Resumen
 LINEA = "#9CA3AF"  # bordes finos de cabecera, datos y total
+FONDO_TARJETA = "#F3F4F6"  # tarjetas y nota del Resumen (opción C, 2026-11-24)
 FONDO_TOTAL = "#DBEAFE"  # Total de «Por ubicación» y «Por categoría»
 BARRA = "#BFDBFE"  # barras de datos (T5)
 AMBAR_TEXTO = "#92400E"  # dxf «se encontró en otra ubicación» (T4)
@@ -63,8 +66,19 @@ AUTOR = "AssetControl"  # creator = lastModifiedBy (xlsxwriter no permite omitir
 TEXTO_ALTERNATIVO_LOGO = "Picture"  # L8
 
 # Alturas del bloque común, en puntos (índice de fila de xlsxwriter, 0 = fila 1).
-ALTOS_BLOQUE = {0: 6, 1: 44.1, 2: 18, 3: 18, 4: 15.95}
+# Fila 4 (rótulos) y fila 5 (datos en dos líneas) del encabezado junto al logo (2026-11-24);
+# el logo no cambia: su tamaño va en EMU (``CajaLogo``) y no depende del alto de las filas.
+ALTOS_BLOQUE = {0: 6, 1: 44.1, 2: 18, 3: 16, 4: 30}
 FILA_LOGO = 1  # el logo se ancla en la fila 2, columna A
+# Borde del logo (decisiones del humano 2026-11-24 y 2026-11-25): gris medio de 1 pt con
+# esquinas redondeadas (radio 30 px), a 3 px de la imagen, que también lleva las esquinas
+# redondeadas. Con 3 px cabe en todas las hojas sin pasar a la columna C (en «Activos»
+# quedan 3 px libres). Se compone en una sola imagen al triple de resolución (nítida).
+MARGEN_MARCO_PX = 3
+ANCHO_LINEA_MARCO = 1.0  # puntos
+RADIO_MARCO_PX = 30
+ESCALA_LOGO = 3
+MAX_PIXELES_LOGO = 40_000_000  # el mismo tope de las fotos (bomba de descompresión)
 
 
 def _arial(tamano: int, color: str, negrita: bool = False) -> dict[str, Any]:
@@ -87,7 +101,52 @@ _IZQ = {"align": "left", "valign": "vcenter"}
 _BORDE = {"border": 1, "border_color": LINEA}
 _LINEA_BLOQUE = {"bottom": 2, "bottom_color": AZUL}
 _LINEA_TITULO = {"bottom": 1, "bottom_color": TINTA}
+_DIVISOR = {"bottom": 1, "bottom_color": DIVISOR}
 _AJUSTE = {"text_wrap": True}
+
+# Resumen (opción C, 2026-11-24): bordes del panel de la sesión y de las tarjetas.
+_LINEA_PANEL = LINEA_PANEL
+_PANEL = {"border": 1, "border_color": _LINEA_PANEL}
+_PANEL_IZQ = {"left": 1, "left_color": _LINEA_PANEL}
+_PANEL_DER = {"right": 1, "right_color": _LINEA_PANEL}
+_PANEL_ABAJO = {"bottom": 1, "bottom_color": _LINEA_PANEL}
+_DIV_ABAJO = {"bottom": 1, "bottom_color": DIVISOR}
+_HUECO_IZQ = {"left": 5, "left_color": BLANCO}  # espacio entre tarjetas de una fila
+_HUECO_ARRIBA = {"top": 5, "top_color": BLANCO}  # espacio entre las dos filas de tarjetas
+
+
+def _estilos_tarjetas() -> dict[str, dict[str, Any]]:
+    """Celdas de las tarjetas: rótulo, valor (COP o %), subtexto y barra, con sus
+    variantes de borde blanco (``_izq``: tarjeta de la derecha; ``_arriba``: segunda fila)."""
+    fondo = {**_solido(FONDO_TARJETA), "align": "left", "indent": 1}
+    base = {
+        "tarjeta_rotulo": {**_arial(9, GRIS), **fondo, "valign": "bottom"},
+        "tarjeta_valor_cop": {**_arial(16, TINTA, True), **fondo, **_VC, "num_format": FORMATO_COP},
+        "tarjeta_valor_porcentaje": {
+            **_arial(16, TINTA, True),
+            **fondo,
+            **_VC,
+            "num_format": FORMATO_PORCENTAJE,
+        },
+        "tarjeta_subtexto": {**_arial(9, GRIS), **fondo, "valign": "top"},
+        "tarjeta_barra": {**_arial(9, GRIS), **fondo, **_VC},
+    }
+    izq, arriba = _HUECO_IZQ, _HUECO_ARRIBA
+    return {
+        # Encontrado (A7:B9) y Total registrado (A10:B12), a la izquierda.
+        "tarjeta_rotulo": base["tarjeta_rotulo"],
+        "tarjeta_rotulo_arriba": {**base["tarjeta_rotulo"], **arriba},
+        "tarjeta_valor_cop": base["tarjeta_valor_cop"],
+        "tarjeta_subtexto": base["tarjeta_subtexto"],
+        # No encontrado (C7:D9) y % encontrado (C10:D12), a la derecha.
+        "tarjeta_rotulo_izq": {**base["tarjeta_rotulo"], **izq},
+        "tarjeta_rotulo_izq_arriba": {**base["tarjeta_rotulo"], **izq, **arriba},
+        "tarjeta_valor_cop_izq": {**base["tarjeta_valor_cop"], **izq},
+        "tarjeta_subtexto_izq": {**base["tarjeta_subtexto"], **izq},
+        "tarjeta_valor_porcentaje_izq": {**base["tarjeta_valor_porcentaje"], **izq},
+        "tarjeta_barra_izq": {**base["tarjeta_barra"], **izq},
+    }
+
 
 # Catálogo: un formato por cada estilo medido en las plantillas (y ninguno más). «base» es
 # el estilo por defecto (Calibri 11, color de tema 1) con la alineación de cada celda.
@@ -95,31 +154,16 @@ ESTILOS: dict[str, dict[str, Any]] = {
     # Celdas sin texto del bloque y de la plantilla (estilo por defecto + alineación).
     "base": {},
     "base_vcentro": _VC,
-    "base_centro": {"align": "center"},
-    "base_centro_vcentro": _CC,
     # Bloque común (filas 1–5).
     "banda": _solido(AZUL),
     "linea_bloque": _LINEA_BLOQUE,
-    "linea_bloque_vcentro": {**_LINEA_BLOQUE, **_VC},
     "titulo": {**_arial(19, TINTA, True), **_VC},
-    "titulo_resumen": {**_arial(19, TINTA, True), **_CC},
-    "empresa": {**_arial(10, AZUL, True), **_VC},
-    "nit": {**_arial(9, TINTA, True), **_VC},
-    "fecha": {**_arial(10, GRIS), **_VC},
-    "contacto": {**_arial(9, GRIS), **_VC},
-    "direccion": {**_arial(9, GRIS), **_LINEA_BLOQUE, **_VC},
-    "fecha_activos": {**_arial(10, GRIS_ACTIVOS), **_VC},
-    "rotulo_correo_activos": {**_arial(10, GRIS_ACTIVOS), **_CC},
-    "contacto_activos": {**_arial(9, GRIS_ACTIVOS), **_VC},
-    "direccion_activos": {**_arial(9, GRIS_ACTIVOS), **_LINEA_BLOQUE, **_VC},
-    # «Correo» de la hoja por categoría: Arial 11 con el color de tema 1 y familia 2 (R7).
-    "rotulo_correo_arial": {
-        "font_name": "Arial",
-        "font_family": 2,
-        "font_size": 11,
-        "font_color": Color.theme(1, 0),
-        **_CC,
-    },
+    # Encabezado junto al logo (2026-11-24): «Informe · …» con una línea fina debajo, rótulos
+    # «Empresa», «Contacto» y «Dirección» y, bajo cada uno, sus datos en dos líneas.
+    "subtitulo": {**_arial(10, GRIS_ACTIVOS), **_DIVISOR, **_VC},
+    "divisor": {**_DIVISOR, **_VC},
+    "rotulo_bloque": {**_arial(8, GRIS), "valign": "bottom"},
+    "dato_bloque": {**_arial(9, TINTA), **_LINEA_BLOQUE, "valign": "top", **_AJUSTE},
     # Título y nota de las hojas de lista (T4).
     "titulo_lista": {**_arial(12, TINTA, True), **_LINEA_TITULO},
     "titulo_lista_vcentro": {**_arial(12, TINTA, True), **_LINEA_TITULO, **_VC},
@@ -179,15 +223,16 @@ ESTILOS: dict[str, dict[str, Any]] = {
         "num_format": FORMATO_PORCENTAJE,
     },
     "total_fuera": {**_arial(10, TINTA, True), **_IZQ},
-    # Tarjetas del Resumen (T5).
-    "tarjeta_rotulo": {**_arial(9, AZUL, True), **_CC},
-    "tarjeta_subtexto": {**_arial(9, GRIS), **_CC},
-    "tarjeta_valor_cop": {**_arial(18, TINTA, True), **_CC, "num_format": FORMATO_COP},
-    "tarjeta_valor_porcentaje": {
-        **_arial(18, TINTA, True),
-        **_CC,
-        "num_format": FORMATO_PORCENTAJE,
-    },
+    # Resumen, opción C (decisión del humano 2026-11-24): tarjetas 2 × 2 con fondo gris
+    # (los bordes blancos gruesos hacen de espacio entre ellas), panel de la sesión con
+    # borde fino y la nota en un recuadro gris a todo el ancho.
+    **_estilos_tarjetas(),
+    "panel_titulo": {**_arial(10, TINTA, True), **_PANEL, **_DIV_ABAJO, **_IZQ, "indent": 1},
+    "panel_rotulo": {**_arial(9, GRIS), **_PANEL_IZQ, **_DIV_ABAJO, **_IZQ, "indent": 1},
+    "panel_valor": {**_arial(10, TINTA), **_PANEL_DER, **_DIV_ABAJO, **_VC},
+    "panel_rotulo_fin": {**_arial(9, GRIS), **_PANEL_IZQ, **_PANEL_ABAJO, **_IZQ, "indent": 1},
+    "panel_valor_fin": {**_arial(10, TINTA), **_PANEL_DER, **_PANEL_ABAJO, **_VC},
+    "nota_resumen": {**_arial(9, GRIS), **_solido(FONDO_TARJETA), **_IZQ, **_AJUSTE, "indent": 1},
 }
 
 # dxf del formato condicional «se encontró en otra ubicación» (T4): cursiva y fondo ámbar.
@@ -223,29 +268,17 @@ class CajaLogo:
 
 
 @dataclass(frozen=True)
-class CeldaBloque:
-    """Celda de las filas 3–4: qué dato lleva (o ``None``) y con qué estilo."""
-
-    ref: str
-    contenido: str | None
-    estilo: str
-
-
-@dataclass(frozen=True)
 class Plantilla:
     titulo: str
     rotulo_fecha: str
     estilo_titulo: str
     ultima_columna_banda: int  # banda, línea de la fila 5 y área de impresión
     ultima_columna_bloque: int  # hasta dónde llevan estilo las filas 1 y 5
-    estilo_direccion: str
-    celdas_bloque: tuple[CeldaBloque, ...]
     caja_logo: CajaLogo
     columnas: tuple[Columnas, ...]
     margen_encabezado: float
     ajuste_alto: int  # 0 = alto automático (Q12)
     fila_repetida: int | None = None  # índice de fila a repetir al imprimir
-    filas_congeladas: int = 0
     combinar_titulo: str | None = None
     altos: Mapping[int, float] = field(default_factory=dict)  # filas fijas bajo el bloque
     estilos_fila: Mapping[int, str] = field(default_factory=dict)  # estilo de fila propio
@@ -266,96 +299,8 @@ class Plantilla:
     ultima_columna_datos: int | None = None  # rango del formato condicional
 
 
-def _bloque(*celdas: tuple[str, str | None, str]) -> tuple[CeldaBloque, ...]:
-    return tuple(CeldaBloque(*c) for c in celdas)
-
-
 _BV = "base_vcentro"
 
-# Filas 3 y 4 de cada hoja, tal como las trae la plantilla (cada hoja difiere: R7).
-_BLOQUE_ACTIVOS = _bloque(
-    ("C3", "empresa", "empresa"),
-    ("D3", None, _BV),
-    ("E3", "fecha", "fecha_activos"),
-    ("F3", None, _BV),
-    ("G3", "rotulo_correo", "rotulo_correo_activos"),
-    ("H3", None, _BV),
-    ("I3", None, _BV),
-    ("C4", "nit", "nit"),
-    ("D4", None, _BV),
-    ("E4", "telefono", "contacto_activos"),
-    ("F4", None, _BV),
-    ("G4", "correo", "contacto_activos"),
-    ("H4", None, _BV),
-    ("I4", None, _BV),
-)
-_BLOQUE_TODOS = _bloque(
-    ("C3", "empresa", "empresa"),
-    ("D3", None, _BV),
-    ("E3", "fecha", "fecha"),
-    ("F3", "rotulo_correo", "base_centro"),
-    ("G3", None, _BV),
-    ("H3", None, _BV),
-    ("I3", None, _BV),
-    ("C4", "nit", "nit"),
-    ("D4", None, _BV),
-    ("E4", "telefono", "contacto"),
-    ("F4", "correo", _BV),
-    ("G4", None, "contacto"),
-    ("H4", None, _BV),
-    ("I4", None, _BV),
-)
-
-
-def _bloque_corto(estilo_rotulo: str) -> tuple[CeldaBloque, ...]:
-    """Por ubicación, hoja por categoría y Por categoría: sin G3 ni G4."""
-    return _bloque(
-        ("C3", "empresa", "empresa"),
-        ("D3", None, _BV),
-        ("E3", "fecha", "fecha"),
-        ("F3", "rotulo_correo", estilo_rotulo),
-        ("H3", None, _BV),
-        ("I3", None, _BV),
-        ("C4", "nit", "nit"),
-        ("D4", None, _BV),
-        ("E4", "telefono", "contacto"),
-        ("F4", "correo", "contacto"),
-        ("H4", None, _BV),
-        ("I4", None, _BV),
-    )
-
-
-_BLOQUE_NO_ENCONTRADOS = _bloque(
-    ("C3", "empresa", "empresa"),
-    ("D3", None, _BV),
-    ("E3", "fecha", "fecha"),
-    ("F3", None, _BV),
-    ("G3", None, _BV),
-    ("H3", None, _BV),
-    ("I3", None, _BV),
-    ("C4", "nit", "nit"),
-    ("D4", "telefono", "contacto"),
-    ("E4", "correo", "contacto"),
-    ("F4", None, _BV),
-    ("G4", None, _BV),
-    ("H4", None, _BV),
-    ("I4", None, _BV),
-)
-_BLOQUE_RESUMEN = _bloque(
-    ("C3", "empresa", "empresa"),
-    ("D3", None, _BV),
-    ("E3", "fecha", "fecha"),
-    ("F3", "rotulo_correo", "base_centro_vcentro"),
-    ("G3", None, _BV),
-    ("H3", None, _BV),
-    ("I3", None, _BV),
-    ("C4", "nit", "nit"),
-    ("D4", None, _BV),
-    ("E4", "telefono", "contacto"),
-    ("F4", "correo", "contacto"),
-    ("H4", None, _BV),
-    ("I4", None, _BV),
-)
 
 _COLUMNAS_INFORME = (
     Columnas(0, 0, 14),
@@ -366,7 +311,19 @@ _COLUMNAS_INFORME = (
     Columnas(7, 8, 16),
     Columnas(9, 9, 18),
 )
-_COLUMNAS_RESUMEN = (Columnas(0, 0, 24), *_COLUMNAS_INFORME[1:])
+# Resumen, opción C (2026-11-24): A:B y C:D anchas para las tarjetas (las cifras caben
+# enteras), E angosta entre las tarjetas y el panel de la sesión (F:J). A:B conserva el
+# ancho de antes: ahí va el logo con su caja.
+_COLUMNAS_RESUMEN = (
+    Columnas(0, 0, 24),
+    Columnas(1, 1, 26),
+    Columnas(2, 3, 25),
+    Columnas(4, 4, 3),
+    Columnas(5, 5, 22),
+    Columnas(6, 6, 18),
+    Columnas(7, 8, 12),
+    Columnas(9, 9, 14),
+)
 _COLUMNAS_NO_ENCONTRADOS = (
     *_COLUMNAS_INFORME[:5],
     Columnas(6, 6, 20, True),
@@ -410,8 +367,6 @@ def _desglose(caja: CajaLogo) -> Plantilla:
         estilo_titulo="titulo",
         ultima_columna_banda=7,
         ultima_columna_bloque=9,
-        estilo_direccion="direccion",
-        celdas_bloque=_bloque_corto("base_centro_vcentro"),
         caja_logo=caja,
         columnas=_COLUMNAS_INFORME,
         ajuste_alto=1,  # hoja corta: 1 × 1 (Q12)
@@ -434,10 +389,8 @@ def _lista(**kw: Any) -> Plantilla:
         **_INFORME,
         estilo_titulo="titulo",
         ultima_columna_bloque=9,
-        estilo_direccion="direccion",
         ajuste_alto=0,  # lista: 1 página de ancho × alto automático (Q12)
         fila_repetida=8,
-        filas_congeladas=9,
         fila_cabecera=8,
         fila_total=7,
         alto_datos=21.95,
@@ -454,8 +407,6 @@ PLANTILLAS: dict[str, Plantilla] = {
         estilo_titulo="titulo",
         ultima_columna_banda=11,
         ultima_columna_bloque=11,
-        estilo_direccion="direccion_activos",
-        celdas_bloque=_BLOQUE_ACTIVOS,
         caja_logo=CajaLogo(76199, 47625, 2828926, 1104900),
         columnas=(
             Columnas(0, 0, 14),
@@ -471,7 +422,6 @@ PLANTILLAS: dict[str, Plantilla] = {
         margen_encabezado=0.5,
         ajuste_alto=0,
         fila_repetida=6,
-        filas_congeladas=7,
         altos={6: 30},
         fila_cabecera=6,
         fila_datos=7,
@@ -481,7 +431,6 @@ PLANTILLAS: dict[str, Plantilla] = {
     ),
     "todos": _lista(
         ultima_columna_banda=9,
-        celdas_bloque=_BLOQUE_TODOS,
         caja_logo=CajaLogo(80010, 102870, 2537460, 1108710),
         columnas=_COLUMNAS_INFORME,
         altos={5: 26.1, 6: 26.1, 7: 21.95, 8: 27.95},
@@ -498,7 +447,6 @@ PLANTILLAS: dict[str, Plantilla] = {
     "por_ubicacion": _desglose(CajaLogo(171450, 114300, 2388870, 1013460)),
     "no_encontrados": _lista(
         ultima_columna_banda=5,
-        celdas_bloque=_BLOQUE_NO_ENCONTRADOS,
         caja_logo=CajaLogo(112395, 91440, 2411730, 1083944),
         columnas=_COLUMNAS_NO_ENCONTRADOS,
         altos={5: 26.1, 6: 26.1, 7: 21.95, 8: 27.95},
@@ -516,7 +464,6 @@ PLANTILLAS: dict[str, Plantilla] = {
     ),
     "categoria": _lista(
         ultima_columna_banda=8,
-        celdas_bloque=_bloque_corto("rotulo_correo_arial"),
         caja_logo=CajaLogo(152400, 62865, 2396490, 1082040),
         columnas=_COLUMNAS_INFORME,
         altos={5: 26.1, 6: 26.1, 7: 21.95, 8: 27.95},
@@ -535,18 +482,20 @@ PLANTILLAS: dict[str, Plantilla] = {
     "por_categoria": _desglose(CajaLogo(129540, 57150, 2343150, 1082040)),
     "resumen": Plantilla(
         **_INFORME,
-        estilo_titulo="titulo_resumen",
-        combinar_titulo="C2:D2",
+        estilo_titulo="titulo",  # junto al logo, como las demás hojas (2026-11-24)
         ultima_columna_banda=9,
         ultima_columna_bloque=9,
-        estilo_direccion="direccion",
-        celdas_bloque=_BLOQUE_RESUMEN,
         caja_logo=CajaLogo(205740, 68580, 2606040, 1074420),
         columnas=_COLUMNAS_RESUMEN,
         ajuste_alto=1,  # hoja corta: 1 × 1 (Q12)
-        altos={5: 15.95, 6: 30, 7: 15.95},  # tarjetas; f9–f13 omitidas (Q7)
+        # Fila 6: aire; 7–12: tarjetas y panel de la sesión (24 pt cada una); 13: aire.
+        altos={5: 12, **{fila: 24 for fila in range(6, 12)}, 12: 12},
     ),
 }
+
+# Caja de referencia del logo con borde (2026-11-25): se compone una sola vez con ella y
+# cada hoja lo escala a la suya (las cajas difieren menos del 10 %).
+CAJA_REFERENCIA = PLANTILLAS["activos"].caja_logo
 
 
 # --- Formatos ----------------------------------------------------------------------------
@@ -641,8 +590,8 @@ def preparar_hoja(hoja: Any, plantilla: Plantilla, ultima_fila: int) -> None:
         alto_fila(hoja, fila, alto)
     hoja.set_tab_color(AZUL)
     hoja.hide_gridlines(2)
-    if plantilla.filas_congeladas:
-        hoja.freeze_panes(plantilla.filas_congeladas, 0)
+    # Sin paneles inmovilizados (decisión del humano 2026-11-24): Excel dibuja una línea en
+    # el corte que no se puede ocultar. Al imprimir, la cabecera se repite (``repeat_rows``).
     hoja.set_landscape()
     hoja.fit_to_pages(1, plantilla.ajuste_alto)
     hoja.set_margins(**MARGENES)
@@ -668,30 +617,58 @@ class DatosEmpresa(Protocol):
 
 
 def _textos(empresa: DatosEmpresa, plantilla: Plantilla, fecha: date) -> dict[str, str | None]:
-    """Texto de cada dato del bloque; ``None`` si falta (Q9: se omite con su rótulo)."""
+    """Texto de cada dato del bloque; un dato ausente se omite (Q9) y un grupo sin datos
+    queda en ``None`` (sin rótulo)."""
 
     def limpio(v: str | None) -> str | None:
         return v if v and v.strip() else None
 
-    nit, telefono, correo = limpio(empresa.nit), limpio(empresa.telefono), limpio(empresa.correo)
+    def lineas(*partes: str | None) -> str | None:
+        return "\n".join(p for p in partes if p) or None
+
+    nit, telefono = limpio(empresa.nit), limpio(empresa.telefono)
+    nombre = limpio(empresa.nombre)
+    fecha_txt = f"{plantilla.rotulo_fecha.lower()} {fecha:%d/%m/%Y}"
     return {
-        "empresa": limpio(empresa.nombre),
-        "fecha": f"{plantilla.rotulo_fecha} {fecha:%d/%m/%Y}",
-        "nit": f"NIT {nit}" if nit else None,
-        "telefono": f"Tel. {telefono}" if telefono else None,
-        "correo": correo,
-        "rotulo_correo": "Correo" if correo else None,
+        "subtitulo": " · ".join(p for p in ("Informe", nombre, fecha_txt) if p),
+        "empresa": lineas(nombre, f"NIT {nit}" if nit else None),
+        "contacto": lineas(limpio(empresa.correo), f"Tel. {telefono}" if telefono else None),
         "direccion": limpio(empresa.direccion),
     }
+
+
+@dataclass(frozen=True)
+class GrupoBloque:
+    """Rótulo de la fila 4 y dato de la fila 5, de la columna ``primera`` a ``ultima``."""
+
+    rotulo: str
+    clave: str
+    primera: int
+    ultima: int
+
+
+def grupos_bloque(banda: int) -> tuple[GrupoBloque, ...]:
+    """Empresa, Contacto y Dirección a la derecha del logo (desde C), hasta el fin de la
+    banda. «No encontrados» (banda hasta F, G–K ocultas) les da una columna a los dos últimos."""
+    if banda <= 5:
+        contacto, direccion = (4, 4), (5, banda)
+    else:
+        contacto, direccion = (4, 5), (6, banda)
+    return (
+        GrupoBloque("Empresa", "empresa", 2, 3),
+        GrupoBloque("Contacto", "contacto", *contacto),
+        GrupoBloque("Dirección", "direccion", *direccion),
+    )
 
 
 def dibujar_bloque(
     hoja: Any, estilos: Estilos, plantilla: Plantilla, empresa: DatosEmpresa, fecha: date
 ) -> None:
-    """Filas 1–5: banda, logo, título, empresa, fecha, NIT, teléfono, correo y dirección.
+    """Filas 1–5: banda, logo, título y «Informe · empresa · fecha» junto al logo y, debajo,
+    Empresa (nombre y NIT), Contacto (correo y teléfono) y Dirección (decisión 2026-11-24).
 
-    Un dato ausente deja su celda vacía con el estilo de la plantilla (la línea azul de la
-    fila 5 sigue entera); el rótulo «Correo» se omite si no hay correo (Q9).
+    Un dato ausente se omite y un grupo sin datos queda sin rótulo; las celdas conservan su
+    estilo (la línea azul de la fila 5 sigue entera). El logo conserva su caja.
     """
     textos = _textos(empresa, plantilla, fecha)
     banda, bloque = plantilla.ultima_columna_banda, plantilla.ultima_columna_bloque
@@ -700,18 +677,25 @@ def dibujar_bloque(
     if plantilla.combinar_titulo:
         hoja.merge_range(plantilla.combinar_titulo, None)  # sin formato: no escribe D2
     hoja.write_string(1, 2, plantilla.titulo, estilos(plantilla.estilo_titulo))
-    for celda in plantilla.celdas_bloque:
-        valor = textos[celda.contenido] if celda.contenido else None
-        escribir_celda(hoja, *_rc(celda.ref), valor, estilos(celda.estilo))
-    for col in range(bloque + 1):
-        if col == 2:
-            estilo = plantilla.estilo_direccion
-        elif 3 <= col <= 8:
-            estilo = "linea_bloque_vcentro" if col <= banda else "base_vcentro"
-        else:
-            estilo = "linea_bloque" if col <= banda else "base"
-        valor = textos["direccion"] if col == 2 else None
-        escribir_celda(hoja, 4, col, valor, estilos(estilo))
+    # Fila 3: «Informe · …» y la línea fina hasta el fin de la banda.
+    escribir_celda(hoja, 2, 2, textos["subtitulo"], estilos("subtitulo"))
+    for col in range(3, bloque + 1):
+        hoja.write_blank(2, col, None, estilos("divisor" if col <= banda else _BV))
+    # Filas 4 y 5: rótulo y datos de cada grupo; la fila 5 lleva la línea azul.
+    for col in range(2):
+        hoja.write_blank(4, col, None, estilos("linea_bloque"))
+    for g in grupos_bloque(banda):
+        valor = textos[g.clave]
+        rotulo, dato = estilos("rotulo_bloque"), estilos("dato_bloque")
+        escribir_celda(hoja, 3, g.primera, g.rotulo if valor else None, rotulo)
+        for col in range(g.primera + 1, g.ultima + 1):
+            hoja.write_blank(3, col, None, rotulo)
+        if g.ultima > g.primera:
+            hoja.merge_range(4, g.primera, 4, g.ultima, None, dato)
+        escribir_celda(hoja, 4, g.primera, valor, dato)  # texto literal (nunca fórmula)
+    for col in range(banda + 1, bloque + 1):
+        hoja.write_blank(3, col, None, estilos(_BV))
+        hoja.write_blank(4, col, None, estilos("base"))
     for fila, nombre in plantilla.estilos_fila.items():
         alto_fila(hoja, fila, plantilla.altos[fila], estilos(nombre))
     insertar_logo(hoja, empresa.logo, plantilla.caja_logo)
@@ -755,6 +739,62 @@ def ajustar_logo(
     return AjusteLogo(cx / natural_cx, cy / natural_cy, cx, cy)
 
 
+def alto_bloque_px() -> float:
+    """Alto, en píxeles, de las filas 2–5 (de la banda a la línea azul del encabezado)."""
+    return sum(ALTOS_BLOQUE[f] for f in range(FILA_LOGO, 5)) * 96 / 72
+
+
+def y_logo_px(ajuste: AjusteLogo) -> float:
+    """Desplazamiento vertical que centra el logo entre la banda y la línea azul de la fila
+    5 (decisión del humano 2026-11-25): la fila 5 creció y el logo quedaba arriba."""
+    return max(MARGEN_MARCO_PX, (alto_bloque_px() - ajuste.cy / EMU_POR_PX) / 2)
+
+
+@functools.lru_cache(maxsize=8)
+def componer_logo(logo: bytes) -> tuple[bytes, int, int] | None:
+    """El logo con su borde, en una sola imagen PNG: esquinas redondeadas y borde gris a
+    ``MARGEN_MARCO_PX`` de la imagen, al triple de resolución. Se compone una vez, con la
+    caja de «Activos» de referencia, y cada hoja la escala a su caja: el libro guarda una
+    sola imagen. Devuelve los bytes y su tamaño en píxeles, o ``None`` si Pillow no puede
+    (o no debe) procesarlo."""
+    from PIL import Image as Pil
+    from PIL import ImageDraw, UnidentifiedImageError
+
+    s, m = ESCALA_LOGO, MARGEN_MARCO_PX
+    try:
+        with Pil.open(io.BytesIO(logo)) as fuente:
+            if fuente.width * fuente.height > MAX_PIXELES_LOGO:
+                return None
+            dpi = fuente.info.get("dpi") or (96, 96)
+            imagen = fuente.convert("RGBA")
+    except (UnidentifiedImageError, OSError, ValueError, Pil.DecompressionBombError):
+        return None
+    try:
+        ajuste = ajustar_logo(
+            imagen.width, imagen.height, float(dpi[0]) or 96, float(dpi[1]) or 96, CAJA_REFERENCIA
+        )
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    ancho, alto = ajuste.cx / EMU_POR_PX, ajuste.cy / EMU_POR_PX  # tamaño del logo, en px
+    lw, lh = max(1, round(ancho * s)), max(1, round(alto * s))
+    cw, ch = round((ancho + 2 * m) * s), round((alto + 2 * m) * s)
+    imagen = imagen.resize((lw, lh), Pil.Resampling.LANCZOS)
+    # Esquinas de la imagen: el radio del borde menos el margen (curvas concéntricas).
+    mascara = Pil.new("L", (lw, lh), 0)
+    radio_logo = max(0, RADIO_MARCO_PX - m) * s
+    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, lw - 1, lh - 1), radius=radio_logo, fill=255)
+    imagen.putalpha(Pil.composite(imagen.getchannel("A"), mascara, mascara))
+    lienzo = Pil.new("RGBA", (cw, ch), (255, 255, 255, 0))
+    lienzo.alpha_composite(imagen, (round(m * s), round(m * s)))
+    grosor = max(1, round(ANCHO_LINEA_MARCO * 96 / 72 * s))
+    ImageDraw.Draw(lienzo).rounded_rectangle(
+        (0, 0, cw - 1, ch - 1), radius=RADIO_MARCO_PX * s, outline=MARCO_LOGO, width=grosor
+    )
+    salida = io.BytesIO()
+    lienzo.save(salida, "PNG", optimize=True)  # sin pHYs, como la plantilla (96 dpi)
+    return salida.getvalue(), cw, ch
+
+
 def insertar_logo(hoja: Any, logo: bytes | None, caja: CajaLogo) -> bool:
     """Inserta el logo ajustado a la caja; sin logo o ilegible, no inserta nada (req. 8)."""
     if not logo:
@@ -768,18 +808,18 @@ def insertar_logo(hoja: Any, logo: bytes | None, caja: CajaLogo) -> bool:
     if not imagen.width or not imagen.height:
         return False
     ajuste = ajustar_logo(imagen.width, imagen.height, imagen.x_dpi, imagen.y_dpi, caja)
-    hoja.insert_image(
-        FILA_LOGO,
-        0,
-        "logo.png",
-        {
-            "image_data": io.BytesIO(logo),
-            "x_offset": caja.col_off / EMU_POR_PX,
-            "y_offset": caja.fila_off / EMU_POR_PX,
-            "x_scale": ajuste.x_scale,
-            "y_scale": ajuste.y_scale,
-            "object_position": 2,
-            "description": TEXTO_ALTERNATIVO_LOGO,
-        },
-    )
+    x_px, y_px = caja.col_off / EMU_POR_PX, y_logo_px(ajuste)
+    opciones: dict[str, Any] = {"object_position": 2, "description": TEXTO_ALTERNATIVO_LOGO}
+    compuesto = componer_logo(logo)
+    if compuesto is None:  # sin borde: el logo tal cual (como antes del 2026-11-24)
+        datos, x, y = logo, x_px, y_px
+        opciones.update(x_scale=ajuste.x_scale, y_scale=ajuste.y_scale)
+    else:  # logo con borde: la imagen crece el margen por cada lado; el logo, igual
+        datos, cw, ch = compuesto
+        m = MARGEN_MARCO_PX
+        x, y = x_px - m, y_px - m
+        ancho, alto = ajuste.cx / EMU_POR_PX + 2 * m, ajuste.cy / EMU_POR_PX + 2 * m
+        opciones.update(x_scale=ancho / cw, y_scale=alto / ch)
+    opciones.update(image_data=io.BytesIO(datos), x_offset=max(0, x), y_offset=max(0, y))
+    hoja.insert_image(FILA_LOGO, 0, "logo.png", opciones)
     return True

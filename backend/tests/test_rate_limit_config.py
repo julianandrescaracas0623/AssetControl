@@ -41,6 +41,10 @@ SETTINGS = {
     "RATE_LIMIT_RECOVER_IP": ("recover_ip", 1, 10000),
     "RATE_LIMIT_RECOVER_ACCOUNT": ("recover_account", 1, 10000),
     "RATE_LIMIT_RESET_IP": ("reset_ip", 1, 10000),
+    # Spec 026 (T2, T3): crear invitaciones por admin y por empresa, con ventana propia.
+    "RATE_LIMIT_INVITAR_CREADOR": ("invitar_creador", 1, 10000),
+    "RATE_LIMIT_INVITAR_EMPRESA": ("invitar_empresa", 1, 10000),
+    "RATE_LIMIT_INVITAR_WINDOW_SECONDS": ("invitar_window_seconds", 60, 86400),
 }
 
 

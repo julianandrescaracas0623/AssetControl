@@ -73,5 +73,5 @@ Los cuatro criterios de [01-alcance-mvp.md](01-alcance-mvp.md) son la definició
 | 2. Catálogo | Ubicaciones, categorías, alta de activos con poca digitación | Fase 1 |
 | 3. Conteo | Sesiones, escaneo, verificaciones, discrepancias | Fase 2 |
 | 4. Informe y Dashboard | Cierre con totales y desglose por categoría y por ubicación congelados (R4, R9), PDF y Excel, Dashboard (Inicio) con evolución entre conteos | Fase 3 |
-| 5. Piloto | Un conteo real en la clínica | Fases 3–4 |
+| 5. Piloto | Un conteo real en la clínica. En curso de hecho: desde 2026-11-29 consta que la clínica usa producción con datos reales; falta la spec 011 (guion). | Fases 3–4 |
 | 6. Importación (opcional) | Excel → revisión → activos | Fase 2 |

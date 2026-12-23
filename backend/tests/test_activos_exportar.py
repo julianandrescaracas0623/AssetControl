@@ -1,8 +1,8 @@
 """Exportar la lista de activos a Excel (spec 015, T4; R1, R1a; A1; Q1–Q4).
 
 - ``GET /activos/exportar`` es solo del admin (``403`` al contador, ``401`` sin sesión)
-  y respeta ``q``, ``estado`` y ``ubicacion_id`` con el mismo resultado y el mismo orden
-  que ``GET /activos`` (una sola consulta, sin paginar).
+  y respeta ``q``, ``estado``, ``ubicacion_id``, ``categoria_id``, ``orden`` y ``dir`` con
+  el mismo resultado y el mismo orden que ``GET /activos`` (una sola consulta, sin paginar).
 - Columnas de Q3 (A), sin fila de total; el dinero es un número desde el ``Decimal``
   exacto con formato COP; ningún texto se vuelve fórmula; cero filas → solo encabezado.
 - Tope técnico de Q4 (B): más filas que ``MAX_FILAS_EXPORTACION`` → ``413``.
@@ -11,9 +11,10 @@
 
 Spec 019 (T3): el archivo replica la plantilla A (``Activos_20261122_diseno.xlsx``) a
 través de su huella versionada (``tests/plantillas/activos.json``): bloque de empresa
-vigente del tenant con logo (Q9, Q10), cabecera en la fila 7, datos desde la 8, congelado,
-filtro, impresión y formatos; los datos, el orden de filas y las columnas no cambian. Las
-pruebas de diseño comparan propiedad por propiedad con ``utils_xlsx_diseno.comparar``.
+vigente del tenant con logo (Q9, Q10), cabecera en la fila 7, datos desde la 8, sin paneles
+inmovilizados (2026-11-24), filtro, impresión y formatos; los datos, el orden de filas y las
+columnas no cambian. Las pruebas de diseño comparan propiedad por propiedad con
+``utils_xlsx_diseno.comparar``.
 
 El archivo se lee con ``openpyxl`` (otra librería que la que lo escribe) y con la utilidad
 de diseño (ZIP + XML). Empresa, logo y activos de las pruebas son FICTICIOS.
@@ -50,6 +51,7 @@ from flask import Flask
 from openpyxl import load_workbook
 from PIL import Image
 from sqlalchemy import text
+from utils_logo import comprobar_logo_con_borde
 
 from app.activos import exportar, service
 from app.conteo import exportar_estilo as est
@@ -214,6 +216,108 @@ def test_export_has_the_same_rows_and_order_as_the_list_with_each_filter(client)
     assert baja["codigo"] in [f[0] for f in filas(exportar_(client))]
 
 
+def test_export_matches_the_list_for_category_and_order(client):
+    """Misma categoría y el mismo orden que la lista, recorriendo páginas.
+
+    Los anclajes fallan si el archivo (o la lista) se queda en «lo más reciente»
+    o si el precio se ordena como texto (100 antes que 99).
+    """
+    c = Catalogo(client)
+    ids = sorted(uuid.uuid4() for _ in range(26))
+    cero = c.activo(
+        "apple t2x",
+        precio="0.00",
+        categoria=c.mob,
+        ubicacion=c.bodega,
+        id=str(ids[0]),
+        codigo="T2X-10",
+    )
+    diez = c.activo(
+        "Diez t2x",
+        precio="10.00",
+        categoria=c.bio,
+        ubicacion=c.box,
+        id=str(ids[1]),
+        codigo="T2X-2",
+    )
+    for n, id_ in enumerate(ids[2:], start=1):
+        c.activo(
+            "mango t2x" if n % 2 else "Mango t2x",
+            precio="10.00",
+            categoria=c.mob if n % 2 else c.bio,
+            ubicacion=c.bodega if n % 2 else c.box,
+            id=str(id_),
+            codigo=f"T2X-M{n:04d}",
+        )
+    noventa = c.activo(
+        "BANANA t2x",
+        precio="99.00",
+        categoria=c.mob,
+        ubicacion=c.bodega,
+        codigo="T2X-B",
+    )
+    cien = c.activo(
+        "Zebra t2x",
+        precio="100.00",
+        categoria=c.bio,
+        ubicacion=c.box,
+        codigo="T2X-9",
+    )
+    combinaciones = [
+        {},
+        {"categoria_id": c.mob},
+        {"categoria_id": c.bio},
+        {"q": "t2x"},
+        {"ubicacion_id": c.bodega},
+        {"estado": "activo"},
+        {"orden": "codigo", "dir": "asc"},
+        {"orden": "codigo", "dir": "desc"},
+        {"orden": "nombre", "dir": "asc"},
+        {"orden": "nombre", "dir": "desc"},
+        {"orden": "precio", "dir": "asc"},
+        {"orden": "precio", "dir": "desc"},
+        {"orden": "nombre"},
+        {
+            "categoria_id": c.mob,
+            "ubicacion_id": c.bodega,
+            "q": "t2x",
+            "estado": "activo",
+            "orden": "precio",
+            "dir": "desc",
+        },
+    ]
+    for params in combinaciones:
+        assert [f[0] for f in filas(exportar_(client, **params))] == lista_completa(
+            client, **params
+        ), params
+
+    assert lista_completa(client, orden="precio", dir="asc")[0] == cero["codigo"]
+    assert lista_completa(client, orden="precio", dir="asc")[-1] == cien["codigo"]
+    assert lista_completa(client, orden="precio", dir="asc")[-2] == noventa["codigo"]
+    desc_precio = lista_completa(client, orden="precio", dir="desc")
+    assert desc_precio[0] == cien["codigo"]
+    assert desc_precio[1] == noventa["codigo"]
+    assert desc_precio[2] == diez["codigo"]
+    assert lista_completa(client, orden="nombre", dir="asc")[0] == cero["codigo"]
+    assert lista_completa(client, orden="codigo", dir="asc")[:3] == ["T2X-10", "T2X-2", "T2X-9"]
+    de_mobiliario = lista_completa(client, categoria_id=c.mob)
+    assert cero["codigo"] in de_mobiliario
+    assert diez["codigo"] not in de_mobiliario
+    assert cien["codigo"] not in de_mobiliario
+    assert [f[0] for f in filas(exportar_(client, categoria_id=c.mob))] == de_mobiliario
+
+
+def test_export_categoria_of_other_tenant_or_unknown_is_empty(client):
+    c = Catalogo(client)
+    propio = c.activo("Autoclave propio", categoria=c.bio)
+    otro = Catalogo(client, ADMIN_OTRO)
+    ajeno = otro.activo("Autoclave ajeno", categoria=otro.bio)
+    assert [f[0] for f in filas(exportar_(client, categoria_id=c.bio))] == [propio["codigo"]]
+    assert filas(exportar_(client, categoria_id=otro.bio)) == []
+    assert filas(exportar_(client, categoria_id=str(uuid.uuid4()))) == []
+    assert ajeno["codigo"] not in [f[0] for f in filas(exportar_(client))]
+
+
 def test_each_column_has_the_decided_value(client):
     c = Catalogo(client)
     activo = c.activo(
@@ -248,7 +352,9 @@ def test_each_column_has_the_decided_value(client):
 
     otra = por_codigo[sin_opcionales["codigo"]]
     assert otra[2:5] == ("Mobiliario", "Bodega", "Activo")
-    assert otra[5:10] == (None, None, None, None, None)
+    # Spec 022 T7 (req. 16): Serial, Marca y Modelo nulos dicen «No aplica»; Subtipo y
+    # Fecha de compra siguen vacías.
+    assert otra[5:10] == ("No aplica", "No aplica", "No aplica", None, None)
     assert Decimal(str(otra[10])).quantize(CENTAVO) == Decimal("389900.00")
     # Sin fila de total (Q3 A): solo los dos activos.
     assert len(por_codigo) == 2
@@ -285,6 +391,53 @@ def test_text_that_looks_like_a_formula_stays_text(client, peligroso):
         assert celda.data_type == "s", (col, celda.data_type)
 
 
+def _no_aplica_en_serial_marca_y_modelo(hoja, fila=FILA_DATOS):
+    for col in (6, 7, 8):
+        celda = hoja.cell(row=fila, column=col)
+        assert celda.value == "No aplica", col
+        assert celda.data_type == "s", (col, celda.data_type)
+    for col in (9, 10):  # Subtipo y Fecha de compra: vacías, como antes.
+        assert hoja.cell(row=fila, column=col).value is None, col
+
+
+def test_null_serial_marca_and_modelo_say_no_aplica_as_plain_text(client):
+    """Spec 022 T7 (req. 16): «No aplica» solo al mostrar; en la base sigue ``NULL``."""
+    c = Catalogo(client)
+    activo = c.activo("Silla", precio="389900.00")
+    assert (activo["serial"], activo["marca"], activo["modelo"]) == (None, None, None)
+    response = exportar_(client)
+    _no_aplica_en_serial_marca_y_modelo(load_workbook(io.BytesIO(response.data)).worksheets[0])
+    with zipfile.ZipFile(io.BytesIO(response.data)) as z:
+        hojas = "".join(z.read(n).decode() for n in z.namelist() if n.startswith("xl/worksheets/"))
+    assert "<f>" not in hojas
+    # Presentación pura: la base y la API siguen con NULL.
+    ficha = client.get(f"/activos/{activo['id']}", headers=ADMIN).get_json()["activo"]
+    assert (ficha["serial"], ficha["marca"], ficha["modelo"]) == (None, None, None)
+    # El contador sigue sin exportar.
+    assert exportar_(client, CONTADOR).status_code == 403
+
+
+def test_blank_serial_marca_and_modelo_in_the_database_say_no_aplica(client, exa_db):
+    """La API ya guarda los espacios como NULL; un dato viejo o importado con espacios se
+    escribe directo en la base y también dice «No aplica»."""
+    c = Catalogo(client)
+    activo = c.activo("Silla", precio="389900.00")
+    with exa_db.migrator.begin() as conn:
+        conn.execute(
+            text("update activo set serial = '   ', marca = ' ', modelo = '  ' where id = :id"),
+            {"id": activo["id"]},
+        )
+    response = exportar_(client)
+    _no_aplica_en_serial_marca_y_modelo(load_workbook(io.BytesIO(response.data)).worksheets[0])
+
+
+def test_real_serial_marca_and_modelo_are_unchanged(client):
+    c = Catalogo(client)
+    c.activo("Autoclave", serial="SN-1", marca="Tuttnauer", modelo="2540", subtipo="Clase B")
+    (fila,) = filas(exportar_(client))
+    assert fila[5:9] == ("SN-1", "Tuttnauer", "2540", "Clase B")
+
+
 def test_with_no_results_the_file_has_only_the_header(client):
     Catalogo(client)
     assert filas(exportar_(client)) == []
@@ -297,14 +450,15 @@ def test_with_no_results_the_file_has_only_the_header(client):
     assert not [r for r in hoja["celdas"] if u.ref_a_rc(r)[0] >= FILA_DATOS]
 
 
-def test_sheet_has_a_filter_and_a_frozen_header(client):
+def test_sheet_has_a_filter_and_no_frozen_panes(client):
     c = Catalogo(client)
     c.activo("Autoclave")
     c.activo("Silla")
     hoja = load_workbook(io.BytesIO(exportar_(client).data)).worksheets[0]
     assert hoja.title == "Activos"
-    # Spec 019 (A9): congela hasta la cabecera (fila 7) y filtra desde ella.
-    assert hoja.freeze_panes == "A8"
+    # Filtra desde la cabecera (fila 7). Sin paneles inmovilizados (decisión del humano
+    # 2026-11-24): la línea del corte no se puede ocultar en Excel.
+    assert hoja.freeze_panes is None
     assert hoja.auto_filter.ref == "A7:L9"
 
 
@@ -330,6 +484,10 @@ def test_only_the_admin_exports_and_the_contador_gets_no_price(client):
     assert prohibido.mimetype == "application/json"
     assert "1390000" not in prohibido.get_data(as_text=True)
     assert prohibido.get_json()["error"]["code"] == "prohibido"
+    con_orden = exportar_(client, CONTADOR, orden="precio", categoria_id=c.bio, dir="asc")
+    assert con_orden.status_code == 403
+    assert "1390000" not in con_orden.get_data(as_text=True)
+    assert con_orden.get_json()["error"]["code"] == "prohibido"
     assert exportar_(client, {}).status_code == 401
 
 
@@ -344,7 +502,16 @@ def test_other_tenant_is_not_exported(client):
 
 @pytest.mark.parametrize(
     "params",
-    [{"estado": "otro"}, {"q": "x" * 121}, {"ubicacion_id": "no-es-uuid"}],
+    [
+        {"estado": "otro"},
+        {"q": "x" * 121},
+        {"ubicacion_id": "no-es-uuid"},
+        {"categoria_id": "no-es-uuid"},
+        {"categoria_id": ""},
+        {"orden": ""},
+        {"orden": "estado"},
+        {"orden": "nombre", "dir": "arriba"},
+    ],
 )
 def test_invalid_filters_are_400(client, params):
     response = exportar_(client, **params)
@@ -569,22 +736,48 @@ def _fila(ref: str) -> int:
 
 
 def fecha_exportada(hoja: dict[str, Any], antes: date, despues: date) -> date:
-    """La fecha de E3 («Exportado dd/mm/aaaa»): la de hoy en Colombia (Q9)."""
-    texto = hoja["celdas"]["E3"]["valor"]
-    fecha = datetime.strptime(texto, "Exportado %d/%m/%Y").date()
+    """La fecha de la línea junto al logo (C3, «Informe · empresa · exportado dd/mm/aaaa»):
+    la de hoy en Colombia (Q9)."""
+    texto = hoja["celdas"]["C3"]["valor"]
+    fecha = datetime.strptime(texto.rsplit(" ", 1)[-1], "%d/%m/%Y").date()
     assert fecha in (antes, despues), texto
     return fecha
 
 
+LINEA_EMPRESA = re.compile(r"^Informe · (.*) · exportado \d{2}/\d{2}/\d{4}$")
+
+
+def empresa_en_linea(hoja: dict[str, Any]) -> str:
+    """El nombre de la empresa dentro de la línea junto al logo (C3): «Informe · empresa ·
+    exportado dd/mm/aaaa». Exige el formato completo y que la celda sea texto."""
+    celda = hoja["celdas"]["C3"]
+    assert celda["tipo"] == "s", celda
+    coincide = LINEA_EMPRESA.match(celda["valor"])
+    assert coincide, celda["valor"]
+    return coincide.group(1)
+
+
 def textos_bloque(fecha: date, nombre, nit=None, telefono=None, correo=None, direccion=None):
-    """Lo que debe decir cada marcador del bloque (filas 1–5); ``None`` = celda vacía."""
+    """Lo que debe decir cada marcador del bloque (filas 1–5); ``None`` = celda vacía.
+
+    Empresa, Contacto y Dirección (2026-11-24): cada grupo une sus datos presentes en
+    líneas; un grupo sin datos queda vacío y sin su rótulo (Q9)."""
+
+    def lineas(*partes):
+        return "\n".join(p for p in partes if p) or None
+
+    empresa = lineas(nombre, f"NIT {nit}" if nit else None)
+    contacto = lineas(correo, f"Tel. {telefono}" if telefono else None)
+    direccion = direccion or None
     return {
-        "{empresa.nombre}": nombre,
-        "Exportado {fecha}": f"Exportado {fecha:%d/%m/%Y}",
-        "NIT {empresa.nit}": f"NIT {nit}" if nit else None,
-        "Tel. {empresa.telefono}": f"Tel. {telefono}" if telefono else None,
-        "{empresa.correo}": correo,
-        "Correo": "Correo" if correo else None,
+        "Informe · {empresa.nombre} · exportado {fecha}": (
+            f"Informe · {nombre} · exportado {fecha:%d/%m/%Y}"
+        ),
+        "Empresa": "Empresa" if empresa else None,
+        "Contacto": "Contacto" if contacto else None,
+        "Dirección": "Dirección" if direccion else None,
+        "{empresa.nombre}\nNIT {empresa.nit}": empresa,
+        "{empresa.correo}\nTel. {empresa.telefono}": contacto,
         "{empresa.direccion}": direccion,
     }
 
@@ -613,13 +806,11 @@ def comprobar_imagen(imagen: dict[str, Any], ancho: int, alto: int) -> None:
     """El logo, en la caja de la plantilla con su proporción (Q10) y los equivalentes
     aceptados (Q13: ancla; L8: nombre «Picture N» y bloqueo de proporción; cstate)."""
     (esp,) = esperada()["imagenes"]
-    assert (imagen["ancla"], imagen["edit_as"]) == ("twoCellAnchor", "oneCell")  # Q13
-    assert u.comparar(esp["desde"], imagen["desde"], "desde") == []
-    assert (imagen["xfrm"]["x"], imagen["xfrm"]["y"]) == (esp["xfrm"]["x"], esp["xfrm"]["y"])
-    caja = esp["ext"]
-    cx, cy = imagen["xfrm"]["cx"], imagen["xfrm"]["cy"]
-    assert (cx == caja["cx"] and cy <= caja["cy"]) or (cy == caja["cy"] and cx <= caja["cx"])
-    assert abs(cx * alto - cy * ancho) <= max(ancho, alto)  # proporción (1 EMU de redondeo)
+    # Caja de la plantilla (Q10) y proporción del logo; con su borde redondeado en la misma
+    # imagen y centrado en altura (decisiones del humano 2026-11-24 y 2026-11-25).
+    comprobar_logo_con_borde(
+        imagen, est.PLANTILLAS["activos"].caja_logo, _png(ancho, alto), ancho, alto
+    )
     for k in ("descr", "titulo", "oculta", "decorativa", "estirar", "geometria", "linea"):
         assert imagen[k] == esp[k], k
     assert imagen["nombre"] == "Picture 1"  # L8, equivalente aceptado (plantilla: «Image 1»)
@@ -630,7 +821,9 @@ def comprobar_imagen(imagen: dict[str, Any], ancho: int, alto: int) -> None:
     assert {k: v for k, v in imagen["imagen"].items() if k not in ("ancho", "alto")} == {
         k: v for k, v in esp["imagen"].items() if k not in ("ancho", "alto")
     }  # PNG sin pHYs, como la plantilla
-    assert (imagen["imagen"]["ancho"], imagen["imagen"]["alto"]) == (ancho, alto)
+    # La imagen guardada es la compuesta (logo y borde), no el logo tal cual.
+    compuesto = est.componer_logo(_png(ancho, alto))
+    assert (imagen["imagen"]["ancho"], imagen["imagen"]["alto"]) == compuesto[1:]
 
 
 LIBRO_IGUAL = (
@@ -716,15 +909,13 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
         assert u.comparar(esp[k], hoja[k], k) == []
     for k in ("alto_fila_defecto", "filas_ocultas_defecto", "alto_propio_defecto"):
         assert hoja["formato_hoja"][k] == esp["formato_hoja"][k], k
-    # Vista: congelado y cuadrícula como la plantilla; Q11: primera hoja, sin desplazamiento
-    # ni la celda activa de edición de la plantilla (J17).
+    # Vista: sin paneles inmovilizados (2026-11-24) y sin cuadrícula; Q11: primera hoja, sin
+    # desplazamiento ni la celda activa de edición de la plantilla (J17).
     vista_esp = {k: v for k, v in esp["vista"].items() if k != "seleccion"}
     vista_gen = {k: v for k, v in hoja["vista"].items() if k != "seleccion"}
     assert u.comparar(vista_esp, vista_gen, "vista") == []
-    # Sin celda activa declarada en el panel congelado: Excel abre en la celda por defecto.
-    assert hoja["vista"]["seleccion"] == [
-        {"panel": "bottomLeft", "celda_activa": None, "rango": None}
-    ]
+    assert hoja["vista"]["panel"] is None
+    assert hoja["vista"]["seleccion"] == []  # Excel abre en A1
 
     # Rangos que se extienden hasta la última fila escrita (req. 5).
     assert hoja["autofiltro"] == f"A7:L{ultima}"
@@ -762,7 +953,10 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
         for n in range(FILA_DATOS, ultima + 1):
             ref, plantilla = f"{col}{n}", esp["celdas"][f"{col}8"]
             assert u.comparar(plantilla["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
-            assert hoja["celdas"][ref]["tipo"] == plantilla["tipo"], ref
+            # Spec 022 T7: la plantilla tiene F8 vacía (sin serial); el serial nulo ahora
+            # es el texto «No aplica», con el mismo estilo (F8 = A8).
+            tipo = "s" if col == "F" else plantilla["tipo"]
+            assert hoja["celdas"][ref]["tipo"] == tipo, ref
     por_codigo = {hoja["celdas"][f"A{n}"]["valor"]: n for n in range(FILA_DATOS, ultima + 1)}
     for activo, textos in (
         (autoclave, ["Autoclave", "Biomédicos", "Consultorios › Box 1", "Activo"]),
@@ -811,14 +1005,20 @@ def comprobar_cobertura_xml(contenido: bytes) -> None:
 
 
 def test_las_celdas_vacias_de_cada_columna_llevan_su_estilo_con_borde(client):
-    """Serial, marca, modelo, subtipo y fecha nulos: la celda existe vacía con el estilo de
-    su columna en la plantilla (texto: el de F8/I8; fecha: el de J8)."""
+    """Subtipo y fecha nulos: la celda existe vacía con el estilo de su columna en la
+    plantilla (texto: el de I8; fecha: el de J8). Serial, marca y modelo nulos dicen
+    «No aplica» (spec 022 T7) con el estilo de su columna."""
     Catalogo(client).activo("Silla", precio="389900.00")
     hoja, esp = hoja_de(exportar_(client)), esperada()
-    for col in "FGHIJ":
+    for col in "IJ":
         ref = f"{col}{FILA_DATOS}"
         celda = hoja["celdas"][ref]
         assert (celda["tipo"], celda["valor"]) == ("vacia", None), ref
+        assert u.comparar(esp["celdas"][ref]["estilo"], celda["estilo"], ref) == []
+    for col in "FGH":
+        ref = f"{col}{FILA_DATOS}"
+        celda = hoja["celdas"][ref]
+        assert (celda["tipo"], celda["valor"]) == ("s", "No aplica"), ref
         assert u.comparar(esp["celdas"][ref]["estilo"], celda["estilo"], ref) == []
     # La plantilla no distingue un estilo «vacía» en texto: F8 (vacía) = A8 (con texto).
     assert u.comparar(esp["celdas"]["F8"]["estilo"], esp["celdas"]["A8"]["estilo"]) == []
@@ -861,12 +1061,18 @@ def _directo(*activos) -> bytes:
 
 def test_precio_nulo_y_textos_vacios_quedan_como_celdas_vacias_con_su_estilo():
     """El precio es obligatorio en la base; si llegara nulo, la celda queda vacía con el
-    formato COP de su columna (nunca 0 ni un número inventado). Texto vacío = vacía."""
-    hoja = u.extraer(_directo(_activo(precio_compra=None, serial="", marca="  ")))["hojas"][HOJA]
+    formato COP de su columna (nunca 0 ni un número inventado). Texto vacío = vacía, salvo
+    serial, marca y modelo, que dicen «No aplica» (spec 022 T7)."""
+    activo = _activo(precio_compra=None, serial="", marca="  ", modelo=" 	 ", subtipo="  ")
+    hoja = u.extraer(_directo(activo))["hojas"][HOJA]
     esp = esperada()
-    for col in "FGHIJK":
+    for col in "IJK":
         ref = f"{col}{FILA_DATOS}"
         assert hoja["celdas"][ref]["tipo"] == "vacia", ref
+        assert u.comparar(esp["celdas"][ref]["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
+    for col in "FGH":
+        ref = f"{col}{FILA_DATOS}"
+        assert (hoja["celdas"][ref]["tipo"], hoja["celdas"][ref]["valor"]) == ("s", "No aplica")
         assert u.comparar(esp["celdas"][ref]["estilo"], hoja["celdas"][ref]["estilo"], ref) == []
     # Sin categoría ni ubicación (no debería pasar): celdas vacías, con borde.
     for col in "CD":
@@ -923,12 +1129,12 @@ def test_campos_opcionales_ausentes_se_omiten_con_su_rotulo(client, ausentes):
         ),
     )
     textos = [c["valor"] for c in hoja["celdas"].values() if c["tipo"] == "s"]
-    if "correo" in ausentes:
-        assert "Correo" not in textos
     if "nit" in ausentes:
-        assert not any(t.startswith("NIT") for t in textos)
+        assert not any("NIT" in t for t in textos)
     if "telefono" in ausentes:
-        assert not any(t.startswith("Tel.") for t in textos)
+        assert not any("Tel." in t for t in textos)
+    if {"correo", "telefono"} <= set(ausentes):
+        assert "Contacto" not in textos
 
 
 @pytest.mark.parametrize(("ancho", "alto"), [(600, 240), (200, 200), (600, 100)])
@@ -947,7 +1153,7 @@ def test_logo_que_no_esta_en_el_almacen_sale_sin_imagen(client, almacen_dir):
     _archivo_logo(almacen_dir, logo_id).unlink()
     hoja = hoja_de(exportar_(client))
     assert hoja["imagenes"] == []
-    assert hoja["celdas"]["C3"]["valor"] == EMPRESA["nombre"]
+    assert empresa_en_linea(hoja) == EMPRESA["nombre"]
 
 
 def test_logo_ilegible_sale_sin_imagen(client, almacen_dir):
@@ -955,7 +1161,7 @@ def test_logo_ilegible_sale_sin_imagen(client, almacen_dir):
     _archivo_logo(almacen_dir, logo_id).write_bytes(b"esto no es una imagen")
     hoja = hoja_de(exportar_(client))
     assert hoja["imagenes"] == []
-    assert hoja["celdas"]["C3"]["valor"] == EMPRESA["nombre"]
+    assert empresa_en_linea(hoja) == EMPRESA["nombre"]
 
 
 def test_sin_almacen_configurado_sale_sin_imagen(client, exa_app, monkeypatch):
@@ -963,7 +1169,7 @@ def test_sin_almacen_configurado_sale_sin_imagen(client, exa_app, monkeypatch):
     monkeypatch.setitem(exa_app.extensions, EXTENSION_KEY, None)
     hoja = hoja_de(exportar_(client))
     assert hoja["imagenes"] == []
-    assert hoja["celdas"]["C3"]["valor"] == EMPRESA["nombre"]
+    assert empresa_en_linea(hoja) == EMPRESA["nombre"]
 
 
 class AlmacenQueFalla:
@@ -1010,7 +1216,7 @@ def test_si_el_almacen_falla_el_excel_sale_completo_sin_imagen(
     assert almacen.lecturas == 1
     hoja = hoja_de(response)
     assert hoja["imagenes"] == []
-    assert hoja["celdas"]["C3"]["valor"] == EMPRESA["nombre"]
+    assert empresa_en_linea(hoja) == EMPRESA["nombre"]
     assert [f[0] for f in filas(response)] == [propio["codigo"]]
     registros = " ".join(r.getMessage() for r in caplog.records)
     for dato in [logo_id, str(TENANT_A), "almacen.invalido", *EMPRESA.values()]:
@@ -1046,7 +1252,8 @@ def test_correo_hostil_queda_como_texto_sin_formula_ni_hipervinculo(client):
     con_empresa(client, {**EMPRESA, "correo": hostil})
     response = exportar_(client)
     celdas = hoja_de(response)["celdas"]
-    con_correo = [c for c in celdas.values() if c["valor"] == hostil]
+    # El correo es la primera línea del grupo «Contacto» (fila 5).
+    con_correo = [c for c in celdas.values() if (c["valor"] or "").split("\n")[0] == hostil]
     assert len(con_correo) == 1
     assert con_correo[0]["tipo"] == "s"
     with zipfile.ZipFile(io.BytesIO(response.data)) as z:
@@ -1105,14 +1312,16 @@ def test_la_empresa_y_el_logo_de_otro_tenant_no_aparecen(client):
     for dato in TEXTOS_AJENOS:
         assert dato not in xml, dato
     (imagen,) = hoja_de(response)["imagenes"]
-    assert (imagen["imagen"]["ancho"], imagen["imagen"]["alto"]) == (600, 240)
+    tamano = (imagen["imagen"]["ancho"], imagen["imagen"]["alto"])
+    assert tamano == est.componer_logo(_png(600, 240))[1:]  # su logo, con su borde
 
     # Y el otro tenant ve lo suyo, sin lo de A.
     otro = exportar_(client, ADMIN_OTRO)
     hoja_otro = hoja_de(otro)
-    assert hoja_otro["celdas"]["C3"]["valor"] == EMPRESA_AJENA["nombre"]
+    assert empresa_en_linea(hoja_otro) == EMPRESA_AJENA["nombre"]
     (imagen_otro,) = hoja_otro["imagenes"]
-    assert (imagen_otro["imagen"]["ancho"], imagen_otro["imagen"]["alto"]) == (120, 100)
+    tamano_otro = (imagen_otro["imagen"]["ancho"], imagen_otro["imagen"]["alto"])
+    assert tamano_otro == est.componer_logo(_png(120, 100))[1:] != tamano
     xml_otro = _todo_el_xml(otro.data)
     for dato in [*EMPRESA.values(), NIT_NORMALIZADO, propio["codigo"]]:
         assert dato not in xml_otro, dato
@@ -1137,8 +1346,8 @@ def test_los_datos_de_la_empresa_que_parecen_formulas_quedan_como_texto(client, 
     con_empresa(client, {"nombre": hostil, "direccion": hostil, "correo": "a@b.test"})
     response = exportar_(client)
     hoja = hoja_de(response)
-    for ref in ("C3", "C5"):
-        assert (hoja["celdas"][ref]["tipo"], hoja["celdas"][ref]["valor"]) == ("s", hostil)
+    assert empresa_en_linea(hoja) == hostil
+    assert (hoja["celdas"]["C5"]["tipo"], hoja["celdas"]["C5"]["valor"]) == ("s", hostil)
     xml = _todo_el_xml(response.data)
     assert "<f>" not in xml and "<f " not in xml
     assert "<hyperlink" not in xml and "relationships/hyperlink" not in xml
@@ -1157,7 +1366,7 @@ def test_dos_exportaciones_seguidas_tienen_el_mismo_formato(client):
     for d in (a, b):
         for k in ("created", "modified"):
             d["libro"]["propiedades"]["core"].pop(k)
-    if a["hojas"][HOJA]["celdas"]["E3"] != b["hojas"][HOJA]["celdas"]["E3"]:
+    if a["hojas"][HOJA]["celdas"]["C3"] != b["hojas"][HOJA]["celdas"]["C3"]:
         pytest.skip("las dos exportaciones cruzaron la medianoche")
     assert u.comparar(a, b) == []
     with (

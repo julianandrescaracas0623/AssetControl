@@ -41,6 +41,7 @@ class MissingConfigError(RuntimeError):
 SECRET_KEY_MIN_BYTES = 32
 TEST_ENVIRONMENT = "test"
 DEVELOPMENT_ENVIRONMENT = "development"
+PRODUCTION_ENVIRONMENT = "production"
 # Lista cerrada (M1 de T4): cualquier otro valor falla al arrancar.
 ALLOWED_ENVIRONMENTS: frozenset[str] = frozenset(
     {DEVELOPMENT_ENVIRONMENT, TEST_ENVIRONMENT, "production", "staging"}
@@ -86,6 +87,16 @@ class WeakSecretKeyError(RuntimeError):
         )
 
 
+class PlataformaSinRedesError(RuntimeError):
+    """Consola de plataforma activa en producción sin lista de redes (SEC-03). No repite valores."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "PLATAFORMA_HABILITADA=true en production exige PLATAFORMA_REDES_PERMITIDAS: "
+            "la consola no puede quedar accesible desde cualquier red (docs/09-despliegue.md, 5.2)."
+        )
+
+
 class InvalidSettingError(RuntimeError):
     """Una variable numérica opcional no es un entero en su rango (T10). No repite el valor."""
 
@@ -102,8 +113,10 @@ class RateLimits:
     fallidos por cuenta y 20 por IP; validar y aceptar 10 por IP; refresh 30 por IP), de
     la spec 014 (R12: recuperar 10 por IP y 3 por cuenta; restablecer 10 por IP) y de la
     spec 017 (R3: login de plataforma 5 fallidos por cuenta y 10 por IP; O1 de T3b:
-    60 acciones de Empresas por desarrollador y 30 refresh de plataforma por IP); se
-    ajustan con ``RATE_LIMIT_*``.
+    60 acciones de Empresas por desarrollador y 30 refresh de plataforma por IP) y de la
+    spec 026 (D2: 30 invitaciones por admin y 60 por empresa en su propia ventana de 24 h,
+    ``invitar_window_seconds``; las demás usan ``window_seconds``); se ajustan con
+    ``RATE_LIMIT_*``.
     """
 
     window_seconds: int = 900
@@ -119,6 +132,9 @@ class RateLimits:
     plat_login_ip: int = 10
     plat_accion: int = 60
     plat_refresh_ip: int = 30
+    invitar_creador: int = 30
+    invitar_empresa: int = 60
+    invitar_window_seconds: int = 86400
 
 
 # Variable de entorno -> (campo de RateLimits, mínimo, máximo). La ventana máxima es un día:
@@ -137,6 +153,9 @@ RATE_LIMIT_VARS: dict[str, tuple[str, int, int]] = {
     "RATE_LIMIT_PLAT_LOGIN_IP": ("plat_login_ip", 1, 10000),
     "RATE_LIMIT_PLAT_ACCION": ("plat_accion", 1, 10000),
     "RATE_LIMIT_PLAT_REFRESH_IP": ("plat_refresh_ip", 1, 10000),
+    "RATE_LIMIT_INVITAR_CREADOR": ("invitar_creador", 1, 10000),
+    "RATE_LIMIT_INVITAR_EMPRESA": ("invitar_empresa", 1, 10000),
+    "RATE_LIMIT_INVITAR_WINDOW_SECONDS": ("invitar_window_seconds", 60, 86400),
 }
 TRUSTED_PROXY_HOPS_VAR = "TRUSTED_PROXY_HOPS"
 TRUSTED_PROXY_HOPS_RANGE = (0, 5)
@@ -190,6 +209,12 @@ class Config:
         if self.environment not in ALLOWED_ENVIRONMENTS:
             raise InvalidEnvironmentError()
         validar_entorno(self.correo, self.environment)
+        if (
+            self.environment == PRODUCTION_ENVIRONMENT
+            and self.plataforma.habilitada
+            and not self.plataforma.redes_permitidas
+        ):
+            raise PlataformaSinRedesError()
         if (
             self.almacen is not None
             and self.almacen.tipo == "carpeta"
@@ -338,6 +363,13 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
     missing = [name for name in REQUIRED_VARS if not (source.get(name) or "").strip()]
     if missing:
         raise MissingConfigError(missing)
+    # SEC-01: en producción TRUSTED_PROXY_HOPS debe fijarse de forma explícita (0 o 1..5).
+    # Sin ella, detrás de un proxy todos los clientes compartirían un mismo contador.
+    if (
+        source["ENVIRONMENT"].strip() == PRODUCTION_ENVIRONMENT
+        and not (source.get(TRUSTED_PROXY_HOPS_VAR) or "").strip()
+    ):
+        raise MissingConfigError([TRUSTED_PROXY_HOPS_VAR])
     defaults = RateLimits()
     rate_limits = RateLimits(
         **{

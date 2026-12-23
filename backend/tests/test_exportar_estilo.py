@@ -26,6 +26,7 @@ import pytest
 import utils_xlsx_diseno as u
 import xlsxwriter
 from PIL import Image
+from utils_logo import comprobar_logo_con_borde
 
 from app.conteo import exportar_estilo as est
 
@@ -84,16 +85,31 @@ def _ultima_fila_plantilla(clave: str) -> int:
 
 
 def _texto_esperado(valor: Any, empresa: EmpresaFicticia, plantilla: est.Plantilla) -> Any:
-    """El valor de la huella con los marcadores sustituidos por los datos ficticios."""
-    reemplazos = {
-        "{empresa.nombre}": empresa.nombre,
-        "NIT {empresa.nit}": f"NIT {empresa.nit}",
-        "Tel. {empresa.telefono}": f"Tel. {empresa.telefono}",
-        "{empresa.correo}": empresa.correo,
-        "{empresa.direccion}": empresa.direccion,
-        f"{plantilla.rotulo_fecha} {{fecha}}": f"{plantilla.rotulo_fecha} 22/11/2026",
+    """El valor de la huella con los marcadores sustituidos por los datos ficticios.
+
+    Un dato ausente se omite (Q9): en la línea «Informe · …» y en cada línea de un grupo
+    (Empresa, Contacto, Dirección); un grupo sin datos queda vacío y sin su rótulo."""
+    if not isinstance(valor, str):
+        return valor
+    if valor.startswith("Informe · "):  # línea junto al logo
+        partes = ["Informe", empresa.nombre, f"{plantilla.rotulo_fecha.lower()} 22/11/2026"]
+        return " · ".join(p for p in partes if p)
+    lineas = {
+        "{empresa.nombre}": empresa.nombre or None,
+        "NIT {empresa.nit}": f"NIT {empresa.nit}" if empresa.nit else None,
+        "Tel. {empresa.telefono}": f"Tel. {empresa.telefono}" if empresa.telefono else None,
+        "{empresa.correo}": empresa.correo or None,
+        "{empresa.direccion}": empresa.direccion or None,
     }
-    return reemplazos.get(valor, valor)
+    grupos = {"Empresa": "{empresa.nombre}\nNIT {empresa.nit}"}
+    grupos["Contacto"] = "{empresa.correo}\nTel. {empresa.telefono}"
+    grupos["Dirección"] = "{empresa.direccion}"
+    if valor in grupos:  # rótulo: solo si su grupo tiene algún dato
+        return valor if _texto_esperado(grupos[valor], empresa, plantilla) else None
+    if valor.split("\n")[0] in lineas:
+        presentes = [lineas[linea] for linea in valor.split("\n")]
+        return "\n".join(p for p in presentes if p) or None
+    return valor.replace("{fecha}", "22/11/2026")
 
 
 def _libro(construir) -> dict[str, Any]:
@@ -218,24 +234,25 @@ def test_campos_ausentes_se_omiten_con_su_rotulo(clave):
     gen = _bloque(gen_hoja["celdas"])
     esp = _bloque(_esperada(clave)["celdas"])
     plantilla = est.PLANTILLAS[clave]
-    presentes = {"{empresa.nombre}", "Informe de activos", "Inventario de activos"}
-    presentes.add(f"{plantilla.rotulo_fecha} {{fecha}}")
     assert sorted(gen) == sorted(esp)  # mismas celdas: el estilo (bordes) no se pierde
     for ref, celda in esp.items():
         assert u.comparar(celda["estilo"], gen[ref]["estilo"], ref) == []
-        if celda["valor"] in presentes:
-            assert gen[ref]["valor"] == _texto_esperado(celda["valor"], empresa, plantilla)
-        else:
+        esperado = _texto_esperado(celda["valor"], empresa, plantilla)
+        if esperado is None:
             assert gen[ref]["tipo"] == "vacia", (ref, gen[ref])
+        else:
+            assert (gen[ref]["tipo"], gen[ref]["valor"]) == ("s", esperado), ref
     textos = [c["valor"] for c in gen.values() if c["tipo"] == "s"]
-    assert "Correo" not in textos
-    assert not any(t.startswith(("NIT", "Tel.")) for t in textos)
+    # Solo queda el nombre en «Empresa»; «Contacto» y «Dirección» quedan sin rótulo.
+    assert empresa.nombre in textos and "Empresa" in textos
+    assert "Contacto" not in textos and "Dirección" not in textos
+    assert not any("NIT" in t or "Tel." in t for t in textos)
     assert gen_hoja["imagenes"] == []
 
 
 def test_sin_nombre_de_empresa_la_celda_queda_vacia():
     gen = _bloque(_generar("activos", EmpresaFicticia(nombre=None))["celdas"])
-    assert gen["C3"]["tipo"] == "vacia"
+    assert gen["C3"]["valor"] == "Informe · exportado 22/11/2026"
 
 
 # ---------------------------------------------------------------------------
@@ -244,34 +261,57 @@ def test_sin_nombre_de_empresa_la_celda_queda_vacia():
 
 
 @pytest.mark.parametrize("clave", CLAVES)
-@pytest.mark.parametrize(("ancho", "alto", "dpi"), [(600, 240, None), (200, 200, None)])
-def test_logo_en_la_caja_de_la_hoja(clave, ancho, alto, dpi):
-    (esp,) = _esperada(clave)["imagenes"]
-    (img,) = _generar(clave, EmpresaFicticia(logo=_png(ancho, alto, dpi)))["imagenes"]
-    caja = esp["ext"]
-    # Equivalente aprobado (Q13): twoCellAnchor que se mueve pero no cambia de tamaño.
-    assert (img["ancla"], img["edit_as"]) == ("twoCellAnchor", "oneCell")
-    assert u.comparar(esp["desde"], img["desde"], "desde") == []
-    assert (img["xfrm"]["x"], img["xfrm"]["y"]) == (esp["xfrm"]["x"], esp["xfrm"]["y"])
-    cx, cy = img["xfrm"]["cx"], img["xfrm"]["cy"]
-    # Una dimensión llena la caja exacta (EMU) y la otra cabe dentro.
-    assert (cx == caja["cx"] and cy <= caja["cy"]) or (cy == caja["cy"] and cx <= caja["cx"])
-    # Proporción del logo conservada (redondeo de 1 EMU en la dimensión derivada).
-    assert abs(cx * alto - cy * ancho) <= max(ancho, alto)
-    assert img["descr"] == esp["descr"] == est.TEXTO_ALTERNATIVO_LOGO
+@pytest.mark.parametrize(("ancho", "alto"), [(600, 240), (200, 200), (1000, 100)])
+def test_logo_con_borde_en_la_caja_de_la_hoja_y_centrado(clave, ancho, alto):
+    """Decisiones del humano 2026-11-24 y 2026-11-25: el logo conserva el tamaño de su caja
+    (Q10), lleva el borde gris redondeado en la misma imagen y queda centrado en altura;
+    el borde no pasa a la columna C."""
+    logo = _png(ancho, alto)
+    hoja = _generar(clave, EmpresaFicticia(logo=logo))
+    (img,) = hoja["imagenes"]
+    comprobar_logo_con_borde(img, est.PLANTILLAS[clave].caja_logo, logo, ancho, alto)
     for k in ("titulo", "oculta", "decorativa", "estirar", "geometria"):
-        assert img[k] == esp[k], k
-    assert (img["imagen"]["ancho"], img["imagen"]["alto"]) == (ancho, alto)
+        assert img[k] == _esperada(clave)["imagenes"][0][k], k
+    assert hoja["formas"] == []  # el borde va en la imagen, no como forma aparte
 
 
 def test_logo_con_dpi_distinto_de_96_sigue_exacto():
     """xlsxwriter escala por 96/dpi: el ajuste lo tiene en cuenta (sin pHYs = 96)."""
     caja = est.PLANTILLAS["activos"].caja_logo
-    (img,) = _generar("activos", EmpresaFicticia(logo=_png(600, 240, 192)))["imagenes"]
-    assert img["imagen"]["phys"] is not None
+    logo = _png(600, 240, 192)
+    (img,) = _generar("activos", EmpresaFicticia(logo=logo))["imagenes"]
     # 600 × 240 a 192 dpi = 300 × 120 px efectivos: manda el alto (116/120 < 297/300).
-    assert img["xfrm"]["cy"] == caja.cy
-    assert img["xfrm"]["cx"] == round(300 * EMU * caja.cy / (120 * EMU)) == 2762250
+    ajuste = est.ajustar_logo(600, 240, 192, 192, caja)
+    assert ajuste.cy == caja.cy
+    assert ajuste.cx == round(300 * EMU * caja.cy / (120 * EMU)) == 2762250
+    comprobar_logo_con_borde(img, caja, logo, 600, 240, dpi=192)
+
+
+def test_el_libro_guarda_una_sola_imagen_del_logo_aunque_las_cajas_difieran():
+    """Se compone una vez (caja de referencia) y cada hoja la escala: una sola imagen."""
+    logo = _png(600, 240)
+    assert est.componer_logo(logo) is est.componer_logo(logo)  # en caché
+    cajas = {p.caja_logo for p in est.PLANTILLAS.values()}
+    assert len(cajas) > 1
+
+
+def test_el_logo_compuesto_tiene_esquinas_redondeadas_y_borde_gris():
+    from PIL import Image as Pil
+
+    logo = _png(600, 240)
+    datos, ancho, alto = est.componer_logo(logo)
+    img = Pil.open(io.BytesIO(datos)).convert("RGBA")
+    assert img.size == (ancho, alto)
+    assert img.getpixel((0, 0))[3] == 0  # esquina fuera de la curva: transparente
+    assert img.getpixel((ancho - 1, alto - 1))[3] == 0
+    gris = tuple(int(est.MARCO_LOGO[i : i + 2], 16) for i in (1, 3, 5))
+    assert img.getpixel((ancho // 2, 1))[:3] == gris  # borde arriba, al medio
+    assert img.getpixel((ancho // 2, alto // 2))[3] == 255  # el logo, opaco
+
+
+@pytest.mark.parametrize("logo", [b"esto no es una imagen", b"\x89PNG\r\n\x1a\n" + b"0" * 40])
+def test_logo_que_pillow_no_lee_no_se_compone(logo):
+    assert est.componer_logo(logo) is None
 
 
 @pytest.mark.parametrize(
@@ -296,6 +336,7 @@ def test_ajustar_logo(ancho, alto, esperado):
 def test_logo_ausente_o_ilegible_genera_sin_imagen(logo):
     hoja = _generar("todos", EmpresaFicticia(logo=logo))
     assert hoja["imagenes"] == []
+    assert hoja["formas"] == []  # sin logo no hay marco
 
 
 # ---------------------------------------------------------------------------
@@ -422,8 +463,6 @@ def _estilos_medidos() -> dict[str, str]:
     for huella, h in HUELLAS.items():
         for nombre, hoja in h["hojas"].items():
             for ref, c in hoja["celdas"].items():
-                if nombre == "Resumen" and _fila(ref) >= 9:
-                    continue  # Q7: lista duplicada del Resumen, no se reproduce
                 medidos.setdefault(_clave_estilo(c["estilo"]), f"{huella}/{nombre}!{ref}")
             for n, f in hoja["filas"].items():
                 if f["estilo"]:

@@ -15,11 +15,23 @@ export type Sesion = Esquemas['Sesion']
 export type UsuarioActual = Esquemas['UsuarioActual']
 export type Rol = Esquemas['Rol']
 export type InvitacionCreada = Esquemas['InvitacionCreada']
+export type UsuarioEmpresa = Esquemas['UsuarioEmpresa']
 export type Ubicacion = Esquemas['Ubicacion']
 export type TipoUbicacion = Esquemas['TipoUbicacion']
 export type Categoria = Esquemas['Categoria']
 /** Códigos del backend más `sin_conexion` (no hubo respuesta de la API). */
 export type CodigoError = Esquemas['ErrorCode'] | 'sin_conexion'
+
+/**
+ * Opciones comunes de todo `fetch` a la API (spec 018 T10, riesgo R12). El documento lleva
+ * `Referrer-Policy: no-referrer` (T1) y con ella un POST del mismo origen manda `Origin: null`,
+ * que el servidor rechaza si falta `Sec-Fetch-Site`. `strict-origin` manda el `Origin` real y
+ * un `Referer` solo con el origen (sin ruta ni fragmento). Todo fetch nuevo las extiende.
+ */
+const OPCIONES_FETCH = {
+  credentials: 'same-origin',
+  referrerPolicy: 'strict-origin',
+} as const satisfies RequestInit
 
 const MENSAJE_SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa la conexión e intenta de nuevo.'
 const MENSAJE_INESPERADO = 'Ocurrió un error inesperado. Intenta de nuevo.'
@@ -129,6 +141,18 @@ export async function pedir<R extends Ruta, M extends MetodoDe<R>>(
   ruta: R,
   opciones: Opciones<CuerpoDe<Operacion<R, M>>> = {},
 ): Promise<ExitoDe<Operacion<R, M>>> {
+  return (await pedirConEstado(metodo, ruta, opciones)).datos
+}
+
+/**
+ * Como `pedir`, pero devuelve también el estado HTTP de la respuesta correcta (spec 022, T10:
+ * el alta distingue `201` creado de `200` ya existía).
+ */
+export async function pedirConEstado<R extends Ruta, M extends MetodoDe<R>>(
+  metodo: M,
+  ruta: R,
+  opciones: Opciones<CuerpoDe<Operacion<R, M>>> = {},
+): Promise<{ estado: number; datos: ExitoDe<Operacion<R, M>> }> {
   const headers = new Headers({ Accept: 'application/json' })
   if (opciones.cuerpo !== undefined) headers.set('Content-Type', 'application/json')
   if (opciones.token) headers.set('Authorization', `Bearer ${opciones.token}`)
@@ -154,7 +178,7 @@ export async function pedir<R extends Ruta, M extends MetodoDe<R>>(
         method: metodo.toUpperCase(),
         headers,
         body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
-        credentials: 'same-origin',
+        ...OPCIONES_FETCH,
         ...(opciones.sinRedirecciones ? { redirect: 'error' as const } : {}),
         signal: opciones.signal ? AbortSignal.any([opciones.signal, plazo.signal]) : plazo.signal,
       })
@@ -165,8 +189,8 @@ export async function pedir<R extends Ruta, M extends MetodoDe<R>>(
     }
 
     if (!respuesta.ok) throw await aError(respuesta)
-    if (respuesta.status === 204) return undefined as ExitoDe<Operacion<R, M>>
-    return (await respuesta.json()) as ExitoDe<Operacion<R, M>>
+    if (respuesta.status === 204) return { estado: 204, datos: undefined as ExitoDe<Operacion<R, M>> }
+    return { estado: respuesta.status, datos: (await respuesta.json()) as ExitoDe<Operacion<R, M>> }
   } finally {
     clearTimeout(reloj)
   }
@@ -205,7 +229,7 @@ export async function descargar(ruta: string, token: string, porDefecto: string)
       respuesta = await fetch(`${API_BASE}${ruta}`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
-        credentials: 'same-origin',
+        ...OPCIONES_FETCH,
         signal: plazo.signal,
       })
     } catch {
@@ -253,7 +277,7 @@ export async function enviarMultipart<T>(
         method: metodo,
         headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
         body,
-        credentials: 'same-origin',
+        ...OPCIONES_FETCH,
         signal: plazo.signal,
       })
     } catch {
@@ -294,6 +318,10 @@ export const api = {
     pedir('post', '/auth/cambiar-contrasena', { token, cuerpo }),
   crearInvitacion: (token: string, cuerpo: Esquemas['InvitarBody']) =>
     pedir('post', '/invitaciones', { token, cuerpo }),
+  listarUsuarios: (token: string) => pedir('get', '/usuarios', { token }),
+  // 0033: el admin cambia el rol y activa o desactiva a una persona de su empresa.
+  cambiarUsuario: (token: string, usuarioId: string, cuerpo: Esquemas['CambiarUsuarioBody']) =>
+    pedir('put', '/usuarios/{usuario_id}', { token, cuerpo, parametros: { usuario_id: usuarioId } }),
   validarInvitacion: (token: string) => pedir('post', '/invitaciones/validar', { cuerpo: { token } }),
   aceptarInvitacion: (cuerpo: Esquemas['AceptarBody']) => pedir('post', '/invitaciones/aceptar', { cuerpo }),
   // Spec 014: recuperar contraseña (público, con CSRF). El token va solo en el cuerpo;
@@ -317,13 +345,30 @@ export const api = {
   // Spec 004: activos.
   resolverCodigo: (token: string, codigo: string) =>
     pedir('get', '/activos/por-codigo', { token, consulta: { codigo } }),
+  // Spec 022, T14 (req. 31): hasta 5 códigos parecidos (sugerencia; sin precio ni serial).
+  codigosParecidos: (token: string, codigo: string) =>
+    pedir('get', '/activos/codigos-parecidos', { token, consulta: { codigo } }),
   fichaActivo: (token: string, id: string) => pedir('get', '/activos/{id}', { token, parametros: { id } }),
-  buscarActivos: (token: string, consulta: { q?: string; estado?: string; ubicacion_id?: string; pagina?: number }) =>
-    pedir('get', '/activos', { token, consulta }),
+  buscarActivos: (
+    token: string,
+    consulta: {
+      q?: string
+      estado?: string
+      ubicacion_id?: string
+      pagina?: number
+      categoria_id?: string
+      orden?: 'codigo' | 'nombre' | 'precio'
+      dir?: 'asc' | 'desc'
+    },
+  ) => pedir('get', '/activos', { token, consulta }),
   sugerenciasActivos: (token: string, campo: string, q: string) =>
     pedir('get', '/activos/sugerencias', { token, consulta: { campo, q } }),
-  crearActivo: (token: string, cuerpo: Esquemas['CrearActivoBody'] | Esquemas['DuplicarActivoBody']) =>
-    pedir('post', '/activos', { token, cuerpo }),
+  // Spec 022, T10 (req. 26): `creado` es `true` con `201` y `false` con `200` (el `id` ya
+  // tenía un activo con ese código: la respuesta es lo guardado, no lo enviado).
+  crearActivo: async (token: string, cuerpo: Esquemas['CrearActivoBody'] | Esquemas['DuplicarActivoBody']) => {
+    const { estado, datos } = await pedirConEstado('post', '/activos', { token, cuerpo })
+    return { activo: datos.activo, creado: estado === 201 }
+  },
   // Spec 005: cambios (solo admin, con If-Match) e historial (ambos roles).
   editarActivo: (token: string, id: string, version: number, cuerpo: Esquemas['EditarActivoBody']) =>
     pedir('patch', '/activos/{id}', { token, cuerpo, version, parametros: { id } }),

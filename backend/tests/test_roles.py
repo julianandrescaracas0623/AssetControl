@@ -47,6 +47,7 @@ from acceso_db import (
     temporary_acceso_db,
 )
 from flask import Flask
+from sqlalchemy import text
 
 from app.auth import decorators
 from app.auth.decorators import require_auth, require_role
@@ -255,6 +256,35 @@ def test_contador_gets_403_prohibido_on_admin_routes(client, roles_db, cuenta, t
     assert invitaciones_de(roles_db, tenant) == before
 
 
+def _limite_tasa_invitar(db: AccesoDb) -> list[tuple]:
+    with db.migrator.connect() as conn:
+        return [
+            tuple(row)
+            for row in conn.execute(
+                text(
+                    "select ambito, clave_hash, intentos from limite_tasa "
+                    "where ambito in ('invitar_creador', 'invitar_empresa') order by ambito, 2"
+                )
+            )
+        ]
+
+
+@pytest.mark.parametrize("caso", ["sin_token", "contador", "contador_con_claim_admin"])
+def test_invite_401_and_403_do_not_count_towards_the_invite_limit(client, roles_db, caso):
+    """Spec 026 (T3, A9; condición de T2): autenticación y rol antes de ``limit_invite``."""
+    before = _limite_tasa_invitar(roles_db)
+    headers = {
+        "sin_token": {},
+        "contador": bearer(CONTADOR_A, TENANT_A),
+        "contador_con_claim_admin": bearer(CONTADOR_A, TENANT_A, rol="admin"),
+    }[caso]
+
+    response = invitar(client, headers)
+
+    assert response.status_code == (401 if caso == "sin_token" else 403)
+    assert _limite_tasa_invitar(roles_db) == before
+
+
 def test_role_from_the_claim_does_not_authorize(client, roles_db):
     """Un ``contador`` con ``rol: admin`` en el claim (bien firmado) sigue siendo contador."""
     before = invitaciones_de(roles_db, TENANT_A)
@@ -417,6 +447,8 @@ PROTECTED_ENDPOINTS = {
     # Spec 017, T4: roles, lista blanca del bloqueo y aislamiento en test_cambio_password.py.
     "auth.cambiar_contrasena": frozenset({"admin", "contador"}),
     "invitaciones.crear": frozenset({"admin"}),  # test_contador_*, test_invitaciones_crear
+    "usuarios.listar": frozenset({"admin"}),  # test_usuarios_api.py
+    "usuarios.cambiar": frozenset({"admin"}),  # test_usuarios_cambio_api.py
     # Spec 003 (T2): roles y aislamiento en test_ubicaciones_api.py.
     "ubicaciones.listar": frozenset({"admin", "contador"}),
     "ubicaciones.crear": frozenset({"admin"}),
@@ -432,10 +464,13 @@ PROTECTED_ENDPOINTS = {
     "activos.crear": frozenset({"admin", "contador"}),
     "activos.buscar": frozenset({"admin", "contador"}),
     "activos.sugerencias": frozenset({"admin", "contador"}),
+    # Spec 022, C1 (T13): ambos roles, sin precio para ninguno; en test_activos_parecidos.py.
+    "activos.codigos_parecidos": frozenset({"admin", "contador"}),
     # Spec 005: el historial lo ven ambos (sin precios para el contador, R8); cambiar un
-    # activo existente es solo del admin (R9).
+    # activo existente es solo del admin (R9). Spec 020 (R7): el contador edita los campos
+    # descriptivos (sin precio; 400 con cualquier otro campo, en test_activos_cambios.py).
     "activos.ver_historial": frozenset({"admin", "contador"}),
-    "activos.editar": frozenset({"admin"}),
+    "activos.editar": frozenset({"admin", "contador"}),
     "activos.mover": frozenset({"admin"}),
     "activos.cambiar_estado": frozenset({"admin"}),
     "activos.dar_de_baja": frozenset({"admin"}),
@@ -448,8 +483,9 @@ PROTECTED_ENDPOINTS = {
     "sesiones.detalle": frozenset({"admin", "contador"}),
     "sesiones.verificar": frozenset({"admin", "contador"}),
     "sesiones.ultima_verificacion": frozenset({"admin", "contador"}),
-    # Spec 007: discrepancias solo admin (Q4); pendientes ambos (sin precios).
-    "sesiones.listar_discrepancias": frozenset({"admin"}),
+    # Spec 007: resolver discrepancias solo admin (Q4); pendientes ambos (sin precios).
+    # Spec 020 (R8): el contador lee la lista en solo lectura (sin precios ni valores).
+    "sesiones.listar_discrepancias": frozenset({"admin", "contador"}),
     "sesiones.aplicar_discrepancias": frozenset({"admin"}),
     "sesiones.descartar_discrepancias": frozenset({"admin"}),
     "sesiones.listar_pendientes": frozenset({"admin", "contador"}),

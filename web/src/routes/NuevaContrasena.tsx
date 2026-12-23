@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 
 import { CampoContrasena, POLITICA_CONTRASENA } from '@/components/app/CampoContrasena'
 import { MarcoAcceso } from '@/components/app/MarcoAcceso'
-import { Aviso, Boton } from '@/components/kit'
+import { Aviso, Boton, useIrAlPrimerError } from '@/components/kit'
 import { api, ErrorApi } from '@/lib/api/cliente'
 import { AVISO_CONTRASENA_ACTUALIZADA } from '@/lib/avisos'
 import { textoEspera } from '@/lib/espera'
@@ -20,6 +20,9 @@ import { useOlvidarSesionLocal } from '@/lib/sesion'
 // - 204 no inicia sesión (R10): lleva a /login con el aviso en el estado del router. Si
 //   esta pestaña tenía una sesión en memoria, se olvida solo en el cliente (el servidor
 //   ya revocó todas): así /login no redirige a la app y el aviso no se pierde.
+// - Spec 022, T2 (D5): los vacíos los valida el navegador (`required`). «No coinciden» y lo
+//   que el servidor rechaza en la contraseña van a su campo con la pieza del kit
+//   (`useIrAlPrimerError`); un error general, al aviso.
 
 const RUTA = '/restablecer'
 const ENLACE_INVALIDO = 'Este enlace no es válido o ya venció. Pide uno nuevo.'
@@ -107,9 +110,9 @@ export default function NuevaContrasena() {
   const [error, setError] = useState<ErrorPantalla | null>(null)
   const enCurso = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
-  const passwordRef = useRef<HTMLInputElement>(null)
-  const confirmarRef = useRef<HTMLInputElement>(null)
   const avisoRef = useRef<HTMLDivElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formRef, intento)
 
   useSinReferente()
 
@@ -125,13 +128,16 @@ export default function NuevaContrasena() {
     if (routerConFragmento) navigate(RUTA, { replace: true })
   }, [routerConFragmento, navigate])
 
-  // Foco al resultado: el lector lo anuncia y el teclado sigue desde ahí.
+  // Foco al resultado: el lector lo anuncia y el teclado sigue desde ahí. Un error de campo
+  // lo lleva `useIrAlPrimerError` (cada intento sube `intento`); uno general, el aviso.
   useEffect(() => {
-    if (!error) return
-    if (error.campo === 'password') passwordRef.current?.focus()
-    else if (error.campo === 'confirmar') confirmarRef.current?.focus()
-    else avisoRef.current?.focus()
+    if (error?.campo === 'general') avisoRef.current?.focus()
   }, [error])
+
+  function fallar(e: ErrorPantalla) {
+    setError(e)
+    if (e.campo !== 'general') setIntento((n) => n + 1)
+  }
 
   /** Al terminar (éxito o enlace rechazado) no queda nada canjeable en memoria. */
   function olvidar() {
@@ -146,7 +152,7 @@ export default function NuevaContrasena() {
     const password = String(datos.get('password') ?? '')
     const confirmar = String(datos.get('confirmar') ?? '')
     if (password !== confirmar) {
-      setError({ campo: 'confirmar', mensaje: NO_COINCIDEN })
+      fallar({ campo: 'confirmar', mensaje: NO_COINCIDEN })
       return
     }
     enCurso.current = true
@@ -164,9 +170,9 @@ export default function NuevaContrasena() {
       if (e instanceof ErrorApi && e.code === 'enlace_invalido') {
         olvidar()
       } else if (e instanceof ErrorApi && e.code.startsWith('contrasena_')) {
-        setError({ campo: 'password', mensaje: e.message })
+        fallar({ campo: 'password', mensaje: e.message })
       } else {
-        setError({ campo: 'general', mensaje: mensajeGeneral(e) })
+        fallar({ campo: 'general', mensaje: mensajeGeneral(e) })
       }
     }
   }
@@ -184,7 +190,6 @@ export default function NuevaContrasena() {
           <Aviso ref={avisoRef} tabIndex={-1} tono="error" titulo={error.mensaje} className="outline-none" />
         )}
         <CampoContrasena
-          ref={passwordRef}
           id="restablecer-password"
           etiqueta="Nueva contraseña"
           name="password"
@@ -194,7 +199,6 @@ export default function NuevaContrasena() {
           autoFocus
         />
         <CampoContrasena
-          ref={confirmarRef}
           id="restablecer-confirmar"
           etiqueta="Confirma la contraseña"
           name="confirmar"

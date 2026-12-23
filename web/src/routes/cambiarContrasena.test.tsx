@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Rol, Sesion } from '@/lib/api/cliente'
 import { routes } from '@/router'
+import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, primerNoValido, vigilarDesplazamiento, terminarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, llamadas, type Manejador, sesionDe, simularSesion } from '@/test/sesion'
 
 // Spec 017, T4 (R26–R27, R38–R39; CU-10, A16): «Cambia tu contraseña». Con la marca
@@ -170,6 +172,10 @@ describe('/cambiar-contrasena: el formulario', () => {
     await llenar(ACTUAL, NUEVA, 'Otra-Confirmacion-2026')
     expect(await screen.findByText(/Las contraseñas no coinciden/)).toBeTruthy()
     const confirmar = campo('Confirma la contraseña nueva')
+    // Spec 022, T2: el foco llega al terminar el desplazamiento suave (jsdom no lo emite).
+    act(() => {
+      document.dispatchEvent(new Event('scrollend'))
+    })
     expect(document.activeElement).toBe(confirmar)
     expect([confirmar.selectionStart, confirmar.selectionEnd]).toEqual([0, 'Otra-Confirmacion-2026'.length])
     expect(llamadas(f, URL_CAMBIO)).toHaveLength(0)
@@ -190,6 +196,7 @@ describe('/cambiar-contrasena: el formulario', () => {
     )
     await llenar()
     expect(await screen.findByText('La contraseña actual no es correcta.')).toBeTruthy()
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campo('Contraseña actual')))
     // Lo escrito queda seleccionado: se reescribe sin borrar a mano.
     const actual = campo('Contraseña actual')
@@ -207,6 +214,7 @@ describe('/cambiar-contrasena: el formulario', () => {
     )
     await llenar()
     expect(await screen.findByText('Esa contraseña es demasiado común; elige otra.')).toBeTruthy()
+    terminarDesplazamiento() // spec 022, T2: el foco llega al terminar de desplazarse
     await waitFor(() => expect(document.activeElement).toBe(campo('Contraseña nueva')))
   })
 
@@ -232,5 +240,84 @@ describe('/cambiar-contrasena: el formulario', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(llamadas(f, '/api/auth/logout')).toHaveLength(1)
+  })
+})
+
+// Spec 022, T2 (req. 3, D5). Vacíos: «ya cumple», los valida el navegador (`required` sin
+// `noValidate`). La validación propia (no coinciden, nueva igual a la actual) y lo que
+// rechaza el servidor en un campo usan la pieza del kit: desplaza, pone el foco y deja lo
+// escrito seleccionado. Sin la espera real de 700 ms.
+describe('/cambiar-contrasena: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const guardar = () => {
+    const boton = screen.getByRole('button', { name: 'Guardar contraseña' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+  const escribir = (actual: string, nueva: string, confirmacion: string) => {
+    fireEvent.change(campo('Contraseña actual'), { target: { value: actual } })
+    fireEvent.change(campo('Contraseña nueva'), { target: { value: nueva } })
+    fireEvent.change(campo('Confirma la contraseña nueva'), { target: { value: confirmacion } })
+  }
+
+  it('ya cumple: con todo vacío el primero no válido es la actual; luego la nueva y la confirmación', async () => {
+    const { f } = abrir('/admin', 'admin')
+    await h1('Cambia tu contraseña')
+    const form = campo('Contraseña actual').closest('form')!
+    guardar()
+    expect(primerNoValido(form)).toBe(campo('Contraseña actual'))
+    fireEvent.change(campo('Contraseña actual'), { target: { value: ACTUAL } })
+    expect(primerNoValido(form)).toBe(campo('Contraseña nueva'))
+    fireEvent.change(campo('Contraseña nueva'), { target: { value: NUEVA } })
+    expect(primerNoValido(form)).toBe(campo('Confirma la contraseña nueva'))
+    expect(llamadas(f, URL_CAMBIO)).toHaveLength(0)
+  })
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador, desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: no coinciden → confirmación; igual a la actual → nueva; actual errónea → actual`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      abrir('/admin', 'admin', cambioResponde(() => errorApi(401, 'credenciales_invalidas', 'Correo o contraseña incorrectos.')))
+      await h1('Cambia tu contraseña')
+      escribir(ACTUAL, NUEVA, 'Otra-Confirmacion-2026')
+      guardar()
+      expect(await screen.findByText(/Las contraseñas no coinciden/)).toBeTruthy()
+      const confirmar = campo('Confirma la contraseña nueva')
+      await vigilar.enfocado(confirmar, { reducido })
+      expect([confirmar.selectionStart, confirmar.selectionEnd]).toEqual([0, 'Otra-Confirmacion-2026'.length])
+
+      escribir(ACTUAL, ACTUAL, ACTUAL)
+      guardar()
+      expect(await screen.findByText('La contraseña nueva debe ser distinta de la actual.')).toBeTruthy()
+      await vigilar.enfocado(campo('Contraseña nueva'), { reducido })
+
+      escribir(ACTUAL, NUEVA, NUEVA)
+      guardar()
+      expect(await screen.findByText('La contraseña actual no es correcta.')).toBeTruthy()
+      const actual = campo('Contraseña actual')
+      await vigilar.enfocado(actual, { reducido })
+      expect([actual.selectionStart, actual.selectionEnd]).toEqual([0, ACTUAL.length])
+    })
+  }
+
+  it('escribir en un campo con error no mueve el foco', async () => {
+    abrir('/admin', 'admin')
+    await h1('Cambia tu contraseña')
+    escribir(ACTUAL, NUEVA, 'Otra-Confirmacion-2026')
+    guardar()
+    await vigilar.enfocado(campo('Confirma la contraseña nueva'))
+    enfocarOtro(campo('Contraseña nueva'))
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campo('Confirma la contraseña nueva'), { target: { value: NUEVA } })
+    fireEvent.change(campo('Contraseña nueva'), { target: { value: `${NUEVA}x` } })
+    expect(document.activeElement).toBe(campo('Contraseña nueva'))
+    expect(vigilar.desplazados.length).toBe(antes)
   })
 })

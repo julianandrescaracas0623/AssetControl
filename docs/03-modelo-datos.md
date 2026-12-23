@@ -101,8 +101,8 @@ Detalle de `ubicacion` y `categoria` (spec 003, migración `0006`):
 | `nombre` | text | |
 | `categoria_id` | uuid NOT NULL | FK a `categoria`. Categoría **vigente**. |
 | `ubicacion_id` | uuid NOT NULL | FK a `ubicacion`. Ubicación **vigente**. Un activo tiene una sola. |
-| `serial`, `marca`, `modelo`, `referencia`, `color` | text null | `serial` es el del fabricante, **opcional y no único**: el Excel repite seriales en distintas ubicaciones y es válido. Solo índice; nunca se usa para fusionar ni deduplicar. |
-| `subtipo` | text null | Ej. Video, Computador, Fuente. Texto libre con autocompletado; la categoría es la lista cerrada. |
+| `serial`, `marca`, `modelo`, `referencia`, `color` | text null | `serial` es el del fabricante, **opcional y no único**: el Excel repite seriales en distintas ubicaciones y es válido. Solo índice; nunca se usa para fusionar ni deduplicar. «No aplica» (spec 022, D1): `serial`, `marca` y `modelo` en `NULL` (o solo con espacios) se muestran «No aplica» en la ficha y en el Excel de la lista de activos; en la base siguen siendo `NULL` (no se guarda el texto) y el informe congelado de la sesión no cambia. |
+| `subtipo` | text null | Detalle del nombre (spec 022, D2, 2026-11-29): texto libre con autocompletado que, en el alta, empieza igual al nombre y se completa («Silla» → «Silla ergonómica negra»); en la edición no sigue al nombre. Los activos anteriores conservan su valor. La categoría sigue siendo la lista cerrada (P8). |
 | `atributos` | jsonb | Campos propios de una categoría (ej. `lote`, `registro_sanitario` en biomédicos). |
 | `precio_compra` | numeric(14,2) NOT NULL | Precio de compra, según el alcance. **Obligatorio en el alta** (P13, 2026-11-11). **Visibilidad:** solo el `admin` lo ve; el `contador` lo escribe al dar de alta y la API no se lo devuelve después. Lo mismo aplica a `precio_al_contar` y a los eventos `precio_cambiado`. El filtrado es del servidor. |
 | `fecha_compra` | date null | Propuesto, ver pregunta P7. |

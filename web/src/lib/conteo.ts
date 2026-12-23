@@ -58,13 +58,23 @@ export function useSalaDeTrabajo() {
   return { sala, ruta: sala ? rutaDe(lista, sala) : undefined, elegir: guardarSala, ubicaciones }
 }
 
-/** Título y subtítulo de la cabecera del conteo: la sesión abierta y la sala. */
+/**
+ * Spec 022, Cambio C2, T18 (req. 37, H7): sin sala, la cabecera dice «Sin sala» (cabe a
+ * 375 px) y es un enlace al Inicio del conteo, donde está el selector «Estás contando en».
+ * Ajuste C2-a: el nombre accesible empieza por el texto visible (WCAG 2.5.3, control por voz).
+ */
+const SIN_SALA = { texto: 'Sin sala', etiqueta: 'Sin sala, elegir sala', a: '/contar' } as const
+
+/**
+ * Título y subtítulo de la cabecera del conteo: la sesión abierta y la sala. Con sala, su
+ * ruta como texto; sin sala, el enlace «Sin sala»; sin sesión abierta, sin subtítulo.
+ */
 export function useCabeceraConteo() {
   const sesion = useSesionAbierta()
   const { ruta } = useSalaDeTrabajo()
   return {
     titulo: sesion.data?.nombre ?? (sesion.isPending ? 'Conteo' : 'Sin sesión abierta'),
-    subtitulo: sesion.data ? (ruta ?? 'Elige dónde estás contando') : undefined,
+    subtitulo: sesion.data ? (ruta ?? SIN_SALA) : undefined,
   }
 }
 

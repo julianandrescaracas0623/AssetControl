@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { LocationPicker } from '@/components/app/LocationPicker'
-import { Boton, Campo, Dialogo, MarcoCampo } from '@/components/kit'
+import { Boton, Campo, Dialogo, MarcoCampo, useIrAlPrimerError } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import { ErrorApi } from '@/lib/api/cliente'
 import {
@@ -23,6 +23,9 @@ import { useUbicaciones } from '@/lib/catalogo'
 // Spec 016, T8: Dialogo y Campo del kit (centrado en computador, hoja inferior en el
 // teléfono, controles de 48 px). Al cerrar, el foco vuelve a donde diga la ficha
 // (`onCloseAutoFocus`) o a quien lo tenía al abrir. Mismos textos, mismas llamadas.
+// Spec 022, T2 (D5): al confirmar con un error (de la web o del servidor), el diálogo va al
+// primer campo con error (`useIrAlPrimerError` del kit). Con «Otro» y sin nota, el error
+// va en la Nota, que es lo que falta.
 
 type PropsDialogo = {
   activo: Activo
@@ -37,9 +40,16 @@ export function MoverActivo({ activo, abierto, onAbierto, onCloseAutoFocus }: Pr
   const mover = useMoverActivo()
   const [destino, setDestino] = useState('')
   const [error, setError] = useState<string>()
+  const cuerpo = useRef<HTMLDivElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(cuerpo, intento)
+  const marcar = (mensaje: string) => {
+    setError(mensaje)
+    setIntento((n) => n + 1)
+  }
 
   function confirmar() {
-    if (!destino) return setError('Elige la sala o el box de destino')
+    if (!destino) return marcar('Elige la sala o el box de destino')
     mover.mutate(
       { activo, cuerpo: { ubicacion_id: destino } },
       {
@@ -47,7 +57,7 @@ export function MoverActivo({ activo, abierto, onAbierto, onCloseAutoFocus }: Pr
           toast.success(`Movido a ${movido.ubicacion.ruta}`)
           onAbierto(false)
         },
-        onError: (e) => (e instanceof ErrorApi && e.code === 'ubicacion_invalida' ? setError(e.message) : avisarErrorDeCambio(e)),
+        onError: (e) => (e instanceof ErrorApi && e.code === 'ubicacion_invalida' ? marcar(e.message) : avisarErrorDeCambio(e)),
       },
     )
   }
@@ -74,19 +84,23 @@ export function MoverActivo({ activo, abierto, onAbierto, onCloseAutoFocus }: Pr
         </>
       }
     >
-      <MarcoCampo id="destino" etiqueta="Nueva ubicación" obligatorio error={error} ayuda="Una sala o un box activos.">
-        <LocationPicker
-          id="destino"
-          ubicaciones={(ubicaciones.data ?? []).filter((u) => u.id !== activo.ubicacion.id)}
-          cargando={ubicaciones.isPending}
-          valor={destino || undefined}
-          onChange={(v) => {
-            setDestino(v)
-            setError(undefined)
-          }}
-          className="h-control bg-card md:h-control"
-        />
-      </MarcoCampo>
+      <div ref={cuerpo}>
+        <MarcoCampo id="destino" etiqueta="Nueva ubicación" obligatorio error={error} ayuda="Una sala o un box activos.">
+          <LocationPicker
+            id="destino"
+            ubicaciones={(ubicaciones.data ?? []).filter((u) => u.id !== activo.ubicacion.id)}
+            cargando={ubicaciones.isPending}
+            valor={destino || undefined}
+            onChange={(v) => {
+              setDestino(v)
+              setError(undefined)
+            }}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'destino-error' : 'destino-ayuda'}
+            className="h-control bg-card md:h-control"
+          />
+        </MarcoCampo>
+      </div>
     </Dialogo>
   )
 }
@@ -104,7 +118,7 @@ function Motivo<M extends string>({
   opciones: { valor: M; etiqueta: string }[]
   motivo: M | ''
   nota: string
-  error?: string
+  error?: ErrorMotivo
   onMotivo: (m: M) => void
   onNota: (n: string) => void
 }) {
@@ -115,7 +129,7 @@ function Motivo<M extends string>({
         tipo="seleccion"
         etiqueta="Motivo"
         obligatorio
-        error={error}
+        error={error?.campo === 'motivo' ? error.mensaje : undefined}
         opciones={opciones.map((o) => ({ valor: o.valor, etiqueta: o.etiqueta }))}
         valor={motivo}
         onValorChange={(v) => onMotivo(v as M)}
@@ -125,6 +139,7 @@ function Motivo<M extends string>({
         id={`${id}-nota`}
         etiqueta={motivo === 'otro' ? 'Nota' : 'Nota (opcional)'}
         obligatorio={motivo === 'otro'}
+        error={error?.campo === 'nota' ? error.mensaje : undefined}
         ayuda="Hasta 120 caracteres."
         value={nota}
         onChange={(e) => onNota(e.target.value)}
@@ -135,21 +150,36 @@ function Motivo<M extends string>({
   )
 }
 
-function validarMotivo(motivo: string, nota: string): string | undefined {
-  if (!motivo) return 'Elige un motivo'
-  if (motivo === 'otro' && !nota.trim()) return 'Con «Otro», escribe una nota'
+type ErrorMotivo = { campo: 'motivo' | 'nota'; mensaje: string }
+
+function validarMotivo(motivo: string, nota: string): ErrorMotivo | undefined {
+  if (!motivo) return { campo: 'motivo', mensaje: 'Elige un motivo' }
+  if (motivo === 'otro' && !nota.trim()) return { campo: 'nota', mensaje: 'Con «Otro», escribe una nota' }
   return undefined
+}
+
+/** Error del motivo (o de la nota) e ir a él en cada intento de confirmar (spec 022, T2). */
+function useErrorMotivo() {
+  const [error, setError] = useState<ErrorMotivo>()
+  const cuerpo = useRef<HTMLDivElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(cuerpo, intento)
+  const marcar = (e: ErrorMotivo) => {
+    setError(e)
+    setIntento((n) => n + 1)
+  }
+  return { error, setError, marcar, cuerpo }
 }
 
 export function DarDeBaja({ activo, abierto, onAbierto, onCloseAutoFocus }: PropsDialogo) {
   const baja = useDarDeBaja()
   const [motivo, setMotivo] = useState<MotivoBaja | ''>('')
   const [nota, setNota] = useState('')
-  const [error, setError] = useState<string>()
+  const { error, setError, marcar, cuerpo } = useErrorMotivo()
 
   function confirmar() {
     const e = validarMotivo(motivo, nota)
-    if (e) return setError(e)
+    if (e) return marcar(e)
     baja.mutate(
       { activo, cuerpo: { motivo: motivo as MotivoBaja, nota: nota.trim() || null } },
       {
@@ -157,7 +187,7 @@ export function DarDeBaja({ activo, abierto, onAbierto, onCloseAutoFocus }: Prop
           toast.success('Activo dado de baja: ya no cuenta en el valor del inventario')
           onAbierto(false)
         },
-        onError: (e) => (e instanceof ErrorApi && e.code === 'motivo_invalido' ? setError(e.message) : avisarErrorDeCambio(e)),
+        onError: (e) => (e instanceof ErrorApi && e.code === 'motivo_invalido' ? marcar({ campo: 'motivo', mensaje: e.message }) : avisarErrorDeCambio(e)),
       },
     )
   }
@@ -185,7 +215,9 @@ export function DarDeBaja({ activo, abierto, onAbierto, onCloseAutoFocus }: Prop
         </>
       }
     >
-      <Motivo id="baja" opciones={MOTIVOS_BAJA} motivo={motivo} nota={nota} error={error} onMotivo={(m) => { setMotivo(m); setError(undefined) }} onNota={setNota} />
+      <div ref={cuerpo}>
+        <Motivo id="baja" opciones={MOTIVOS_BAJA} motivo={motivo} nota={nota} error={error} onMotivo={(m) => { setMotivo(m); setError(undefined) }} onNota={setNota} />
+      </div>
     </Dialogo>
   )
 }
@@ -194,11 +226,11 @@ export function Reactivar({ activo, abierto, onAbierto, onCloseAutoFocus }: Prop
   const cambiar = useCambiarEstado()
   const [motivo, setMotivo] = useState<MotivoReactivar | ''>('')
   const [nota, setNota] = useState('')
-  const [error, setError] = useState<string>()
+  const { error, setError, marcar, cuerpo } = useErrorMotivo()
 
   function confirmar() {
     const e = validarMotivo(motivo, nota)
-    if (e) return setError(e)
+    if (e) return marcar(e)
     cambiar.mutate(
       { activo, cuerpo: { estado: 'activo', motivo: motivo as MotivoReactivar, nota: nota.trim() || null } },
       {
@@ -206,7 +238,7 @@ export function Reactivar({ activo, abierto, onAbierto, onCloseAutoFocus }: Prop
           toast.success('Activo reactivado: vuelve a contar en el inventario')
           onAbierto(false)
         },
-        onError: (e) => (e instanceof ErrorApi && e.code === 'motivo_invalido' ? setError(e.message) : avisarErrorDeCambio(e)),
+        onError: (e) => (e instanceof ErrorApi && e.code === 'motivo_invalido' ? marcar({ campo: 'motivo', mensaje: e.message }) : avisarErrorDeCambio(e)),
       },
     )
   }
@@ -234,7 +266,9 @@ export function Reactivar({ activo, abierto, onAbierto, onCloseAutoFocus }: Prop
         </>
       }
     >
-      <Motivo id="reactivar" opciones={MOTIVOS_REACTIVAR} motivo={motivo} nota={nota} error={error} onMotivo={(m) => { setMotivo(m); setError(undefined) }} onNota={setNota} />
+      <div ref={cuerpo}>
+        <Motivo id="reactivar" opciones={MOTIVOS_REACTIVAR} motivo={motivo} nota={nota} error={error} onMotivo={(m) => { setMotivo(m); setError(undefined) }} onNota={setNota} />
+      </div>
     </Dialogo>
   )
 }

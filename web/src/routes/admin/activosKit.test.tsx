@@ -74,13 +74,13 @@ describe('caracterización de Activos (T8): lo que no cambia', () => {
     abrir('/admin/activos', catalogo)
     expect(await screen.findByText('Aún no hay activos')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ir a escanear' }).getAttribute('href')).toBe('/contar/escanear')
-    expect(screen.getAllByRole('link', { name: /Registrar activo/ }).every((a) => a.getAttribute('href') === '/admin/activos/nuevo')).toBe(true)
+    expect(screen.getAllByRole('link', { name: /Registrar activo/ }).every((a) => a.getAttribute('href') === '/app/activos/nuevo')).toBe(true)
   })
 
   it('en el teléfono, una tarjeta por activo con enlace a la ficha, estado y precio (admin)', async () => {
     abrir('/admin/activos', catalogoDemo('admin'), { movil: true })
     const enlace = await screen.findByRole('link', { name: /Silla ergonómica/ })
-    expect(enlace.getAttribute('href')).toBe('/admin/activos/000123')
+    expect(enlace.getAttribute('href')).toBe('/app/activos/000123')
     expect(screen.queryByRole('table')).toBeNull()
     const tarjeta = enlace.closest('li')!
     expect(tarjeta.textContent).toContain('000123')
@@ -114,7 +114,7 @@ describe('diseño de Activos (T8): kit', () => {
   it('el filtro de ubicación conserva su buscador (LocationPicker) para listas largas', async () => {
     abrir('/admin/activos')
     await waitFor(() => expect(filas()).toHaveLength(2))
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filtrar por ubicación' }))
+    fireEvent.click(screen.getByRole('combobox', { name: /^Ubicación/ }))
     expect(await screen.findByPlaceholderText('Buscar sala o box…')).toBeTruthy()
   })
 
@@ -133,7 +133,7 @@ describe('caracterización de la ficha (T8): lo que no cambia', () => {
     cleanup()
     abrir('/admin/activos/NOEXISTE')
     expect(await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ver activos' }).getAttribute('href')).toBe('/admin/activos')
+    expect(screen.getByRole('link', { name: 'Ver activos' }).getAttribute('href')).toBe('/app/activos')
   })
 
   it('un error ofrece «Reintentar»', async () => {
@@ -158,23 +158,28 @@ describe('caracterización de la ficha (T8): lo que no cambia', () => {
     expect(compra.textContent).toContain('El precio solo lo ven los administradores.')
   })
 
-  it('sin foto: «Sin foto», «Agregar foto» y la nota de una foto principal', async () => {
+  it('sin foto: «Sin foto» y «Agregar foto»', async () => {
     abrir('/admin/activos/000123')
     expect(await screen.findByText('Sin foto')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Agregar foto' })).toBeTruthy()
-    expect(screen.getByText('Una foto principal por activo.')).toBeTruthy()
+    expect(screen.queryByText('Una foto principal por activo.')).toBeNull()
   })
 })
 
 describe('diseño de la ficha (T8): kit y foto de tamaño prudente (D13)', () => {
-  it('datos en Panel + ListaDatos del kit; historial en un Panel', async () => {
+  it('expediente en un Panel; identificación y compra con ListaDatos', async () => {
     abrir('/admin/activos/000123')
-    for (const nombre of ['Identificación', 'Ubicación', 'Compra', 'Historial']) {
-      const region = await screen.findByRole('region', { name: nombre })
-      expect(region.getAttribute('data-kit')).toBe('panel')
-    }
-    expect(within(screen.getByRole('region', { name: 'Compra' })).getByText('$ 389.900,00').closest('dd')?.className).toContain('tabular-nums')
-    expect(screen.getByRole('region', { name: 'Identificación' }).querySelector('[data-kit=lista-datos]')).toBeTruthy()
+    const identificacion = await screen.findByRole('region', { name: 'Identificación' })
+    const compra = screen.getByRole('region', { name: 'Compra' })
+    const historial = screen.getByRole('region', { name: 'Historial' })
+    const ubicacion = screen.getByRole('region', { name: 'Ubicación' })
+    const expediente = identificacion.closest('[data-kit=panel]')
+    expect(expediente).toBeTruthy()
+    expect(compra.closest('[data-kit=panel]')).toBe(expediente)
+    expect(historial.closest('[data-kit=panel]')).toBe(expediente)
+    expect(ubicacion.closest('[data-kit=panel]')).toBe(expediente)
+    expect(within(compra).getByText('$ 389.900,00').closest('dd')?.className).toContain('tabular-nums')
+    expect(identificacion.querySelector('[data-kit=lista-datos]')).toBeTruthy()
   })
 
   it('sin foto: la caja tiene el tamaño de D13 y «Agregar foto» es un Boton del kit (48 px en teléfono)', async () => {
@@ -182,16 +187,18 @@ describe('diseño de la ficha (T8): kit y foto de tamaño prudente (D13)', () =>
     const vacio = await screen.findByText('Sin foto')
     const caja = vacio.closest('[data-kit=marco-imagen]')
     expect(caja?.getAttribute('data-variante')).toBe('foto')
-    expect(clases(caja)).toEqual(expect.arrayContaining(['w-full', 'h-50', 'md:w-80', 'md:h-60']))
-    expect(screen.getByRole('button', { name: 'Agregar foto' }).getAttribute('data-kit')).toBe('boton')
-    expect(clases(screen.getByRole('button', { name: 'Agregar foto' }))).toContain('h-control')
+    expect(clases(caja)).toEqual(expect.arrayContaining(['w-full', 'h-50', 'md:w-64', 'md:h-64']))
+    const agregar = screen.getByRole('button', { name: 'Agregar foto' })
+    expect(agregar.getAttribute('data-kit')).toBe('boton')
+    expect(clases(agregar)).toContain('h-control')
+    expect(agregar.closest('[data-kit=marco-imagen]')).toBe(caja)
   })
 
-  it('con foto: caja de 320 × 240 (200 px de alto en teléfono), object-cover, y al tocarla se amplía en un Dialogo', async () => {
+  it('con foto: caja de 256 × 256 (200 px de alto en teléfono), object-cover, y al tocarla se amplía en un Dialogo', async () => {
     abrir('/admin/activos/000123')
     const ver = await subirFoto()
     expect(ver.getAttribute('data-kit')).toBe('marco-imagen')
-    expect(clases(ver)).toEqual(expect.arrayContaining(['w-full', 'h-50', 'md:w-80', 'md:h-60', 'max-w-full']))
+    expect(clases(ver)).toEqual(expect.arrayContaining(['w-full', 'h-50', 'md:w-64', 'md:h-64', 'max-w-full']))
     const miniatura = ver.querySelector('img')!
     expect(clases(miniatura)).toEqual(expect.arrayContaining(['size-full', 'object-cover']))
     // La foto ya no ocupa todo el ancho de la columna (antes aspect-[4/3] w-full).
@@ -304,7 +311,9 @@ describe('foto en /contar (D13 d)', () => {
 })
 
 describe('Registrar activo (T8): kit', () => {
-  it('el formulario va en un Panel del kit con «Guardar activo» como principal y el pie fijo en teléfono', async () => {
+  // Spec 022, T8 (req. 21): el pie del panel ya no se pega en el teléfono (se soltaba al
+  // terminar el panel); en el teléfono las acciones van en la BarraAccion (prueba abajo).
+  it('el formulario va en un Panel del kit con «Guardar activo» como principal en el pie del panel', async () => {
     abrir('/admin/activos/nuevo')
     await screen.findByRole('textbox', { name: /Código del sticker/ })
     const guardar = screen.getByRole('button', { name: 'Guardar activo' })
@@ -313,10 +322,22 @@ describe('Registrar activo (T8): kit', () => {
     const panel = guardar.closest('[data-kit=panel]')
     expect(panel).toBeTruthy()
     const pie = guardar.closest('[data-panel=pie]')
-    expect(clases(pie)).toEqual(expect.arrayContaining(['max-md:sticky', 'max-md:bottom-0']))
+    expect(pie).toBeTruthy()
+    expect(clases(pie)).not.toContain('max-md:sticky')
     // Sin el fondo de la barra lateral (Deuda T1 e).
     expect(clases(pie)).not.toContain('bg-sidebar')
     expect(screen.getByRole('region', { name: 'Resumen' }).getAttribute('data-kit')).toBe('panel')
+  })
+
+  it('en el teléfono «Guardar activo» es la principal de la BarraAccion del kit, fuera del panel', async () => {
+    abrir('/admin/activos/nuevo', catalogoDemo('admin'), { movil: true })
+    await screen.findByRole('textbox', { name: /Código del sticker/ })
+    const guardar = screen.getByRole('button', { name: 'Guardar activo' })
+    expect(guardar.getAttribute('data-variante')).toBe('principal')
+    expect(guardar.closest('[data-kit=panel]')).toBeNull()
+    const barra = guardar.closest('[data-kit=barra-accion]')
+    expect(clases(barra)).toEqual(expect.arrayContaining(['sticky', 'bottom-0']))
+    expect(within(barra as HTMLElement).getByRole('button', { name: 'Guardar y registrar otro' }).getAttribute('data-variante')).toBe('secundario')
   })
 
   it('el precio es un Campo de dinero del kit, solo para el admin', async () => {

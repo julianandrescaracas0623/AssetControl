@@ -2,7 +2,7 @@ import { RefreshCw, Save } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Campo, Confirmar, Dialogo } from '@/components/kit'
+import { Aviso, Boton, Campo, Confirmar, Dialogo, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi, type Rol } from '@/lib/api/cliente'
 import { etiquetaRol } from '@/lib/sesion'
 
@@ -18,6 +18,8 @@ import { type EdicionUsuario, type ErrorEdicion, errorDeEdicion, MENSAJE_NOMBRE,
 // - Rechazos del servidor (`ultimo_admin`, `empresa_inactiva`, 404, 422 con campo, 429, 503)
 //   dentro del diálogo, con «Reintentar» solo cuando repetir el mismo PUT puede servir.
 // El servidor decide los roles; aquí solo se propone.
+// Spec 022, T3 (D5): al guardar con un error de campo (de la web o del servidor), el diálogo
+// va a ese campo con la pieza del kit (`useIrAlPrimerError`); un error general, a su aviso.
 
 const ROLES: { valor: Rol; etiqueta: string }[] = [
   { valor: 'admin', etiqueta: etiquetaRol('admin') },
@@ -43,17 +45,18 @@ export function EditarUsuario({ empresa, usuario, onCerrar }: Props) {
   // El fallo guarda el cuerpo enviado: «Reintentar» repite exactamente ese PUT.
   const [fallo, setFallo] = useState<{ error: Extract<ErrorEdicion, { tipo: 'general' }>; edicion: EdicionUsuario } | null>(null)
   const [confirmarRol, setConfirmarRol] = useState(false)
-  const [foco, setFoco] = useState<{ a: 'nombre' | 'rol' | 'aviso'; n: number } | null>(null)
+  const [avisoFoco, setAvisoFoco] = useState(0)
+  const [intento, setIntento] = useState(0)
   const avisoRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  useIrAlPrimerError(formRef, intento)
 
   const guardando = editar.isPending
   const sinCambios = nombre.normalize('NFC').trim() === usuario.nombre && rol === usuario.rol
 
   useEffect(() => {
-    if (!foco) return
-    if (foco.a === 'aviso') avisoRef.current?.focus()
-    else document.getElementById(foco.a === 'nombre' ? idNombre : idRol)?.focus()
-  }, [foco, idNombre, idRol])
+    if (avisoFoco > 0) avisoRef.current?.focus()
+  }, [avisoFoco])
 
   function enviar(edicion: EdicionUsuario) {
     setFallo(null)
@@ -68,10 +71,10 @@ export function EditarUsuario({ empresa, usuario, onCerrar }: Props) {
         const error = errorDeEdicion(e, empresa.nombre)
         if (error.tipo === 'campo') {
           setErrores({ [error.campo]: error.mensaje })
-          setFoco({ a: error.campo, n: Date.now() })
+          setIntento((n) => n + 1)
         } else {
           setFallo({ error, edicion })
-          setFoco({ a: 'aviso', n: Date.now() })
+          setAvisoFoco((n) => n + 1)
         }
       },
     })
@@ -83,7 +86,7 @@ export function EditarUsuario({ empresa, usuario, onCerrar }: Props) {
     const limpio = nombreNormalizado(nombre)
     if (!limpio) {
       setErrores({ nombre: MENSAJE_NOMBRE })
-      setFoco({ a: 'nombre', n: Date.now() })
+      setIntento((n) => n + 1)
       return
     }
     setErrores({})
@@ -114,7 +117,7 @@ export function EditarUsuario({ empresa, usuario, onCerrar }: Props) {
         </>
       }
     >
-      <form id={formId} method="post" noValidate onSubmit={alEnviar} className="flex flex-col gap-4" aria-label="Datos del usuario">
+      <form ref={formRef} id={formId} method="post" noValidate onSubmit={alEnviar} className="flex flex-col gap-4" aria-label="Datos del usuario">
         {fallo && (
           <Aviso
             ref={avisoRef}

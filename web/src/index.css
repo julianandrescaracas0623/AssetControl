@@ -212,6 +212,13 @@
     -webkit-appearance: none;
     appearance: none;
   }
+  /* Spec 022, T1 (D5): al ir al primer error, el campo no queda bajo la cabecera pegajosa
+     (56 px) ni bajo la barra de acciones fija del teléfono (hasta ~11 rem en el conteo). */
+  [aria-invalid='true'],
+  [data-invalido='true'] {
+    scroll-margin-top: 5rem;
+    scroll-margin-bottom: 11rem;
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -232,4 +239,15 @@
   &[data-desborde="ambos"] {
     mask-image: linear-gradient(to right, transparent, #000000 2.5rem, #000000 calc(100% - 2.5rem), transparent);
   }
+}
+
+/* Spec 021, C1 (arreglo a): lista que se desplaza en vertical dentro de un panel. Una
+   sombra suave arriba o abajo avisa que hay más opciones; sin desborde, las dos capas
+   «local» la tapan y no se ve nada. Solo CSS: sin escuchar el desplazamiento. */
+@utility sombra-desplazamiento {
+  background:
+    linear-gradient(var(--popover) 30%, transparent) center top / 100% 2rem no-repeat local,
+    linear-gradient(transparent, var(--popover) 70%) center bottom / 100% 2rem no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgb(9 9 11 / 0.14), transparent) center top / 100% 0.75rem no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgb(9 9 11 / 0.14), transparent) center bottom / 100% 0.75rem no-repeat scroll;
 }

@@ -225,3 +225,7 @@ Lo que un agente no puede hacer:
 - **domain-guardian:** T4, T5, T9, T10.
 - **security-reviewer:** T1, T4, T5, T8, T9, T10.
 - Tras la aprobación del reviewer de cada tarea: commit y push a `develop` (flujo vigente); actualizar `MEMORY.md` al terminar.
+
+## Complemento (traído de MEMORY.md, 2026-11-30)
+
+- Commits ff5d3c7..c37a3b3 (tabla al inicio). R8 posterior (designer, entró en 2d2a643 de la spec 020): panel de verificación de escritorio, 375 px idéntico; capturas en `specs/015-mejoras-ux-escritorio/capturas/verificacion-escritorio/`.

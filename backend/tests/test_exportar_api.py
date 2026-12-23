@@ -182,19 +182,18 @@ def esperado_desglose(informe: dict, dimension: str) -> list[list]:
 
 
 def tarjetas(hoja) -> dict[str, tuple]:
-    """Tarjetas del tablero del Resumen: rótulo → (celda del valor, texto de debajo)."""
+    """Tarjetas del Resumen (opción C, 2 × 2): rótulo → (celda del valor, lo de debajo).
+    Debajo del % va la barra (el mismo número, que solo se ve como barra)."""
     rotulos = ("Encontrado", "No encontrado", "Total registrado", "% encontrado")
-    for fila in hoja.iter_rows():
-        valores = [c.value for c in fila]
-        if all(r in valores for r in rotulos):
-            resultado = {}
-            for celda in fila:
-                if celda.value in rotulos:
-                    valor = hoja.cell(row=celda.row + 1, column=celda.column)
-                    debajo = hoja.cell(row=celda.row + 2, column=celda.column).value
-                    resultado[celda.value] = (valor, debajo)
-            return resultado
-    raise AssertionError("el Resumen no tiene las cuatro tarjetas")
+    resultado = {}
+    for fila in hoja.iter_rows(max_row=13):
+        for celda in fila:
+            if celda.value in rotulos:
+                valor = hoja.cell(row=celda.row + 1, column=celda.column)
+                debajo = hoja.cell(row=celda.row + 2, column=celda.column).value
+                resultado[celda.value] = (valor, debajo)
+    assert sorted(resultado) == sorted(rotulos), "el Resumen no tiene las cuatro tarjetas"
+    return resultado
 
 
 def excel(client, sesion, headers=ADMIN):
@@ -281,7 +280,7 @@ def test_excel_has_a_summary_one_sheet_per_category_and_the_missing(client):
     pct, debajo = cartas["% encontrado"]
     assert isinstance(pct.value, (int, float)) and Decimal(str(pct.value)) == Decimal("0.5")
     assert pct.number_format == est.FORMATO_PORCENTAJE
-    assert debajo == "de las unidades registradas"
+    assert debajo == pct.value  # la barra del % (opción C, 2026-11-24)
     # Criterio 8: las dos hojas de desglose dicen exactamente lo de ``cierre.informe``.
     por_categoria, por_ubicacion = wb["Por categoría"], wb["Por ubicación"]
     assert filas_desglose(por_categoria, "Por categoría") == esperado_desglose(
@@ -317,22 +316,27 @@ def test_summary_has_the_template_cards_and_the_closing_context(client):
     _, sesion, informe, _ = cerrada(client)
     resumen = libro(excel(client, sesion))["Resumen"]
     assert resumen["C2"].value == "Informe de activos"
-    assert resumen["E3"].value == "Corte 30/11/2026"
-    contexto = exportar.FILA_CONTEXTO_RESUMEN + 1
-    filas = [
+    assert resumen["C3"].value.endswith("· corte 30/11/2026")
+    # Panel «Sesión» (F7:J12, opción C) y, debajo, la nota a todo el ancho (A14).
+    panel = [
         [c for c in fila if c is not None]
-        for fila in resumen.iter_rows(min_row=contexto, values_only=True)
+        for fila in resumen.iter_rows(min_row=7, max_row=12, min_col=6, values_only=True)
     ]
     cerrada_en = datetime.fromisoformat(informe["sesion"]["cerrada_en"])
     hora = cerrada_en.astimezone(timezone(timedelta(hours=-5)))
     cuando = exportar._fecha_hora(informe["sesion"]["cerrada_en"])
     assert cuando.startswith(f"{hora:%d/%m/%Y}, ")
-    assert filas == [
-        ["Sesión", "Conteo nov 2026"],
-        ["Cerró", ADMIN_A.nombre, "Cerrada", cuando],
+    assert panel == [
+        ["Sesión"],
+        ["Nombre", "Conteo nov 2026"],
+        ["Cerró", ADMIN_A.nombre],
+        ["Cerrada", cuando],
         ["Moneda", "COP"],
         ["Estado", "Informe congelado"],
-        [exportar.NOTA],
+    ]
+    nota = exportar.FILA_NOTA_RESUMEN + 1
+    assert [c for fila in resumen.iter_rows(min_row=nota, values_only=True) for c in fila if c] == [
+        exportar.NOTA
     ]
     assert resumen.page_setup.orientation == "landscape"
     assert resumen.sheet_properties.pageSetUpPr.fitToPage
@@ -422,7 +426,7 @@ def test_flat_sheet_squares_with_the_report_to_the_cent(client):
     assert total[1] == "Todos los activos"
 
 
-def test_flat_sheet_is_a_table_with_frozen_header_filters_and_print_setup(client):
+def test_flat_sheet_is_a_table_with_header_filters_and_print_setup(client):
     _, sesion, _, _ = cerrada(client)
     response = excel(client, sesion)
     hoja = libro(response)["Todos los activos"]
@@ -430,9 +434,9 @@ def test_flat_sheet_is_a_table_with_frozen_header_filters_and_print_setup(client
     tabla = hoja.tables["Activos"]
     assert tabla.ref == f"A{cabecera}:J{cabecera + 4}"
     assert tabla.totalsRowCount in (None, 0)
-    # Encabezado y fila de total fijos (encima de la cabecera, dentro del panel congelado);
-    # spec 019 (B12): solo filas, sin columnas congeladas, como la plantilla.
-    assert hoja.freeze_panes == f"A{cabecera + 1}"
+    # Total encima de la cabecera; sin paneles inmovilizados (decisión del humano 2026-11-24:
+    # la línea del corte no se puede ocultar). Al imprimir, la cabecera se repite.
+    assert hoja.freeze_panes is None
     assert fila_de(hoja, "Total") < cabecera
     assert hoja.print_title_rows.replace("$", "") == f"{cabecera}:{cabecera}"
     assert hoja.page_setup.orientation == "landscape"
@@ -446,16 +450,14 @@ def test_flat_sheet_is_a_table_with_frozen_header_filters_and_print_setup(client
     assert isinstance(precio.value, (int, float)) and "#,##0.00" in precio.number_format
 
 
-def test_list_sheets_keep_their_total_fixed_above_the_header(client):
+def test_list_sheets_keep_their_total_above_the_header(client):
     _, sesion, _, _ = cerrada(client)
     wb = libro(excel(client, sesion))
     for nombre in ("Todos los activos", "Biomédicos", "No encontrados"):
         hoja = wb[nombre]
         cabecera = fila_de(hoja, "Código")
         assert fila_de(hoja, "Total") == cabecera - 1, nombre
-        assert hoja.freeze_panes is not None, nombre
-        congelada = int(re.sub(r"[A-Z]", "", hoja.freeze_panes))
-        assert congelada == cabecera + 1, nombre
+        assert hoja.freeze_panes is None, nombre  # sin paneles inmovilizados (2026-11-24)
         assert hoja.auto_filter.ref or hoja.tables, nombre
         # Nada después de la última fila de datos: el total ya no va al final.
         filas, _ = activos_de_hoja(hoja)
@@ -581,10 +583,14 @@ def test_every_sheet_carries_the_frozen_company_and_its_logo(client):
     # la empresa congelada y el pie «Página &P de &N»; ninguna, encabezado de impresión.
     for hoja in wb.worksheets:
         assert hoja["C2"].value == "Informe de activos", hoja.title
-        assert hoja["C3"].value == "Clínica & Ejemplo S.A.S.", hoja.title
-        assert hoja["E3"].value == "Corte 30/11/2026", hoja.title
-        assert hoja["C4"].value == "NIT 900.123.456-8", hoja.title
-        assert hoja["C5"].value == "Calle 10 # 5-20, Cartago", hoja.title
+        assert hoja["C3"].value == "Informe · Clínica & Ejemplo S.A.S. · corte 30/11/2026", (
+            hoja.title
+        )
+        # Empresa (C), Contacto (E) y Dirección (G o F) bajo sus rótulos (2026-11-24).
+        assert hoja["C4"].value == "Empresa", hoja.title
+        assert hoja["C5"].value == "Clínica & Ejemplo S.A.S.\nNIT 900.123.456-8", hoja.title
+        direccion = "F5" if hoja.title == "No encontrados" else "G5"
+        assert hoja[direccion].value == "Calle 10 # 5-20, Cartago", hoja.title
         assert hoja.HeaderFooter.oddFooter.left.text.strip() == "Generado con AssetControl"
         assert hoja.HeaderFooter.oddFooter.right.text.strip() == "Página &P de &N", hoja.title
         assert not hoja.HeaderFooter.oddHeader.left.text, hoja.title
@@ -959,7 +965,8 @@ def test_list_sheets_carry_the_frozen_block_not_the_current_company(client):
     wb = libro(excel(client, sesion))
     assert len(wb.worksheets) == len(LIBRO)
     for hoja in wb.worksheets:
-        assert hoja["C3"].value == EMPRESA_CON_LOGO["nombre"], hoja.title
+        linea = f"Informe · {EMPRESA_CON_LOGO['nombre']} · corte 30/11/2026"
+        assert hoja["C3"].value == linea, hoja.title
     with zipfile.ZipFile(io.BytesIO(excel(client, sesion).data)) as z:
         xml = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
     assert "Empresa Ajena" not in xml and "800.197.268" not in xml and "Nombre nuevo" not in xml

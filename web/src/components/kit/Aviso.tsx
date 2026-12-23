@@ -33,11 +33,16 @@ export type AvisoProps = Omit<ComponentProps<'div'>, 'title' | 'role'> & {
   icono?: ReactNode
   /** Fuerza el role (p. ej. `status` para un error que ya se ve sin interrumpir). */
   rol?: 'alert' | 'status'
+  /**
+   * Spec 022, T6 (req. 15): `false` lo deja sin role vivo (no se anuncia). Para un aviso que
+   * queda a la vista cuando el mismo resultado ya lo anuncia un aviso flotante (`toast`).
+   */
+  anunciar?: boolean
   children?: ReactNode
 }
 
-export function Aviso({ tono, titulo, accion, icono, rol, className, children, ...props }: AvisoProps) {
-  const role = rol ?? (tono === 'error' || tono === 'aviso' ? 'alert' : 'status')
+export function Aviso({ tono, titulo, accion, icono, rol, anunciar = true, className, children, ...props }: AvisoProps) {
+  const role = anunciar ? (rol ?? (tono === 'error' || tono === 'aviso' ? 'alert' : 'status')) : undefined
   return (
     <Alert
       data-kit="aviso"
@@ -57,7 +62,10 @@ export function Aviso({ tono, titulo, accion, icono, rol, className, children, .
         <AlertDescription className="min-w-0 text-foreground">
           <div className="text-cuerpo text-foreground">
             {children}
-            {accion && <div className={cn('flex flex-wrap gap-separacion', children ? 'mt-3' : 'mt-2')}>{accion}</div>}
+            {/* Spec 020, T7: ui/alert subraya todo <a>; un Boton que es enlace no se subraya. */}
+            {accion && (
+              <div className={cn('flex flex-wrap gap-separacion [&_a[data-kit=boton]]:no-underline', children ? 'mt-3' : 'mt-2')}>{accion}</div>
+            )}
           </div>
         </AlertDescription>
       )}

@@ -289,7 +289,7 @@ export default function Usuarios() {
           vacio={{
             icono: <IconoUsuarios />,
             titulo: 'Esta empresa aún no tiene usuarios',
-            descripcion: 'Su admin invita a las personas desde la aplicación de la clínica.',
+            descripcion: 'Su admin invita a las personas desde la aplicación de la empresa.',
           }}
           accionesFila={esMovil ? undefined : acciones}
           onAbrirFila={bloqueada ? undefined : abrirEdicion}
@@ -305,7 +305,7 @@ export default function Usuarios() {
     <div className="flex flex-col gap-6">
       <EncabezadoPagina
         titulo="Usuarios"
-        descripcion="Quién tiene acceso a cada empresa. Puedes corregir el nombre o el rol de alguien, definirle una contraseña temporal o desactivarlo sin borrar nada; los nuevos usuarios los invita el admin de la clínica."
+        descripcion="Quién tiene acceso a cada empresa. Puedes corregir el nombre o el rol de alguien, definirle una contraseña temporal o desactivarlo sin borrar nada; los nuevos usuarios los invita el admin de la empresa."
       />
       <Campo
         id="usuarios-empresa"

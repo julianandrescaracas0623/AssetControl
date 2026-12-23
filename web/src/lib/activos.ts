@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { ActivoTarjeta } from '@/components/app/AssetCard'
 import { api, ErrorApi, type Esquemas, type FiltrosExportacion } from '@/lib/api/cliente'
+import { esNoAplica } from '@/lib/format'
 import { useApiAutenticada } from '@/lib/sesion'
 
 // Activos desde la API (spec 004, T6): resolver por código, buscar, sugerir y dar de
@@ -80,6 +81,24 @@ export function useActivoPorCodigo(codigo: string | null) {
   })
 }
 
+export type CodigoParecido = Esquemas['CodigoParecido']
+
+/**
+ * Códigos parecidos al que no existe (spec 022, T14; req. 31–33): una sugerencia antes de
+ * ofrecer crear. Solo se pide con `habilitado` (el código ya se buscó y no está). Sin
+ * reintentos: si falla, la pantalla sigue como si no hubiera parecidos. Las filas no
+ * traen precio ni serial, para ningún rol.
+ */
+export function useCodigosParecidos(codigo: string, habilitado: boolean) {
+  const conToken = useApiAutenticada()
+  return useQuery({
+    queryKey: [...CLAVE_ACTIVOS, 'parecidos', codigo],
+    enabled: habilitado && codigo !== '',
+    retry: false,
+    queryFn: async () => (await conToken((t) => api.codigosParecidos(t, codigo))).parecidos,
+  })
+}
+
 export function useActivo(id: string | undefined) {
   const conToken = useApiAutenticada()
   return useQuery({
@@ -90,16 +109,32 @@ export function useActivo(id: string | undefined) {
   })
 }
 
+/**
+ * Buscar activos. `conservarAnterior` (sí, si no se dice) deja la consulta previa en
+ * pantalla mientras llega la nueva: el conteo de escritorio, el buscador global y
+ * «Copiar de un parecido» dependen de eso. La lista de Activos lo pide en falso para
+ * no pintar filas de otra clave (spec 021).
+ */
 export function useBuscarActivos(
-  params: { q?: string; estado?: Activo['estado']; ubicacion_id?: string; pagina?: number },
+  params: {
+    q?: string
+    estado?: Activo['estado']
+    ubicacion_id?: string
+    categoria_id?: string
+    orden?: 'codigo' | 'nombre' | 'precio'
+    dir?: 'asc' | 'desc'
+    pagina?: number
+  },
   activa = true,
+  opciones: { conservarAnterior?: boolean } = {},
 ) {
   const conToken = useApiAutenticada()
+  const conservarAnterior = opciones.conservarAnterior !== false
   return useQuery({
     queryKey: [...CLAVE_ACTIVOS, 'buscar', params],
     enabled: activa,
     retry: false,
-    placeholderData: (previo) => previo,
+    placeholderData: conservarAnterior ? (previo) => previo : undefined,
     queryFn: () => conToken((t) => api.buscarActivos(t, params)),
   })
 }
@@ -107,7 +142,7 @@ export function useBuscarActivos(
 /**
  * Exportar la lista (spec 015, T4): el servidor arma el Excel con los mismos filtros de
  * la lista (sin página) y decide quién puede (solo admin). Devuelve el archivo; quien
- * llama lo entrega con `guardarArchivo` (la misma descarga del informe, spec 009).
+ * llama lo entrega con `entregarConAviso` (descarga, o la hoja de Compartir en iPhone).
  */
 export function useExportarActivos() {
   const conToken = useApiAutenticada()
@@ -118,6 +153,9 @@ export function useExportarActivos() {
 
 export type CampoSugerido = 'nombre' | 'marca' | 'modelo' | 'subtipo'
 
+/** Spec 022, req. 6a: marca y modelo no sugieren «No aplica» (es NULL marcado en el alta). */
+const sinNoAplica = (valores: string[]) => valores.filter((v) => !esNoAplica(v))
+
 export function useSugerencias(campo: CampoSugerido, q: string, activa = true) {
   const conToken = useApiAutenticada()
   return useQuery({
@@ -126,6 +164,8 @@ export function useSugerencias(campo: CampoSugerido, q: string, activa = true) {
     retry: false,
     staleTime: 30_000,
     queryFn: async () => (await conToken((t) => api.sugerenciasActivos(t, campo, q))).valores,
+    // Filtro de presentación (P-022-1 = a): la caché guarda lo que dijo el servidor.
+    select: campo === 'marca' || campo === 'modelo' ? sinNoAplica : undefined,
   })
 }
 

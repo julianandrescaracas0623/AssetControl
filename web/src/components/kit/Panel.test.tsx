@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Boton } from './Boton'
 import { Panel } from './Panel'
+import { EVENTO_ABRIR_PANEL } from './primerError'
 
 // Spec 016, T3 (D1, D4): superficie blanca con título, acciones y pie; variante plegable.
 
@@ -64,6 +65,42 @@ describe('Panel', () => {
     expect(screen.getByText('Serial SN-4471')).toBeTruthy()
     // El botón vive dentro del encabezado: el lector lo oye como sección.
     expect(boton.closest('h2')).toBeTruthy()
+  })
+
+  // Spec 022, T1 (D5): con `montarCerrado` el cuerpo plegado sigue en el DOM, oculto, para
+  // que `irAlPrimerError` encuentre sus campos con error; el evento del kit lo abre.
+  it('plegable con montarCerrado: el cuerpo cerrado sigue en el DOM, oculto, y el evento lo abre', async () => {
+    render(
+      <Panel titulo="Más datos" plegable montarCerrado>
+        <p>Serial SN-4471</p>
+      </Panel>,
+    )
+    const boton = screen.getByRole('button', { name: 'Más datos' })
+    const cuerpo = document.getElementById(boton.getAttribute('aria-controls')!)!
+    expect(cuerpo.hidden).toBe(true)
+    expect(screen.getByText('Serial SN-4471')).toBeTruthy()
+    const alAbrir = vi.fn()
+    act(() => {
+      cuerpo.dispatchEvent(new CustomEvent(EVENTO_ABRIR_PANEL, { detail: { alAbrir } }))
+    })
+    expect(boton.getAttribute('aria-expanded')).toBe('true')
+    expect(cuerpo.hidden).toBe(false)
+    expect(alAbrir).toHaveBeenCalledTimes(1)
+    fireEvent.click(boton)
+    expect(cuerpo.hidden).toBe(true)
+  })
+
+  it('plegable sin montarCerrado ignora el evento de abrir', () => {
+    render(
+      <Panel titulo="Más datos" plegable>
+        <p>Serial SN-4471</p>
+      </Panel>,
+    )
+    const boton = screen.getByRole('button', { name: 'Más datos' })
+    act(() => {
+      boton.closest('[data-kit=panel]')!.dispatchEvent(new CustomEvent(EVENTO_ABRIR_PANEL, { detail: { alAbrir: () => {} }, bubbles: true }))
+    })
+    expect(boton.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('plegable abierto de entrada', () => {

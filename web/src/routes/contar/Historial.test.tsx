@@ -103,10 +103,9 @@ describe('historial (T7)', () => {
     const f = simularSesion('admin', catalogo.manejador)
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/admin/activos/000123'] })} />)
 
-    // Spec 016, T10 (Deuda T8 e): el título pasó al encabezado del Panel; la sección se
-    // busca por su región nombrada (antes, el padre del h2). Mismas aserciones.
+    // La ficha usa `Seccion` (región nombrada por su h2) en lugar de `Panel`: la sección se
+    // busca por su región nombrada. Mismas aserciones.
     const titulo = await screen.findByRole('heading', { level: 2, name: 'Historial' })
-    expect(titulo.closest('[data-panel=encabezado]')).toBeTruthy()
     const seccion = screen.getByRole('region', { name: 'Historial' })
     expect(seccion.contains(titulo)).toBe(true)
     expect(await within(seccion).findByText('$ 389.900,00 → $ 420.000,00')).toBeTruthy()
@@ -114,6 +113,15 @@ describe('historial (T7)', () => {
     expect(await within(seccion).findByText('Registrado con el sticker · $ 389.900,00')).toBeTruthy()
     await waitFor(() => expect(within(seccion).queryByRole('button', { name: 'Ver más' })).toBeNull())
     expect(f.mock.calls.some(([url]) => String(url) === `/api/activos/${SILLA}/historial?antes_de=9`)).toBe(true)
+  })
+
+  // Spec 025, T2 (req. 3).
+  it('un código que no existe dice que no está registrado en esta empresa', async () => {
+    simularAncho({ movil: true })
+    simularSesion('contador', catalogoDemo('contador').manejador)
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/contar/activo/000999/historial'] })} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })).toBeTruthy()
+    expect(document.body.textContent).toContain('El código 000999 no está registrado en esta empresa.')
   })
 
   it('un error del historial ofrece reintentar', async () => {

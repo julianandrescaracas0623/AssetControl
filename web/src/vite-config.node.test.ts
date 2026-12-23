@@ -32,7 +32,7 @@ describe('vite.config', () => {
     expect(c.server.host).toBe(true)
   })
 
-  it('el proxy reescribe la ruta de la cookie de refresh (clínica y plataforma)', () => {
+  it('el proxy reescribe la ruta de la cookie de refresh (empresa y plataforma)', () => {
     // Spec 017, T8: la cookie de plataforma sale con Path=/plataforma/auth; sin la
     // regla, el navegador no la manda a /api/plataforma/auth/refresh y recargar la
     // consola pierde la sesión.

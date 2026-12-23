@@ -569,12 +569,14 @@ def _hoja(p: Paquete, parte: str, estilos: Estilos, compartidas: list[str]) -> d
         "saltos_columna": len(_hijos(_hijo(raiz, "colBreaks"), "brk")),
     }
 
-    imagenes = []
+    objetos = []
     dibujo = _hijo(raiz, "drawing")
     if dibujo is not None:
         dparte = rels[_attr(dibujo, "id") or ""][1]
-        imagenes = _dibujo(p, dparte)
-    h["imagenes"] = imagenes
+        objetos = _dibujo(p, dparte)
+    # Imágenes (el logo) y formas (su marco, 2026-11-24) por separado.
+    h["imagenes"] = [o for o in objetos if o.get("objeto") != "forma"]
+    h["formas"] = [o for o in objetos if o.get("objeto") == "forma"]
     return h
 
 
@@ -596,6 +598,38 @@ def _png(datos: bytes) -> dict[str, Any]:
     return info
 
 
+def _forma(ancla: ET.Element, pos: Any) -> dict[str, Any]:
+    """Una forma (``xdr:sp``) del dibujo: el marco del logo (decisión 2026-11-24)."""
+    sp = _hijo(ancla, "sp")
+    sppr = _hijo(sp, "spPr")
+    xfrm = _hijo(sppr, "xfrm")
+    off, ext = _hijo(xfrm, "off"), _hijo(xfrm, "ext")
+    ln = _hijo(sppr, "ln")
+    color = _hijo(_hijo(ln, "solidFill"), "srgbClr")
+    nv = _hijo(_hijo(sp, "nvSpPr"), "cNvPr")
+    return {
+        "edit_as": ancla.get("editAs"),
+        "desde": pos(_hijo(ancla, "from")),
+        "hasta": pos(_hijo(ancla, "to")),
+        "xfrm": {
+            "x": int(off.get("x", 0)) if off is not None else None,
+            "y": int(off.get("y", 0)) if off is not None else None,
+            "cx": int(ext.get("cx", 0)) if ext is not None else None,
+            "cy": int(ext.get("cy", 0)) if ext is not None else None,
+        },
+        "geometria": _attr(_hijo(sppr, "prstGeom"), "prst"),
+        "sin_relleno": _hijo(sppr, "noFill") is not None,
+        "linea": {
+            "ancho": int(ln.get("w", 0)) if ln is not None else None,
+            "color": _attr(color, "val"),
+        },
+        "texto": "".join(t.text or "" for t in sp.iter() if _local(t.tag) == "t")
+        if sp is not None
+        else "",
+        "decorativa": nv is not None and b"decorative" in ET.tostring(nv),
+    }
+
+
 def _dibujo(p: Paquete, parte: str) -> list[dict[str, Any]]:
     raiz = p.xml(parte)
     rels = p.relaciones(parte)
@@ -603,10 +637,6 @@ def _dibujo(p: Paquete, parte: str) -> list[dict[str, Any]]:
     for ancla in raiz if raiz is not None else []:
         tipo = _local(ancla.tag)
         if tipo not in ("oneCellAnchor", "twoCellAnchor", "absoluteAnchor"):
-            continue
-        pic = _hijo(ancla, "pic")
-        if pic is None:
-            salida.append({"ancla": tipo, "objeto": "no-imagen"})
             continue
 
         def pos(el: ET.Element | None) -> dict[str, int] | None:
@@ -618,6 +648,11 @@ def _dibujo(p: Paquete, parte: str) -> list[dict[str, Any]]:
                 "fila": int(_hijo(el, "row").text or 0),  # type: ignore[union-attr]
                 "fila_off": int(_hijo(el, "rowOff").text or 0),  # type: ignore[union-attr]
             }
+
+        pic = _hijo(ancla, "pic")
+        if pic is None:
+            salida.append({"ancla": tipo, "objeto": "forma", **_forma(ancla, pos)})
+            continue
 
         ext = _hijo(ancla, "ext")
         nv = _hijo(_hijo(pic, "nvPicPr"), "cNvPr")
@@ -831,11 +866,11 @@ ROTULOS_FIJOS = frozenset(
 # Frases fijas con cifras: se versionan con las cifras ya sustituidas por marcadores.
 FRASES_CON_MARCADORES = frozenset(
     {
-        "{n} activo · encontrados {n} ({pct}) por {cop} · no encontrados {n} por {cop} · "
-        "tabla «Activos», lista para filtrar o hacer una tabla dinámica. "
-        "En cursiva y fondo ámbar: se encontró en otra ubicación.",
-        "{n} activo · encontrados {n} ({pct}) por {cop} · no encontrados {n} por {cop} · "
-        "En cursiva y fondo ámbar: se encontró en otra ubicación.",
+        # Nota de las listas (opción C, 2026-11-24): la segunda línea solo si hay
+        # discrepancias (``exportar._nota_de_lista``).
+        "{n} activos · {n} encontrados ({pct}) por {cop} · {n} no encontrados por {cop}\n"
+        "{n} discrepancias en amarillo: activos encontrados en una ubicación distinta de la "
+        "registrada.",
         "{n} activos no encontrados por {cop}.",
         "{n} activo",
         "{n} activos no encontrados",
@@ -1494,6 +1529,44 @@ def _resumen_estilo(e: dict[str, Any]) -> str:
     return "; ".join(partes).replace("|", "\\|")
 
 
+DECISIONES_ENCABEZADO = {
+    "encabezado_junto_al_logo": "Decisión del humano 2026-11-24: el bloque de las dos "
+    "exportaciones (activos e informe) pone el título junto al logo y debajo la línea "
+    "«Informe · empresa · exportado|corte fecha» (C3) con una línea fina gris. En la fila 4, "
+    "los rótulos «Empresa», «Contacto» y «Dirección»; en la fila 5, bajo cada uno, sus datos "
+    "(nombre y NIT; correo y teléfono; dirección) en celdas combinadas con ajuste de texto, "
+    "hasta el fin de la banda. Un dato ausente se omite y un grupo sin datos va sin rótulo. "
+    "Se quitan los rótulos «Exportado» y «Correo» de la plantilla. Alturas: fila 4 = 16 y "
+    "fila 5 = 30. El logo conserva el tamaño de su caja (`CajaLogo`, Q10) y, desde el "
+    "2026-11-25, va centrado en altura entre la banda y la línea azul, con un borde gris "
+    "medio (`9CA3AF`, 1 pt) de esquinas redondeadas (radio 30 px) a 3 px de la imagen, que "
+    "también lleva las esquinas redondeadas. Logo y borde van en una sola imagen PNG, "
+    "compuesta una vez con la caja de «Activos» y escalada a la caja de cada hoja (el libro "
+    "guarda una sola imagen); si Pillow no puede procesar el logo, va el original sin borde. "
+    "Lo cubren `utils_logo.comprobar_logo_con_borde` y sus pruebas. Ninguna hoja "
+    "inmoviliza paneles: Excel dibuja una línea en el corte que no se puede ocultar (al "
+    "imprimir, la cabecera se sigue repitiendo). Las huellas "
+    "`activos.json` e `informe.json` llevan las filas 1–5 de este diseño, con sus marcadores.",
+    "nota_de_lista": "Decisión del humano 2026-11-24 (opción C): la nota de «Todos los "
+    "activos» y de cada categoría da las cifras en la primera línea («N activos · n "
+    "encontrados (pct) por $ … · n no encontrados por $ …», con singular y plural) y, solo si "
+    "la hoja tiene discrepancias, una segunda con cuántas son: «N discrepancias en amarillo: "
+    "activos encontrados en una ubicación distinta de la registrada». Discrepancia = "
+    "ubicación esperada y «Encontrado en» llenas y distintas, la misma regla que pinta la fila "
+    "de ámbar. Se quita la frase de la tabla dinámica.",
+    "resumen_opcion_c": "Decisión del humano 2026-11-24 (opción C): el Resumen deja la "
+    "plantilla. Título junto al logo, sin combinar. Tarjetas 2 × 2 con fondo `F3F4F6` en "
+    "A:B y C:D (filas 7–12, 24 pt): Encontrado, No encontrado, Total registrado y % "
+    "encontrado, con rótulo, cifra (número COP o %) y unidades; bajo el %, una barra de "
+    "datos clásica de 0 a 1 en C12 (solo la barra, azul claro de los desgloses; la de Excel "
+    "2010 escribe fórmulas `xm:f`). Bordes blancos gruesos separan las tarjetas. Panel "
+    "«Sesión» en F7:J12 con borde fino: Nombre, Cerró, Cerrada, Moneda y Estado. La nota y "
+    "los avisos van a todo el ancho desde la fila 14, en un recuadro gris. Anchos propios "
+    "del Resumen para que las cifras quepan (A 24, B 26, C:D 25, E 3, F 22, G 18, H:I 12, "
+    "J 14).",
+}
+
+
 def generar_matriz(huellas: dict[str, dict[str, Any]]) -> str:
     """``matriz.md``: detalle por celda y cobertura XML, solo con marcadores."""
     lineas = [
@@ -1629,6 +1702,10 @@ def generar_matriz(huellas: dict[str, dict[str, Any]]) -> str:
         "## Libro del informe (T5)",
         "",
         *[f"- `{k}`: {v}" for k, v in DECISIONES_T5.items()],
+        "",
+        "## Encabezado junto al logo (decisión del humano 2026-11-24)",
+        "",
+        *[f"- `{k}`: {v}" for k, v in DECISIONES_ENCABEZADO.items()],
         "",
     ]
     return "\n".join(lineas)

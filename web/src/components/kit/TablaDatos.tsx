@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, FilterX, Search } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { formatEntero } from '@/lib/format'
@@ -18,6 +19,9 @@ import { ListaDatos } from './ListaDatos'
 // (aria-sort), fila que se abre con doble clic o Enter, menú por fila, paginación
 // «1–25 de N» y los estados cargando, vacío y error. Por debajo de md: lista de
 // tarjetas o tabla con desplazamiento y la primera columna fija.
+// Spec 021, C3 (req. 17): con `encabezadoFijo`, desde md la tabla no se sustituye por
+// los estados: los encabezados (orden y filtros) siguen montados y solo cambia el cuerpo
+// (filas fantasma, vacío o error). Sin la opción, todo sigue como antes.
 
 export type TipoColumna = 'texto' | 'codigo' | 'cifra'
 
@@ -36,6 +40,8 @@ export type ColumnaTabla<T> = {
   clase?: string
   /** El encabezado queda solo para el lector (columna de casillas o de acciones). */
   encabezadoOculto?: boolean
+  /** Control de filtro junto al título (el mismo sitio que la flecha de orden). */
+  filtro?: ReactNode
 }
 
 /**
@@ -110,8 +116,18 @@ export type TablaDatosProps<T> = {
    * lector dice «Silla ergonómica» y no todo el contenido de la fila.
    */
   nombrarFilas?: boolean
+  /**
+   * Desde md, los encabezados (con su orden y sus filtros) siguen montados al cargar, sin
+   * filas y con error: el esqueleto, el vacío y el error van dentro del cuerpo. Así un
+   * filtro del encabezado no se cierra ni pierde el foco al cambiar la consulta. Por
+   * debajo de md no cambia nada. Spec 021, C3: solo Activos la usa.
+   */
+  encabezadoFijo?: boolean
   className?: string
 }
+
+/** Lo que muestra el cuerpo de la tabla con `encabezadoFijo` cuando no hay filas que pintar. */
+type EstadoCuerpo = { tipo: 'cargando' } | { tipo: 'aviso'; contenido: ReactNode }
 
 const CELDA: Record<TipoColumna, string> = {
   texto: '',
@@ -149,22 +165,52 @@ export function TablaDatos<T>({
   movil: formaMovil = 'tarjetas',
   tarjeta,
   nombrarFilas = false,
+  encabezadoFijo = false,
   className,
 }: TablaDatosProps<T>) {
   const esMovil = useIsMobile()
   const idTabla = useId()
   const idNombre = nombrarFilas ? (fila: T) => `${idTabla}-${claveFila(fila)}` : undefined
   const minuscula = etiqueta.toLocaleLowerCase('es-CO')
+  const textoCargando = etiquetaCargando ?? `Cargando ${minuscula}`
+  const fijo = encabezadoFijo && !esMovil
+  const estaCargando = !error && (cargando || filas === undefined)
 
   let cuerpo: ReactNode
-  if (error) {
+  if (fijo) {
+    // Siempre la misma <Tabla>: React conserva <thead> y los filtros de la columna.
+    const estado: EstadoCuerpo | undefined = error
+      ? { tipo: 'aviso', contenido: <EstadoError {...error} /> }
+      : estaCargando
+        ? { tipo: 'cargando' }
+        : filas?.length === 0
+          ? { tipo: 'aviso', contenido: <EstadoVacio {...vacio} className="border-0 py-8" /> }
+          : undefined
+    cuerpo = (
+      <Tabla
+        etiqueta={etiqueta}
+        columnas={columnas}
+        filas={estado ? [] : (filas ?? [])}
+        claveFila={claveFila}
+        orden={orden}
+        onOrdenChange={onOrdenChange}
+        onAbrirFila={onAbrirFila}
+        ayudaAbrirFila={ayudaAbrirFila}
+        accionesFila={accionesFila}
+        pie={estado ? undefined : pie}
+        primeraFija={false}
+        idNombre={idNombre}
+        estado={estado}
+      />
+    )
+  } else if (error) {
     cuerpo = (
       <div className="p-4">
         <EstadoError {...error} />
       </div>
     )
   } else if (cargando || filas === undefined) {
-    cuerpo = <EstadoCargando etiqueta={etiquetaCargando ?? `Cargando ${minuscula}`} filas={6} className="gap-2 p-4" />
+    cuerpo = <EstadoCargando etiqueta={textoCargando} filas={6} className="gap-2 p-4" />
   } else if (filas.length === 0) {
     cuerpo = (
       <div className="p-4">
@@ -217,6 +263,13 @@ export function TablaDatos<T>({
     >
       {barra && <Barra barra={barra} />}
       {cuerpo}
+      {fijo && (
+        // Región viva siempre montada (un aviso que nace ya con texto no siempre se oye):
+        // dice «Cargando activos» mientras carga y queda vacía después.
+        <div role="status" aria-label={estaCargando ? textoCargando : undefined} className="sr-only">
+          {estaCargando ? textoCargando : null}
+        </div>
+      )}
       {paginacion && paginacion.total > 0 && !error && <Paginacion etiqueta={minuscula} {...paginacion} />}
     </div>
   )
@@ -245,7 +298,7 @@ function Barra({ barra }: { barra: BarraTabla }) {
         <div className="flex flex-wrap items-center gap-separacion">
           {filtros}
           {hayFiltros && onLimpiar && (
-            <Boton variante="fantasma" icono={<X />} onClick={onLimpiar}>
+            <Boton variante="fantasma" icono={<FilterX />} onClick={onLimpiar}>
               Limpiar filtros
             </Boton>
           )}
@@ -272,24 +325,27 @@ function Encabezado<T>({ columna, orden, onOrdenChange, fija }: { columna: Colum
         columna.clase,
       )}
     >
-      {ordenable ? (
-        <button
-          type="button"
-          onClick={() => onOrdenChange({ columna: columna.id, direccion: direccion === 'asc' ? 'desc' : 'asc' })}
-          className={cn(
-            '-mx-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
-            activa && 'text-foreground',
-            columna.tipo === 'cifra' && 'flex-row-reverse',
-          )}
-        >
-          {columna.encabezado}
-          <Icono aria-hidden="true" className={cn('size-3.5', !activa && 'opacity-60')} />
-        </button>
-      ) : columna.encabezadoOculto ? (
-        <span className="sr-only">{columna.encabezado}</span>
-      ) : (
-        columna.encabezado
-      )}
+      <span className={cn('inline-flex items-center gap-0.5', columna.tipo === 'cifra' && 'w-full justify-end')}>
+        {ordenable ? (
+          <button
+            type="button"
+            onClick={() => onOrdenChange({ columna: columna.id, direccion: direccion === 'asc' ? 'desc' : 'asc' })}
+            className={cn(
+              'inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
+              columna.tipo === 'cifra' && 'ml-auto justify-end',
+              activa && 'text-foreground',
+            )}
+          >
+            {columna.encabezado}
+            <Icono aria-hidden="true" className={cn('size-3.5', !activa && 'opacity-60')} />
+          </button>
+        ) : columna.encabezadoOculto || columna.filtro ? (
+          columna.encabezadoOculto ? <span className="sr-only">{columna.encabezado}</span> : null
+        ) : (
+          columna.encabezado
+        )}
+        {columna.filtro}
+      </span>
     </TableHead>
   )
 }
@@ -307,6 +363,7 @@ function Tabla<T>({
   pie,
   primeraFija,
   idNombre,
+  estado,
 }: {
   etiqueta: string
   columnas: readonly ColumnaTabla<T>[]
@@ -320,8 +377,11 @@ function Tabla<T>({
   pie?: readonly CeldaPie[]
   primeraFija: boolean
   idNombre?: (fila: T) => string
+  /** Solo con `encabezadoFijo`: el cuerpo muestra el esqueleto o un aviso (vacío, error). */
+  estado?: EstadoCuerpo
 }) {
   const nombre = columnas.find((c) => c.principal) ?? columnas[0]
+  const totalColumnas = columnas.length + (accionesFila ? 1 : 0)
   function dobleClic(fila: T, e: MouseEvent<HTMLTableRowElement>) {
     if (onAbrirFila && !desdeControl(e.target, e.currentTarget)) onAbrirFila(fila)
   }
@@ -336,7 +396,7 @@ function Tabla<T>({
     }
   }
   return (
-    <Table aria-label={etiqueta}>
+    <Table aria-label={etiqueta} aria-busy={estado?.tipo === 'cargando' ? true : undefined}>
       <TableHeader className="bg-muted">
         <TableRow className="hover:bg-transparent">
           {columnas.map((c, i) => (
@@ -350,6 +410,30 @@ function Tabla<T>({
         </TableRow>
       </TableHeader>
       <TableBody>
+        {estado?.tipo === 'cargando' &&
+          // Filas fantasma: sin texto y ocultas al lector; lo que se oye es la región
+          // «Cargando activos» de TablaDatos.
+          Array.from({ length: 6 }, (_, i) => (
+            <TableRow key={`fantasma-${i}`} aria-hidden="true" data-tabla="fantasma" className="h-fila hover:bg-transparent">
+              {columnas.map((c) => (
+                <TableCell key={c.id} className={cn('px-2 first:pl-4 md:px-3', c.clase)}>
+                  <Skeleton className={cn('h-3.5 rounded-sm motion-reduce:animate-none', c.tipo === 'cifra' ? 'ml-auto w-20' : c.principal ? 'w-40 max-w-full' : 'w-24 max-w-full')} />
+                </TableCell>
+              ))}
+              {accionesFila && (
+                <TableCell className="pr-4">
+                  <Skeleton className="ml-auto size-6 rounded-md motion-reduce:animate-none" />
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        {estado?.tipo === 'aviso' && (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={totalColumnas} className="p-4 whitespace-normal">
+              {estado.contenido}
+            </TableCell>
+          </TableRow>
+        )}
         {filas.map((fila) => (
           <TableRow
             key={claveFila(fila)}

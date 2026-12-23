@@ -21,6 +21,7 @@ import utils_xlsx_diseno as u_diseno
 from openpyxl import load_workbook
 from PIL import Image
 from pypdf import PdfReader
+from utils_logo import comprobar_logo_con_borde
 
 from app.conteo import exportar
 from app.conteo import exportar_estilo as est
@@ -350,10 +351,12 @@ def comprobar_libro_seguro(contenido: bytes, empresa: str, sesion: str) -> None:
     # (empresa en C3); el nombre de la sesión va como texto en las filas de contexto del
     # Resumen (Q7), que es la última hoja (Q6).
     for hoja in wb.worksheets:
-        assert hoja["C3"].value == empresa and hoja["C3"].data_type == "s", hoja.title
+        linea = hoja["C3"].value
+        assert linea.startswith("Informe · ") and empresa in linea, hoja.title
+        assert hoja["C3"].data_type == "s", hoja.title
     resumen = wb.worksheets[-1]
     assert resumen.title == "Resumen"
-    sesion_ref = f"B{FILA_CONTEXTO + 1}"
+    sesion_ref = "G8"  # panel «Sesión» del Resumen (opción C, 2026-11-24)
     assert resumen[sesion_ref].value == sesion and resumen[sesion_ref].data_type == "s"
     with zipfile.ZipFile(io.BytesIO(contenido)) as z:
         xml = "".join(z.read(n).decode() for n in z.namelist() if n.endswith((".xml", ".rels")))
@@ -420,7 +423,11 @@ def test_hostile_text_stays_text_in_every_sheet():
         assert wb[nombre]["A8"].value == HOSTIL and wb[nombre]["A8"].data_type == "s", nombre
     # NIT, teléfono, correo y dirección de la empresa (bloque de cada hoja) salen como texto
     # literal; ``comprobar_libro_seguro`` ya exige que no haya ``<f>`` ni hipervínculos.
-    contacto = {f"NIT {HOSTIL}", f"Tel. {EMPRESA_HOSTIL}", HOSTIL, EMPRESA_HOSTIL}
+    contacto = {
+        f"{EMPRESA_HOSTIL}\nNIT {HOSTIL}",
+        f"{HOSTIL}\nTel. {EMPRESA_HOSTIL}",
+        EMPRESA_HOSTIL,
+    }
     for hoja in wb.worksheets:
         textos = {
             c.value
@@ -429,6 +436,8 @@ def test_hostile_text_stays_text_in_every_sheet():
             if isinstance(c.value, str) and c.data_type == "s"
         }
         assert contacto <= textos, hoja.title
+        # El nombre de la empresa va dentro de la línea «Informe · … · corte …» (C3).
+        assert any(EMPRESA_HOSTIL in t for t in textos if t.startswith("Informe · ")), hoja.title
     # El título del libro (fila 26) lleva el nombre hostil escapado, nunca como código.
     core = u_diseno.extraer(contenido)["libro"]["propiedades"]["core"]
     assert core["title"] == f"Informe · {SESION_HOSTIL}"
@@ -476,7 +485,7 @@ HOJA_HUELLA = {
     "Por categoría": "Por categoría",
     "Resumen": "Resumen",
 }
-FILA_CONTEXTO = exportar.FILA_CONTEXTO_RESUMEN  # índice de xlsxwriter (0 = fila 1)
+FILA_NOTA = exportar.FILA_NOTA_RESUMEN  # índice de xlsxwriter (0 = fila 1)
 EMPRESA_DISENO = {
     "nombre": "Clínica Ficticia de Prueba S.A.S.",
     "direccion": "Calle Falsa 00 # 00-00, Ciudad Ficticia",
@@ -555,12 +564,12 @@ def _num_fila(ref: str) -> int:
 
 def _textos_del_bloque() -> dict:
     e = EMPRESA_DISENO
+    # Línea junto al logo (C3): «Informe · empresa · corte fecha» con la fecha de corte (B17).
     return {
-        "{empresa.nombre}": e["nombre"],
-        "Corte {fecha}": "Corte 30/11/2026",  # fecha de corte de la sesión (B17)
-        "NIT {empresa.nit}": f"NIT {e['nit']}",
-        "Tel. {empresa.telefono}": f"Tel. {e['telefono']}",
-        "{empresa.correo}": e["correo"],
+        "Informe · {empresa.nombre} · corte {fecha}": f"Informe · {e['nombre']} · corte 30/11/2026",
+        # Empresa, Contacto y Dirección (filas 4 y 5), cada grupo con sus dos líneas.
+        "{empresa.nombre}\nNIT {empresa.nit}": f"{e['nombre']}\nNIT {e['nit']}",
+        "{empresa.correo}\nTel. {empresa.telefono}": f"{e['correo']}\nTel. {e['telefono']}",
         "{empresa.direccion}": e["direccion"],
     }
 
@@ -611,11 +620,10 @@ def comprobar_imagen_de_hoja(hoja: dict, esp: dict) -> None:
     dentro de la caja de la plantilla."""
     (img_esp,) = esp["imagenes"]
     (img,) = hoja["imagenes"]
-    assert (img["ancla"], img["edit_as"]) == ("twoCellAnchor", "oneCell")
-    assert u_diseno.comparar(img_esp["desde"], img["desde"], "desde") == []
-    assert (img["xfrm"]["x"], img["xfrm"]["y"]) == (img_esp["xfrm"]["x"], img_esp["xfrm"]["y"])
-    caja, cx, cy = img_esp["ext"], img["xfrm"]["cx"], img["xfrm"]["cy"]
-    assert (cx == caja["cx"] and cy <= caja["cy"]) or (cy == caja["cy"] and cx <= caja["cx"])
+    # La caja de la plantilla (Q10); el logo, con su borde y centrado (2026-11-24/25).
+    desde, ext = img_esp["desde"], img_esp["ext"]
+    caja = est.CajaLogo(desde["col_off"], desde["fila_off"], ext["cx"], ext["cy"])
+    comprobar_logo_con_borde(img, caja, _png_logo(), 600, 240)
     for k in ("descr", "titulo", "oculta", "decorativa", "estirar", "geometria"):
         assert img[k] == img_esp[k], k
 
@@ -633,15 +641,14 @@ def comprobar_lista(gen: dict, nombre: str, cuerpo: dict[str, str | None], filas
     assert u_diseno.comparar(pagina, hoja["pagina"], f"{nombre}.pagina") == []
     assert hoja["pagina"]["encabezado_pie"] == {"oddFooter": est.PIE}  # sin encabezado (B5)
     assert hoja["pagina"]["papel"] is None  # L3
-    # Vista: congelado bajo la cabecera, sin cuadrícula; Q11: sin la selección de edición
-    # (la hoja activa del libro es de T5).
+    # Vista: sin paneles inmovilizados (2026-11-24) ni cuadrícula; Q11: sin la selección de
+    # edición (la hoja activa del libro es de T5).
     vista_esp = {k: v for k, v in esp["vista"].items() if k not in ("seleccion",)}
     vista_esp["tab_seleccionada"] = hoja["vista"]["tab_seleccionada"]
     vista_gen = {k: v for k, v in hoja["vista"].items() if k != "seleccion"}
     assert u_diseno.comparar(vista_esp, vista_gen, f"{nombre}.vista") == []
-    assert hoja["vista"]["seleccion"] == [
-        {"panel": "bottomLeft", "celda_activa": None, "rango": None}
-    ]
+    assert hoja["vista"]["panel"] is None
+    assert hoja["vista"]["seleccion"] == []  # Excel abre en A1
 
     ultima = 9 + len(filas)  # última fila escrita (1-based): cabecera 9, datos desde 10
     area = esp["impresion"]["area"].split("!")[1]
@@ -718,10 +725,11 @@ def _filas_todos(detalle) -> list[list]:
 def test_todos_los_activos_replica_la_huella():
     gen = _generar_informe()
     filas = _filas_todos(_detalle_diseno())
+    # Opción C (2026-11-24): cifras y, como hay una discrepancia (la lámpara, esperada en
+    # Bodega y encontrada en el Box 2), la segunda línea en singular.
     nota = (
-        "2 activos · encontrados 1 (50 %) por $ 1.390.000,50 · no encontrados 1 por "
-        "$ 389.900,00 · tabla «Activos», lista para filtrar o hacer una tabla dinámica. "
-        f"{exportar.LEYENDA}"
+        "2 activos · 1 encontrado (50 %) por $ 1.390.000,50 · 1 no encontrado por "
+        f"$ 389.900,00\n{exportar.DISCREPANCIAS_UNA}"
     )
     comprobar_lista(
         gen,
@@ -745,6 +753,27 @@ def test_todos_los_activos_replica_la_huella():
     assert regla_esp["formulas"] == [FORMULAS["Todos los activos"]]
 
 
+def test_la_linea_de_discrepancias_solo_sale_si_las_hay_y_dice_cuantas():
+    """Opción C (2026-11-24): sin discrepancias, solo las cifras; con una, en singular; con
+    varias, su número. Discrepancia = esperada y encontrada llenas y distintas (la misma
+    regla que pinta el ámbar); un no encontrado nunca lo es."""
+    doc = exportar.documento(INFORME, _detalle_diseno())
+    (otra,) = [a for a in doc.detalle if exportar.es_discrepancia(a)]
+    misma = dataclasses.replace(otra, encontrada=otra.ubicacion)
+    sin_ver = dataclasses.replace(otra, encontrada=None, encontrado=False)
+    cifras = doc.totales
+    base = exportar._resumen_de_lista(cifras)
+    assert exportar._nota_de_lista(cifras, [misma, sin_ver]) == base
+    assert exportar._nota_de_lista(cifras, [otra, misma]) == f"{base}\n{exportar.DISCREPANCIAS_UNA}"
+    varias = exportar._nota_de_lista(cifras, [otra] * 3 + [misma])
+    assert varias == f"{base}\n" + exportar.DISCREPANCIAS_VARIAS.format(n="3")
+    assert varias.endswith(
+        "3 discrepancias en amarillo: activos encontrados en una ubicación "
+        "distinta de la registrada."
+    )
+    assert "tabla dinámica" not in base
+
+
 @pytest.mark.parametrize("nombre", ["Electrónica", "Mobiliario"])
 def test_hoja_por_categoria_replica_la_huella(nombre):
     gen = _generar_informe()
@@ -752,13 +781,19 @@ def test_hoja_por_categoria_replica_la_huella(nombre):
     filas = [f[:2] + f[3:] for f in _filas_todos(detalle)]
     cifras = next(c for c in INFORME["desglose"]["categorias"] if c["etiqueta"] == nombre)
     pct = exportar.porcentaje(cifras["unidades_encontrado"], cifras["unidades_registrado"])
+    encontrados, no_encontrados = cifras["unidades_encontrado"], cifras["unidades_no_encontrado"]
     nota = (
-        f"{exportar._activos(cifras['unidades_registrado'])} · encontrados "
-        f"{cifras['unidades_encontrado']} ({pct}) por "
-        f"{exportar.formato_cop(Decimal(cifras['total_encontrado']))} · no encontrados "
-        f"{cifras['unidades_no_encontrado']} por "
-        f"{exportar.formato_cop(Decimal(cifras['total_no_encontrado']))} · {exportar.LEYENDA}"
+        f"{exportar._activos(cifras['unidades_registrado'])} · {encontrados} "
+        f"{'encontrado' if encontrados == 1 else 'encontrados'} ({pct}) por "
+        f"{exportar.formato_cop(Decimal(cifras['total_encontrado']))} · {no_encontrados} "
+        f"{'no encontrado' if no_encontrados == 1 else 'no encontrados'} por "
+        f"{exportar.formato_cop(Decimal(cifras['total_no_encontrado']))}"
     )
+    # La segunda línea solo si la categoría tiene discrepancias (la lámpara es Electrónica).
+    if any(exportar.es_discrepancia(a) for a in exportar.documento(INFORME, detalle).detalle):
+        nota += f"\n{exportar.DISCREPANCIAS_UNA}"
+    else:
+        assert nombre == "Mobiliario"
     comprobar_lista(
         gen,
         nombre,
@@ -964,6 +999,28 @@ def _valor_numerico(celda: dict) -> Decimal:
     return Decimal(str(celda["valor"]))
 
 
+# Fila 5 del encabezado (2026-11-24): Empresa, Contacto y Dirección combinadas hasta el fin
+# de la banda de cada hoja.
+BLOQUE_COMBINADAS = {
+    "Por ubicación": ["C5:D5", "E5:F5", "G5:H5"],
+    "Por categoría": ["C5:D5", "E5:F5", "G5:H5"],
+    "Resumen": ["C5:D5", "E5:F5", "G5:J5"],
+}
+# Resumen, opción C (2026-11-24): tarjetas 2 × 2 (A:B y C:D, filas 7–12), panel de la
+# sesión (título F7:J7 y valores G8:J12) y la nota (y los avisos) en A:J desde la fila 14.
+RESUMEN_COMBINADAS = [
+    *[
+        f"{c}{f}:{d}{f}"
+        for f in range(7, 13)
+        for c, d in (("A", "B"), ("C", "D"))
+        if (c, f) != ("C", 12)
+    ],
+    # C12 (la barra del %) va sin combinar: la barra mide lo mismo en Excel y LibreOffice.
+    "F7:J7",
+    *[f"G{f}:J{f}" for f in range(8, 13)],
+]
+
+
 def comprobar_hoja_corta(hoja: dict, esp: dict, nombre: str, combinadas: list[str]) -> None:
     """Lo común de «Por ubicación», «Por categoría» y Resumen: pestaña, columnas, página
     1 × 1 (Q12: igual que la plantilla), pie sin encabezado, sin congelar, sin tabla ni
@@ -996,7 +1053,7 @@ def comprobar_desglose(gen: dict, nombre: str, filas: list[list], total: list) -
     Total con el de la fila 9 (fondo ``DBEAFE``); barras de datos en F y H hasta la última
     fila; cada cifra, la de ``cierre.informe`` exacta."""
     hoja, esp = gen["hojas"][nombre], _esperada_informe(nombre)
-    comprobar_hoja_corta(hoja, esp, nombre, [])
+    comprobar_hoja_corta(hoja, esp, nombre, BLOQUE_COMBINADAS[nombre])
     n = len(filas)
     fila_total = 8 + n  # 1-based: cabecera 7, datos desde 8
     area = esp["impresion"]["area"].split("!")[1]
@@ -1137,97 +1194,105 @@ def test_un_decimal_de_mas_de_16_cifras_se_rechaza_en_vez_de_redondearse():
     assert _valor_numerico(celda) == Decimal("12345678901234.56")
 
 
-def _textos_contexto(doc_informe: dict, detalle: bool = True, vigente: bool = False) -> list:
-    doc = exportar.documento(doc_informe)
-    filas = [
-        ["Sesión", doc.sesion],
-        ["Cerró", doc.cerrada_por, "Cerrada", doc.cerrada_en],
-        ["Moneda", "COP"],
-        ["Estado", "Informe congelado"],
-        [exportar.NOTA],
-    ]
+def _notas(doc_informe: dict, detalle: bool = True, vigente: bool = False) -> list[str]:
+    """La nota de cifras congeladas y los avisos que apliquen, en orden (Resumen)."""
+    del doc_informe
+    notas = [exportar.NOTA]
     if not detalle:
-        filas.append([exportar.SIN_DETALLE])
+        notas.append(exportar.SIN_DETALLE)
     if vigente:
-        filas.append([exportar.EMPRESA_VIGENTE])
-    return filas
+        notas.append(exportar.EMPRESA_VIGENTE)
+    return notas
 
 
-def comprobar_resumen(gen: dict, informe: dict, contexto: list[list]) -> None:
-    """El Resumen contra la huella: filas 1–8 (bloque y tarjetas) iguales a la plantilla con
-    las cifras de ``totales``; nada en la fila 9; desde la 10, las filas de contexto (Q7) con
-    el estilo de la nota de lista; sin la lista duplicada ni su regla (Q7)."""
+def comprobar_resumen(gen: dict, informe: dict, notas: list[str]) -> None:
+    """El Resumen, opción C (decisión del humano 2026-11-24), contra la huella regenerada:
+    mismas celdas, estilos, alturas y combinadas; tarjetas 2 × 2 con las cifras exactas de
+    ``totales`` como números (COP y %), la barra del % en C12, el panel de la sesión en
+    F7:J12 y la nota y los avisos ``notas`` en A:J desde la fila 14; ningún texto es fórmula."""
     hoja, esp = gen["hojas"]["Resumen"], _esperada_informe("Resumen")
-    # Q7: A10:J10 es de la lista omitida; queda el título combinado C2:D2.
-    assert esp["combinadas"] == ["A10:J10", "C2:D2"]
-    comprobar_hoja_corta(hoja, esp, "Resumen", ["C2:D2"])
-    ultima = FILA_CONTEXTO + len(contexto)  # 1-based
-    area = esp["impresion"]["area"].split("!")[1]
-    assert hoja["impresion"]["area"].split("!")[1] == re.sub(r"\d+$", str(ultima), area)
-    # Q7: sin la regla de la lista duplicada (A13:J13).
-    assert [r["rango"] for r in esp["formato_condicional"]] == ["A13:J13"]
-    assert hoja["formato_condicional"] == []
-
-    # Alturas: filas 1–8 de la plantilla; las de contexto, la altura por defecto (plan 11b).
-    filas_esp = {k: f for k, f in esp["filas"].items() if int(k) <= 8}
-    defecto = {"alto": None, "alto_propio": False, "oculta": False, "nivel": 0}
-    filas_esp.update(
-        {
-            str(k): {**defecto, "contraida": False, "estilo": None}
-            for k in range(FILA_CONTEXTO + 1, ultima + 1)
-        }
+    combinadas = sorted(
+        [*BLOQUE_COMBINADAS["Resumen"], *RESUMEN_COMBINADAS]
+        + [f"A{FILA_NOTA + 1 + i}:J{FILA_NOTA + 1 + i}" for i in range(len(notas))]
     )
-    assert u_diseno.comparar(filas_esp, hoja["filas"], "Resumen.filas") == []
+    comprobar_hoja_corta(hoja, esp, "Resumen", combinadas)
+    ultima = FILA_NOTA + len(notas)  # 1-based
+    assert hoja["impresion"]["area"].split("!")[1] == f"$A$1:$J${ultima}"
+
+    # Alturas: las de la huella hasta la nota; cada nota, la suya (según su largo).
+    filas_esp = {k: f for k, f in esp["filas"].items() if int(k) <= FILA_NOTA}
+    filas_gen = {k: f for k, f in hoja["filas"].items() if int(k) <= FILA_NOTA}
+    assert u_diseno.comparar(filas_esp, filas_gen, "Resumen.filas") == []
+    for i, texto in enumerate(notas):
+        assert hoja["filas"][str(FILA_NOTA + 1 + i)]["alto"] == exportar._alto_nota(texto)
+
+    # Barra del % (C12): de 0 a 1, solo la barra, azul claro de los desgloses.
+    (regla,) = hoja["formato_condicional"]
+    assert regla["rango"] == "C12"
+    assert [c["valor"] for c in regla["barra"]["cfvo"]] == ["0", "1"]
 
     t = informe["totales"]
-    tarjetas = {
-        "A7": Decimal(t["encontrado"]),
-        "C7": Decimal(t["no_encontrado"]),
-        "E7": Decimal(t["registrado"]),
-        "G7": exportar.fraccion_encontrada(t["unidades_encontrado"], t["unidades_registrado"]),
+    pct = exportar.fraccion_encontrada(t["unidades_encontrado"], t["unidades_registrado"])
+    numeros = {
+        "A8": Decimal(t["encontrado"]),
+        "C8": Decimal(t["no_encontrado"]),
+        "A11": Decimal(t["registrado"]),
+        "C11": pct,
+        "C12": pct,
     }
+    doc = exportar.documento(informe)
     textos = {
         **_textos_del_bloque(),
-        "A8": exportar._unidades(t["unidades_encontrado"]),
-        "C8": exportar._unidades(t["unidades_no_encontrado"]),
-        "E8": exportar._unidades(t["unidades_registrado"]),
+        "A7": "Encontrado",
+        "C7": "No encontrado",
+        "A10": "Total registrado",
+        "C10": "% encontrado",
+        "A9": exportar._unidades(t["unidades_encontrado"]),
+        "C9": exportar._unidades(t["unidades_no_encontrado"]),
+        "A12": exportar._unidades(t["unidades_registrado"]),
+        "F7": "Sesión",
+        "F8": "Nombre",
+        "G8": doc.sesion or None,
+        "F9": "Cerró",
+        "G9": doc.cerrada_por or None,
+        "F10": "Cerrada",
+        "G10": doc.cerrada_en or None,
+        "F11": "Moneda",
+        "G11": "COP",
+        "F12": "Estado",
+        "G12": "Informe congelado",
     }
-    esp_fijas = {r: c for r, c in esp["celdas"].items() if _num_fila(r) <= 8}
-    gen_fijas = {r: c for r, c in hoja["celdas"].items() if _num_fila(r) <= 8}
-    assert sorted(gen_fijas) == sorted(esp_fijas)
-    for ref, celda in esp_fijas.items():
-        g = gen_fijas[ref]
+    textos.update({f"A{FILA_NOTA + 1 + i}": texto for i, texto in enumerate(notas)})
+    esp_celdas = {r: c for r, c in esp["celdas"].items() if _num_fila(r) <= FILA_NOTA + 1}
+    gen_celdas = {r: c for r, c in hoja["celdas"].items() if _num_fila(r) <= FILA_NOTA + 1}
+    assert sorted(gen_celdas) == sorted(esp_celdas)
+    for ref, celda in esp_celdas.items():
+        g = gen_celdas[ref]
         assert u_diseno.comparar(celda["estilo"], g["estilo"], f"Resumen!{ref}") == []
-        if ref in tarjetas:
-            assert _valor_numerico(g) == tarjetas[ref], ref
+        if ref in numeros:
+            assert _valor_numerico(g) == numeros[ref], ref
             continue
         valor = textos.get(ref, textos.get(celda["valor"], celda["valor"]))
         if valor is None:
             assert g["tipo"] == "vacia", (ref, g["valor"])
         else:
             assert (g["tipo"], g["valor"]) == ("s", valor), ref
-
-    # Filas de contexto (Q7): texto siempre como texto, con el estilo de la nota de lista.
-    nota = _esperada_informe("Todos los activos")["celdas"]["A7"]["estilo"]
-    resto = {r: c for r, c in hoja["celdas"].items() if _num_fila(r) > 8}
-    esperadas = {
-        f"{u_diseno.col_letra(c + 1)}{FILA_CONTEXTO + 1 + i}": v
-        for i, fila in enumerate(contexto)
-        for c, v in enumerate(fila)
-    }
-    assert sorted(resto) == sorted(esperadas)
-    for ref, valor in esperadas.items():
-        assert (resto[ref]["tipo"], resto[ref]["valor"]) == ("s", valor), ref
-        assert u_diseno.comparar(nota, resto[ref]["estilo"], ref) == []
+    # Avisos (después de la nota): mismo estilo que la nota, uno por fila.
+    nota_estilo = esp["celdas"][f"A{FILA_NOTA + 1}"]["estilo"]
+    for i, texto in enumerate(notas[1:], start=1):
+        celda = hoja["celdas"][f"A{FILA_NOTA + 1 + i}"]
+        assert (celda["tipo"], celda["valor"]) == ("s", texto)
+        assert u_diseno.comparar(nota_estilo, celda["estilo"], texto[:20]) == []
+    assert not any(_num_fila(r) > ultima for r in hoja["celdas"])
     comprobar_imagen_de_hoja(hoja, esp)
 
 
 def test_resumen_replica_la_huella_con_tarjetas_y_filas_de_contexto():
     informe = _informe_diseno()
     gen = _generar_informe(informe)
-    comprobar_resumen(gen, informe, _textos_contexto(informe))
+    comprobar_resumen(gen, informe, _notas(informe))
     # «Cerrada» es la hora del cierre en Colombia, como en el PDF (no «hoy»).
-    assert gen["hojas"]["Resumen"]["celdas"]["D11"]["valor"] == "14/11/2026, 5:58 p. m."
+    assert gen["hojas"]["Resumen"]["celdas"]["G10"]["valor"] == "14/11/2026, 5:58 p. m."
 
 
 def test_resumen_de_sesion_antigua_avisa_sin_detalle_y_empresa_vigente():
@@ -1239,7 +1304,7 @@ def test_resumen_de_sesion_antigua_avisa_sin_detalle_y_empresa_vigente():
     informe["empresa"]["vigente"] = True
     gen = _generar_informe(informe, detalle=[])
     assert gen["libro"]["hojas"] == ["Por ubicación", "No encontrados", "Por categoría", "Resumen"]
-    comprobar_resumen(gen, informe, _textos_contexto(informe, detalle=False, vigente=True))
+    comprobar_resumen(gen, informe, _notas(informe, detalle=False, vigente=True))
     for nombre, dimension in (("Por ubicación", "ubicaciones"), ("Por categoría", "categorias")):
         filas, total = _desglose_esperado(informe, dimension)
         comprobar_desglose(gen, nombre, filas, total)
@@ -1262,9 +1327,10 @@ def test_corte_es_la_fecha_de_corte_congelada_no_la_de_hoy():
     gen = _generar_informe(informe)
     hoy = date.today().strftime("%d/%m/%Y")
     for nombre, hoja in gen["hojas"].items():
-        assert hoja["celdas"]["E3"]["valor"] == "Corte 31/01/2025", nombre
-        assert hoy not in hoja["celdas"]["E3"]["valor"], nombre
-        assert "14/11/2026" not in hoja["celdas"]["E3"]["valor"], nombre
+        linea = hoja["celdas"]["C3"]["valor"]
+        assert linea.endswith("· corte 31/01/2025"), nombre
+        assert hoy not in linea, nombre
+        assert "14/11/2026" not in linea, nombre
 
 
 def test_el_libro_sigue_el_orden_de_la_plantilla_y_abre_en_la_primera_hoja():

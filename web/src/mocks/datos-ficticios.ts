@@ -1,4 +1,4 @@
-// Datos FICTICIOS de las maquetas (spec 001b). No son datos de ninguna clínica
+// Datos FICTICIOS de las maquetas (spec 001b). No son datos de ninguna empresa
 // real: "Clínica Demo", personas y cifras inventadas. Las cifras agregadas
 // simulan lo que entregará el servidor (constitución: el servidor calcula) y
 // cuadran entre sí como exige R9: cada desglose suma las tres cifras.

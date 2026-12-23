@@ -224,7 +224,7 @@ export default function Componentes() {
             opciones={CATEGORIAS}
             valor={categoria}
             onValorChange={setCategoria}
-            ayuda="Lista cerrada de la clínica."
+            ayuda="Lista cerrada de la empresa."
           />
           <Campo id="g-cargando" etiqueta="Ubicación" tipo="seleccion" cargando opciones={[]} placeholder="Elige una ubicación" />
           <Campo id="g-deshabilitado" etiqueta="Serial" tipo="codigo" disabled defaultValue="SN-4471" />

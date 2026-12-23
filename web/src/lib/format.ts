@@ -24,3 +24,24 @@ export function formatEntero(n: number): string {
 
 /** "1 unidad", "2 unidades", "1.250 unidades". */
 export const formatUnidades = (n: number) => `${formatEntero(n)} ${n === 1 ? 'unidad' : 'unidades'}`
+
+/**
+ * Spec 022 (D1): texto de interfaz de un dato que no aplica (marca, modelo o serial). En la
+ * base es NULL: este texto nunca se envía al servidor.
+ */
+export const NO_APLICA = 'No aplica'
+
+const normalizar = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+
+/**
+ * Spec 022, req. 6a (P-022-1 = a): ¿el texto entero es «No aplica»? Sin distinguir
+ * mayúsculas, tildes ni espacios. «No aplica a garantía» no lo es. Solo presentación: sirve
+ * para no sugerir lo que se escribió a mano antes de la spec; los datos no cambian.
+ */
+export const esNoAplica = (texto: string) => normalizar(texto) === normalizar(NO_APLICA)

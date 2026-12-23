@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Esquemas } from '@/lib/api/cliente'
 import { routes } from '@/router'
 import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json } from '@/test/sesion'
 
 import { errorDeAlta, errorDeFicha, errorDeLogo, filtrarEmpresas, nombreRepetido, validarAlta } from './api'
@@ -37,7 +38,7 @@ function empresa(n: number, extra: Partial<Empresa> = {}): Empresa {
 }
 
 const LISTA = [
-  empresa(1, { nombre: 'Biotecnología Dental', tiene_logo: true }),
+  empresa(1, { nombre: 'Odontología Sonrisa', tiene_logo: true }),
   empresa(2, { nombre: 'Sonrisas del Valle', activa: false }),
   empresa(3, { nombre: 'Odonto Norte', n_admins_activos: 0, n_membresias_activas: 1 }),
 ]
@@ -90,6 +91,8 @@ describe('lista de empresas (CU-05; R21)', () => {
     await h1('Empresas')
     expect(router.state.location.pathname).toBe('/plataforma/empresas')
     expect(screen.getByRole('link', { name: 'Empresas' }).getAttribute('aria-current')).toBe('page')
+    // Spec 025 (req. 6): la consola habla de empresas, no de clínicas.
+    expect(screen.getByText(/^Las empresas que usan AssetControl./)).toBeTruthy()
   })
 
   it('muestra nombre, estado, fecha, conteos y logo; marca «Sin admin activo»', async () => {
@@ -97,7 +100,7 @@ describe('lista de empresas (CU-05; R21)', () => {
     const tabla = await screen.findByRole('table', { name: 'Empresas' })
     const filas = within(tabla).getAllByRole('row').slice(1)
     expect(filas).toHaveLength(3)
-    expect(within(filas[0]).getByText('Biotecnología Dental')).toBeTruthy()
+    expect(within(filas[0]).getByText('Odontología Sonrisa')).toBeTruthy()
     expect(within(filas[0]).getByText('Activa')).toBeTruthy()
     expect(within(filas[0]).getByText('Sí')).toBeTruthy()
     expect(within(filas[1]).getByText('Desactivada')).toBeTruthy()
@@ -119,7 +122,7 @@ describe('lista de empresas (CU-05; R21)', () => {
   it('filtra por nombre al escribir, sin pedir al servidor', async () => {
     const { f } = abrir('/plataforma/empresas')
     await screen.findByRole('table', { name: 'Empresas' })
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar empresa por nombre' }), { target: { value: 'sonri' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar empresa por nombre' }), { target: { value: 'valle' } })
     const filas = within(screen.getByRole('table', { name: 'Empresas' })).getAllByRole('row').slice(1)
     expect(filas).toHaveLength(1)
     expect(within(filas[0]).getByText('Sonrisas del Valle')).toBeTruthy()
@@ -148,6 +151,8 @@ describe('lista de empresas (CU-05; R21)', () => {
   it('vacía: «Aún no hay empresas. Crea la primera.» con «Nueva empresa»', async () => {
     abrir('/plataforma/empresas', { empresas: [] })
     expect(await screen.findByText('Aún no hay empresas. Crea la primera.')).toBeTruthy()
+    // Spec 025, D1.
+    expect(screen.getByText('Cada empresa se crea con su primer admin.')).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Nueva empresa' }).length).toBeGreaterThan(0)
   })
 
@@ -170,7 +175,7 @@ describe('lista de empresas (CU-05; R21)', () => {
     abrir('/plataforma/empresas', { modulos: [EMPRESAS_MOD] })
     await screen.findByRole('table', { name: 'Empresas' })
     // Sin el módulo Usuarios en el servidor no hay enlace muerto.
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Acciones de Biotecnología Dental' }), { button: 0, ctrlKey: false })
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Acciones de Odontología Sonrisa' }), { button: 0, ctrlKey: false })
     const menu = await screen.findByRole('menu')
     expect(within(menu).queryByRole('menuitem', { name: 'Ver usuarios' })).toBeNull()
     expect(within(menu).getByRole('menuitem', { name: 'Desactivar' })).toBeTruthy()
@@ -183,7 +188,7 @@ describe('lista de empresas (CU-05; R21)', () => {
       extra: (url) => (url === `/api/plataforma/empresas/${id}/usuarios` ? json(200, { usuarios: [] }) : undefined),
     })
     await screen.findByRole('table', { name: 'Empresas' })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Acciones de Biotecnología Dental' }), { button: 0, ctrlKey: false })
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Acciones de Odontología Sonrisa' }), { button: 0, ctrlKey: false })
     const enlace = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Ver usuarios' })
     expect(enlace.getAttribute('href')).toBe(`/plataforma/usuarios?empresa=${id}`)
     fireEvent.click(enlace)
@@ -204,9 +209,9 @@ describe('desactivar y reactivar (CU-06; R22, R40)', () => {
 
   it('desactivar pide confirmación con el nombre y el efecto, y no envía si se cancela', async () => {
     const { f } = abrir('/plataforma/empresas')
-    const dialogo = await elegir('Biotecnología Dental', 'Desactivar')
-    expect(within(dialogo).getByRole('heading', { name: '¿Desactivar Biotecnología Dental?' })).toBeTruthy()
-    expect(dialogo.textContent).toContain('Los usuarios de Biotecnología Dental no podrán entrar. No se borra nada.')
+    const dialogo = await elegir('Odontología Sonrisa', 'Desactivar')
+    expect(within(dialogo).getByRole('heading', { name: '¿Desactivar Odontología Sonrisa?' })).toBeTruthy()
+    expect(dialogo.textContent).toContain('Los usuarios de Odontología Sonrisa no podrán entrar. No se borra nada.')
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(f.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(false)
@@ -228,13 +233,13 @@ describe('desactivar y reactivar (CU-06; R22, R40)', () => {
         return undefined
       },
     })
-    const dialogo = await elegir('Biotecnología Dental', 'Desactivar')
+    const dialogo = await elegir('Odontología Sonrisa', 'Desactivar')
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Sí, desactivar' }))
     await waitFor(() => expect(llamadas(f, `/api/plataforma/empresas/${id}`, 'PATCH')).toHaveLength(1))
     const [, init] = llamadas(f, `/api/plataforma/empresas/${id}`, 'PATCH')[0]
     expect(cuerpo(init)).toEqual({ activa: false })
     expect(new Headers((init as RequestInit).headers).get('Authorization')).toBe('Bearer jwt.plataforma')
-    const fila = (await screen.findByText('Biotecnología Dental')).closest('tr')!
+    const fila = (await screen.findByText('Odontología Sonrisa')).closest('tr')!
     await waitFor(() => expect(within(fila).getByText('Desactivada')).toBeTruthy())
   })
 
@@ -256,10 +261,10 @@ describe('desactivar y reactivar (CU-06; R22, R40)', () => {
       extra: (url, init) =>
         url === `/api/plataforma/empresas/${id}` && init.method === 'PATCH' ? errorApi(404, 'no_encontrado', 'La empresa no existe.') : undefined,
     })
-    const dialogo = await elegir('Biotecnología Dental', 'Desactivar')
+    const dialogo = await elegir('Odontología Sonrisa', 'Desactivar')
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Sí, desactivar' }))
     expect(await screen.findByText('La empresa no existe.')).toBeTruthy()
-    const fila = screen.getByText('Biotecnología Dental').closest('tr')!
+    const fila = screen.getByText('Odontología Sonrisa').closest('tr')!
     expect(within(fila).getByText('Activa')).toBeTruthy()
   })
 })
@@ -302,6 +307,9 @@ describe('nueva empresa: un solo formulario (CU-03, CU-04; R16–R20, R39, R46)'
     fireEvent.click(screen.getByRole('link', { name: 'Nueva empresa' }))
     await h1('Nueva empresa')
     expect(router.state.location.pathname).toBe('/plataforma/empresas/nueva')
+    // Spec 025 (req. 6).
+    expect(screen.getByText('La empresa, su logo si lo tienes y su primer admin, en un solo paso.')).toBeTruthy()
+    expect(screen.getByText('Salen en los informes de la empresa. Su admin podrá cambiarlos después.')).toBeTruthy()
     // C1c: no hay asistente.
     expect(screen.queryByText(/Paso \d de 2/)).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
@@ -357,6 +365,8 @@ describe('nueva empresa: un solo formulario (CU-03, CU-04; R16–R20, R39, R46)'
     fireEvent.click(screen.getByRole('button', { name: 'Crear empresa' }))
     expect(await screen.findByText('Escribe el nombre de la empresa (máximo 120 caracteres).')).toBeTruthy()
     expect(screen.getByText('Escribe el nombre del primer admin (máximo 120 caracteres).')).toBeTruthy()
+    // Spec 025 (req. 5): el correo de ejemplo es de una empresa.
+    expect(screen.getByText('Escribe un correo válido para el primer admin, como nombre@empresa.com.')).toBeTruthy()
     expect(screen.getByText('La contraseña debe tener entre 10 y 128 caracteres.')).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(campo(/^Nombre o razón social/)))
     expect(llamadas(f, '/api/plataforma/empresas', 'POST')).toHaveLength(0)
@@ -378,7 +388,7 @@ describe('nueva empresa: un solo formulario (CU-03, CU-04; R16–R20, R39, R46)'
     abrir('/plataforma/empresas/nueva')
     await h1('Nueva empresa')
     await waitFor(() => expect(screen.queryByText(/Ya existe una empresa con ese nombre/)).toBeNull())
-    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: '  biotecnología dental ' } })
+    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: '  odontología sonrisa ' } })
     expect(await screen.findByText(/Ya existe una empresa con ese nombre/)).toBeTruthy()
   })
 
@@ -750,7 +760,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
   const EMPRESA = LISTA[0]
   const URL_FICHA = `/api/plataforma/empresas/${EMPRESA.id}/ficha`
   const URL_LOGO = `/api/plataforma/empresas/${EMPRESA.id}/logo`
-  const VIGENTE = { nombre: 'Biotecnología Dental', direccion: 'Cra 4 # 12-30, Cartago', nit: '900.123.456-8', telefono: '606 211 0000', correo: 'hola@bio.test', tiene_logo: true }
+  const VIGENTE = { nombre: 'Odontología Sonrisa', direccion: 'Cra 4 # 12-30, Cartago', nit: '900.123.456-8', telefono: '606 211 0000', correo: 'hola@bio.test', tiene_logo: true }
 
   async function abrirEditar({ ficha = VIGENTE as unknown, extra }: { ficha?: unknown; extra?: Manejador } = {}) {
     const ctx = abrir('/plataforma/empresas', {
@@ -822,12 +832,14 @@ describe('editar empresa (CU-12; R41–R44)', () => {
   it('carga la ficha vigente con el token y deja «Guardar cambios» deshabilitado sin cambios (R41)', async () => {
     const { f, dialogo } = await abrirEditar()
     expect(within(dialogo).getByRole('heading', { name: 'Editar empresa' })).toBeTruthy()
-    expect(await within(dialogo).findByDisplayValue('Biotecnología Dental')).toBeTruthy()
+    expect(await within(dialogo).findByDisplayValue('Odontología Sonrisa')).toBeTruthy()
     expect(enDialogo(dialogo, /^Dirección/).value).toBe(VIGENTE.direccion)
     expect(enDialogo(dialogo, /^NIT/).value).toBe(VIGENTE.nit)
     expect(enDialogo(dialogo, /^Teléfono/).value).toBe(VIGENTE.telefono)
     expect(enDialogo(dialogo, /^Correo de la empresa/).value).toBe(VIGENTE.correo)
     expect(guardar(dialogo).disabled).toBe(true)
+    // Spec 025 (req. 6).
+    expect(within(dialogo).getByText(/^Salen en los próximos informes de la empresa./)).toBeTruthy()
     const [, init] = llamadas(f, URL_FICHA)[0]
     expect(new Headers((init as RequestInit).headers).get('Authorization')).toBe('Bearer jwt.plataforma')
     // Bloque del logo: tiene logo, se reemplaza.
@@ -839,6 +851,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
   it('sin logo: «Sin logo» y «Subir logo»', async () => {
     const { dialogo } = await abrirEditar({ ficha: { ...VIGENTE, tiene_logo: false } })
     expect(await within(dialogo).findByText('Sin logo')).toBeTruthy()
+    expect(within(dialogo).getByText('Sale arriba a la izquierda en los informes de la empresa.')).toBeTruthy()
     expect(within(dialogo).getByRole('button', { name: 'Subir logo' })).toBeTruthy()
   })
 
@@ -854,7 +867,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
     expect(within(dialogo).getByRole('status', { name: 'Cargando los datos de la empresa' })).toBeTruthy()
     expect(await within(dialogo).findByText('No se pudieron cargar los datos de la empresa')).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Reintentar' }))
-    expect(await within(dialogo).findByDisplayValue('Biotecnología Dental')).toBeTruthy()
+    expect(await within(dialogo).findByDisplayValue('Odontología Sonrisa')).toBeTruthy()
   })
 
   it('409 empresa_sin_datos: explica que los completa su admin y no muestra el formulario', async () => {
@@ -864,33 +877,33 @@ describe('editar empresa (CU-12; R41–R44)', () => {
   })
 
   it('guarda con PUT de las cinco claves (vacío quita el opcional) y refresca la lista (R42, Q-E1)', async () => {
-    const nueva = { ...VIGENTE, nombre: 'Biotecnología Dental S.A.S.', telefono: null }
+    const nueva = { ...VIGENTE, nombre: 'Odontología Sonrisa S.A.S.', telefono: null }
     const { f, dialogo } = await abrirEditar({
       extra: (url, init) => (url === URL_FICHA && init.method === 'PUT' ? json(200, nueva) : undefined),
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     const listasAntes = llamadas(f, '/api/plataforma/empresas?estado=todas').length
-    fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: 'Biotecnología Dental S.A.S.' } })
+    fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: 'Odontología Sonrisa S.A.S.' } })
     fireEvent.change(enDialogo(dialogo, /^Teléfono/), { target: { value: '' } })
     expect(guardar(dialogo).disabled).toBe(false)
     fireEvent.click(guardar(dialogo))
     await waitFor(() => expect(llamadas(f, URL_FICHA, 'PUT')).toHaveLength(1))
     const [, init] = llamadas(f, URL_FICHA, 'PUT')[0]
     expect(cuerpo(init)).toEqual({
-      nombre: 'Biotecnología Dental S.A.S.',
+      nombre: 'Odontología Sonrisa S.A.S.',
       direccion: VIGENTE.direccion,
       nit: VIGENTE.nit,
       telefono: null,
       correo: VIGENTE.correo,
     })
-    expect(await screen.findByText('Cambios guardados en Biotecnología Dental S.A.S.')).toBeTruthy()
+    expect(await screen.findByText('Cambios guardados en Odontología Sonrisa S.A.S.')).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(llamadas(f, '/api/plataforma/empresas?estado=todas').length).toBeGreaterThan(listasAntes))
   })
 
   it('valida en el campo antes de enviar y lleva el foco al que falla', async () => {
     const { f, dialogo } = await abrirEditar()
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     fireEvent.change(enDialogo(dialogo, /^NIT/), { target: { value: '900123456-1' } })
     fireEvent.click(guardar(dialogo))
     expect(await within(dialogo).findByText('El NIT no es válido: revisa los números y el dígito de verificación.')).toBeTruthy()
@@ -905,7 +918,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
           ? json(422, { error: { code: 'campo_invalido', message: 'El correo del servidor no es válido.', request_id: 'x', campo: 'correo' } })
           : undefined,
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     fireEvent.change(enDialogo(dialogo, /^Correo de la empresa/), { target: { value: 'otro@bio.test' } })
     fireEvent.click(guardar(dialogo))
     expect(await within(dialogo).findByText('El correo del servidor no es válido.')).toBeTruthy()
@@ -917,7 +930,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
     const { dialogo } = await abrirEditar({
       extra: (url, init) => (url === URL_FICHA && init.method === 'PUT' ? errorApi(503, 'servicio_no_disponible') : undefined),
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     fireEvent.change(enDialogo(dialogo, /^Dirección/), { target: { value: 'Calle 1, Cartago' } })
     fireEvent.click(guardar(dialogo))
     expect(await within(dialogo).findByText(/El servicio no está disponible/)).toBeTruthy()
@@ -928,11 +941,11 @@ describe('editar empresa (CU-12; R41–R44)', () => {
     const { f, dialogo } = await abrirEditar({
       extra: (url, init) => (url === URL_LOGO && init.method === 'POST' ? json(201, { logo: { id: 'x' } }) : undefined),
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     elegirLogoEditar(png('nuevo.png'))
     expect(within(dialogo).getByRole('img', { name: 'Vista previa del logo' })).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Reemplazar logo' }))
-    expect(await screen.findByText('Logo de Biotecnología Dental reemplazado')).toBeTruthy()
+    expect(await screen.findByText('Logo de Odontología Sonrisa reemplazado')).toBeTruthy()
     const [, init] = llamadas(f, URL_LOGO, 'POST')[0]
     const form = formLogo(init)
     expect([...form.keys()].sort()).toEqual(['archivo', 'logo_id'])
@@ -950,7 +963,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
     const { dialogo } = await abrirEditar({
       extra: (url, init) => (url === URL_LOGO && init.method === 'POST' ? errorApi(status, code) : undefined),
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     elegirLogoEditar(png())
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Reemplazar logo' }))
     const aviso = await within(dialogo).findByRole('alert')
@@ -968,11 +981,11 @@ describe('editar empresa (CU-12; R41–R44)', () => {
         return intentos === 1 ? errorApi(503, 'servicio_no_disponible') : json(201, { logo: { id: 'x' } })
       },
     })
-    await within(dialogo).findByDisplayValue('Biotecnología Dental')
+    await within(dialogo).findByDisplayValue('Odontología Sonrisa')
     elegirLogoEditar(png())
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Reemplazar logo' }))
     fireEvent.click(await within(dialogo).findByRole('button', { name: 'Reintentar' }))
-    expect(await screen.findByText('Logo de Biotecnología Dental reemplazado')).toBeTruthy()
+    expect(await screen.findByText('Logo de Odontología Sonrisa reemplazado')).toBeTruthy()
     const ids = llamadas(f, URL_LOGO, 'POST').map(([, i]) => formLogo(i).get('logo_id'))
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(ids[1])
@@ -981,7 +994,7 @@ describe('editar empresa (CU-12; R41–R44)', () => {
 
 describe('reglas del módulo (api.ts)', () => {
   it('filtrarEmpresas y nombreRepetido ignoran mayúsculas y espacios', () => {
-    expect(filtrarEmpresas(LISTA, '  ODONTO ', 'todas').map((e) => e.nombre)).toEqual(['Odonto Norte'])
+    expect(filtrarEmpresas(LISTA, '  NORTE ', 'todas').map((e) => e.nombre)).toEqual(['Odonto Norte'])
     expect(filtrarEmpresas(LISTA, '', 'activas')).toHaveLength(2)
     expect(nombreRepetido(LISTA, 'sonrisas del valle')).toBe(true)
     expect(nombreRepetido(LISTA, 'Sonrisas')).toBe(false)
@@ -1016,5 +1029,144 @@ describe('reglas del módulo (api.ts)', () => {
     })
     // Un campo que no es de la ficha (p. ej. del admin) no se pinta en un campo inexistente.
     expect(errorDeFicha(new ErrorApi(422, 'campo_invalido', 'x', undefined, { error: { campo: 'admin.email' } })).tipo).toBe('general')
+  })
+})
+
+// Spec 022, T3 (req. 3, D5): Nueva empresa y Editar empresa (con `CamposFicha`) van al primer
+// campo con error en el orden visual al intentar guardar (desplazan y ponen el foco), también
+// con el campo que señala el servidor. Escribir no mueve el foco. Sin la espera real de 700 ms
+// (`scrollend` emitido a mano).
+describe('consola, empresas: ir al primer error (022-T3)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const pulsar = (boton: HTMLElement) => {
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+  const crear = () => pulsar(screen.getByRole('button', { name: 'Crear empresa' }))
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`nueva empresa, ${pantalla}: vacía va al nombre; con la ficha llena, al nombre del admin`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      const { f } = abrir('/plataforma/empresas/nueva')
+      await h1('Nueva empresa')
+      crear()
+      await vigilar.enfocado(campo(/^Nombre o razón social/), { reducido })
+
+      fireEvent.change(campo(/^Nombre o razón social/), { target: { value: 'Clínica Nueva' } })
+      fireEvent.change(campo(/^Dirección/), { target: { value: 'Calle 5 # 10-20, Cartago' } })
+      crear()
+      await vigilar.enfocado(campo(/^Nombre\*?$/), { reducido })
+      expect(llamadas(f, '/api/plataforma/empresas', 'POST')).toHaveLength(0)
+    })
+  }
+
+  it('nueva empresa: sigue el orden visual de la ficha (Dirección vacía antes que el NIT mal)', async () => {
+    abrir('/plataforma/empresas/nueva')
+    await h1('Nueva empresa')
+    llenarPaso1()
+    fireEvent.change(campo(/^Dirección/), { target: { value: '' } })
+    fireEvent.change(campo(/^NIT/), { target: { value: '900123456-1' } })
+    crear()
+    await vigilar.enfocado(campo(/^Dirección/))
+    expect(campo(/^NIT/).getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('nueva empresa: 409 email_en_uso lleva al correo del admin', async () => {
+    abrir('/plataforma/empresas/nueva', {
+      extra: (url, init) =>
+        url === '/api/plataforma/empresas' && init.method === 'POST'
+          ? errorApi(409, 'email_en_uso', 'Ese correo ya está en uso. Usa otro correo para el primer admin.')
+          : undefined,
+    })
+    await h1('Nueva empresa')
+    llenarPaso1()
+    crear()
+    expect(await screen.findByText('Ese correo ya está en uso. Usa otro correo para el primer admin.')).toBeTruthy()
+    await vigilar.enfocado(campo(/^Correo\*?$/))
+  })
+
+  it('nueva empresa: escribir en un campo con error no mueve el foco', async () => {
+    abrir('/plataforma/empresas/nueva')
+    await h1('Nueva empresa')
+    crear()
+    await vigilar.enfocado(campo(/^Nombre o razón social/))
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: 'C' } })
+    fireEvent.change(campo(/^Nombre o razón social/), { target: { value: '' } })
+    expect(document.activeElement).toBe(campo(/^Nombre o razón social/))
+    expect(vigilar.desplazados.length).toBe(antes)
+  })
+
+  describe('editar empresa', () => {
+    const EMPRESA = LISTA[0]
+    const URL_FICHA = `/api/plataforma/empresas/${EMPRESA.id}/ficha`
+    const VIGENTE = { nombre: 'Odontología Sonrisa', direccion: 'Cra 4 # 12-30, Cartago', nit: '900.123.456-8', telefono: '606 211 0000', correo: 'hola@bio.test', tiene_logo: true }
+
+    async function abrirEditar(extra?: Manejador) {
+      abrir('/plataforma/empresas', {
+        extra: async (url, init) => {
+          const propia = await extra?.(url, init)
+          if (propia) return propia
+          if (url === URL_FICHA && (init.method ?? 'GET') === 'GET') return json(200, VIGENTE)
+          return undefined
+        },
+      })
+      fireEvent.pointerDown(await screen.findByRole('button', { name: `Acciones de ${EMPRESA.nombre}` }), { button: 0, ctrlKey: false })
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }))
+      const dialogo = await screen.findByRole('dialog')
+      await within(dialogo).findByDisplayValue('Odontología Sonrisa')
+      return dialogo
+    }
+    const enDialogo = (dialogo: HTMLElement, nombre: RegExp) => within(dialogo).getByRole('textbox', { name: nombre }) as HTMLInputElement
+    const guardar = (dialogo: HTMLElement) => pulsar(within(dialogo).getByRole('button', { name: 'Guardar cambios' }))
+
+    for (const [pantalla, movil, reducido] of [
+      ['computador (1440 px), desplazamiento suave', false, false],
+      ['teléfono (375 px), movimiento reducido', true, true],
+    ] as const) {
+      it(`${pantalla}: con el nombre vacío y el NIT mal va al nombre; con solo el NIT mal, al NIT`, async () => {
+        simularAncho({ movil, movimientoReducido: reducido })
+        const dialogo = await abrirEditar()
+        fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: ' ' } })
+        fireEvent.change(enDialogo(dialogo, /^NIT/), { target: { value: '900123456-1' } })
+        guardar(dialogo)
+        await vigilar.enfocado(enDialogo(dialogo, /^Nombre o razón social/), { reducido })
+
+        fireEvent.change(enDialogo(dialogo, /^Nombre o razón social/), { target: { value: 'Odontología Sonrisa' } })
+        guardar(dialogo)
+        await vigilar.enfocado(enDialogo(dialogo, /^NIT/), { reducido })
+      })
+    }
+
+    it('422 del servidor con campo lleva a ese campo (correo)', async () => {
+      const dialogo = await abrirEditar((url, init) =>
+        url === URL_FICHA && init.method === 'PUT'
+          ? json(422, { error: { code: 'campo_invalido', message: 'El correo del servidor no es válido.', request_id: 'x', campo: 'correo' } })
+          : undefined,
+      )
+      fireEvent.change(enDialogo(dialogo, /^Correo de la empresa/), { target: { value: 'otro@bio.test' } })
+      guardar(dialogo)
+      expect(await within(dialogo).findByText('El correo del servidor no es válido.')).toBeTruthy()
+      await vigilar.enfocado(enDialogo(dialogo, /^Correo de la empresa/))
+    })
+
+    it('escribir en un campo con error no mueve el foco', async () => {
+      const dialogo = await abrirEditar()
+      fireEvent.change(enDialogo(dialogo, /^Dirección/), { target: { value: '' } })
+      guardar(dialogo)
+      await vigilar.enfocado(enDialogo(dialogo, /^Dirección/))
+      const antes = vigilar.desplazados.length
+      fireEvent.change(enDialogo(dialogo, /^Dirección/), { target: { value: 'C' } })
+      expect(document.activeElement).toBe(enDialogo(dialogo, /^Dirección/))
+      expect(vigilar.desplazados.length).toBe(antes)
+    })
   })
 })

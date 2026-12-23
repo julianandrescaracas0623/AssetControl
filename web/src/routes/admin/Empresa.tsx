@@ -2,7 +2,7 @@ import { Building2, ImageOff, ImageUp, Save, Trash2 } from 'lucide-react'
 import { type FormEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { Aviso, Boton, Campo, Confirmar, EncabezadoPagina, Esqueleto, Estado, MarcoImagen, Panel } from '@/components/kit'
+import { Aviso, Boton, Campo, Confirmar, EncabezadoPagina, Esqueleto, Estado, MarcoImagen, Panel, useIrAlPrimerError } from '@/components/kit'
 import { ErrorApi, mensajeDeError } from '@/lib/api/cliente'
 import {
   type CampoEmpresa,
@@ -25,6 +25,8 @@ import {
 // El logo se ve en la caja fija de MarcoImagen `logo` (160 × 64 px, object-contain, fondo
 // neutro): uno enorme o diminuto ocupa la misma caja sin deformarse. Solo presentación: el
 // servidor valida el NIT y procesa la imagen (sin metadatos); el límite de subida no cambia.
+// Spec 022, T2 (D5): al guardar con errores (de la web o el campo que señala el servidor),
+// la pantalla va al primero en el orden visual (`useIrAlPrimerError` del kit).
 
 const CAMPOS: { campo: CampoEmpresa; etiqueta: string; obligatorio?: boolean; ayuda?: string; tipo?: string; modo?: 'tel' | 'email' | 'numeric' | 'text' }[] = [
   { campo: 'nombre', etiqueta: 'Nombre o razón social', obligatorio: true },
@@ -51,13 +53,16 @@ function Formulario({ empresa }: { empresa: Empresa }) {
   const errorServidor = guardar.error instanceof ErrorApi ? guardar.error : null
   const campoServidor = (errorServidor?.cuerpo as { error?: { campo?: CampoEmpresa } } | undefined)?.error?.campo
   const errorGeneral = guardar.isError && !campoServidor ? mensajeDeError(guardar.error) : null
+  const formulario = useRef<HTMLFormElement>(null)
+  const [intento, setIntento] = useState(0)
+  useIrAlPrimerError(formulario, intento)
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     const { errores: nuevos, cuerpo } = validarEmpresa(datos)
     setErrores(nuevos)
     if (!cuerpo) {
-      document.getElementById(`empresa-${Object.keys(nuevos)[0]}`)?.focus()
+      setIntento((n) => n + 1)
       return
     }
     guardar.mutate(cuerpo, {
@@ -65,11 +70,12 @@ function Formulario({ empresa }: { empresa: Empresa }) {
         setDatos(valores(guardada))
         toast.success('Datos de la empresa guardados')
       },
+      onError: () => setIntento((n) => n + 1),
     })
   }
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={alEnviar} noValidate>
+    <form ref={formulario} className="flex flex-col gap-5" onSubmit={alEnviar} noValidate>
       {errorGeneral && <Aviso tono="error" titulo={errorGeneral} />}
       <div className="grid gap-4 sm:grid-cols-2">
         {CAMPOS.map(({ campo, etiqueta, obligatorio, ayuda, tipo, modo }) => {

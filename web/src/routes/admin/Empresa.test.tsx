@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Empresa } from '@/lib/api/cliente'
 import { routes } from '@/router'
+import { simularAncho } from '@/test/matchMedia'
+import { enfocarOtro, vigilarDesplazamiento } from '@/test/primerError'
 import { errorApi, json, type Manejador, simularSesion } from '@/test/sesion'
 
 // Spec 013, T6 (R1, R2, R10): Ajustes → Empresa. Datos con validación (NIT con dígito),
@@ -168,4 +170,70 @@ describe('/admin/empresa', () => {
     expect(pedidas()).toBe(antes + 1)
     expect(screen.queryByText('No se pudieron cargar los datos de la empresa')).toBeNull()
   }, 20_000)
+})
+
+// Spec 022, T2 (req. 3, D5): al guardar, la pantalla va al primer campo con error en el
+// orden visual (desplaza y pone el foco), también con el campo que señala el servidor.
+// Escribir no mueve el foco. Sin la espera real de 700 ms (`scrollend` emitido a mano).
+describe('/admin/empresa: ir al primer error (022-T2)', () => {
+  let vigilar: ReturnType<typeof vigilarDesplazamiento>
+  beforeEach(() => {
+    vigilar = vigilarDesplazamiento()
+  })
+  afterEach(() => vigilar.restaurar())
+
+  const guardar = () => {
+    const boton = screen.getByRole('button', { name: 'Guardar datos' })
+    enfocarOtro(boton)
+    fireEvent.click(boton)
+  }
+
+  for (const [pantalla, movil, reducido] of [
+    ['computador (1440 px), desplazamiento suave', false, false],
+    ['teléfono (375 px), movimiento reducido', true, true],
+  ] as const) {
+    it(`${pantalla}: con nombre y dirección vacíos va al nombre; con solo el NIT mal, al NIT`, async () => {
+      simularAncho({ movil, movimientoReducido: reducido })
+      const f = abrir(api().manejador)
+      await waitFor(() => expect(campo(/Nombre o razón social/).value).toBe('Clínica sintética'))
+      fireEvent.change(campo(/Nombre o razón social/), { target: { value: ' ' } })
+      fireEvent.change(campo(/NIT/), { target: { value: '900123456-1' } })
+      guardar()
+      await vigilar.enfocado(campo(/Nombre o razón social/), { reducido })
+
+      fireEvent.change(campo(/Nombre o razón social/), { target: { value: 'Clínica sintética' } })
+      fireEvent.change(campo(/Dirección/), { target: { value: 'Calle 10 # 5-20' } })
+      guardar()
+      await vigilar.enfocado(campo(/NIT/), { reducido })
+      expect(f.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
+    })
+  }
+
+  it('el campo que señala el servidor recibe el foco', async () => {
+    const base = api({ direccion: 'Calle 1', completa: true })
+    abrir((url, init) => {
+      if (url === '/api/empresa' && init.method === 'PUT') {
+        return json(400, {
+          error: { code: 'solicitud_invalida', message: 'x', request_id: '00000000-0000-4000-8000-00000000e002', campo: 'correo' },
+        })
+      }
+      return base.manejador(url, init)
+    })
+    await waitFor(() => expect(campo(/Dirección/).value).toBe('Calle 1'))
+    guardar()
+    expect(await screen.findByText('El correo no es válido.')).toBeTruthy()
+    await vigilar.enfocado(campo(/Correo/))
+  })
+
+  it('escribir en un campo con error no mueve el foco', async () => {
+    abrir(api().manejador)
+    await waitFor(() => expect(campo(/Nombre o razón social/).value).toBe('Clínica sintética'))
+    guardar()
+    await vigilar.enfocado(campo(/Dirección/))
+    const antes = vigilar.desplazados.length
+    fireEvent.change(campo(/Dirección/), { target: { value: 'C' } })
+    fireEvent.change(campo(/Dirección/), { target: { value: '' } })
+    expect(document.activeElement).toBe(campo(/Dirección/))
+    expect(vigilar.desplazados.length).toBe(antes)
+  })
 })
