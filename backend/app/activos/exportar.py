@@ -33,6 +33,7 @@ import io
 from collections.abc import Sequence
 from datetime import date, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activos.models import Activo
@@ -121,6 +122,11 @@ def a_excel(
     estilos = est.Estilos(libro)
     hoja = libro.add_worksheet(HOJA)
 
+    # El catálogo se lee una vez y se retiene hasta terminar: la sesión guarda los objetos
+    # con referencias débiles, así que sin estas listas cada ``session.get`` de ``_valores``
+    # volvería a la base (2 o 3 consultas por activo) y la descarga vencería su plazo.
+    catalogo = (list(session.scalars(select(Categoria))), list(session.scalars(select(Ubicacion))))
+
     cabecera = PLANTILLA.fila_cabecera
     ultima_fila = cabecera + len(activos)
     est.preparar_hoja(hoja, PLANTILLA, ultima_fila)
@@ -136,6 +142,7 @@ def a_excel(
             list(zip(_valores(session, a), PLANTILLA.estilos_datos, strict=True)),
             PLANTILLA.alto_datos,
         )
+    del catalogo
     hoja.autofilter(cabecera, 0, ultima_fila, len(COLUMNAS) - 1)
     libro.close()
     return salida.getvalue()
