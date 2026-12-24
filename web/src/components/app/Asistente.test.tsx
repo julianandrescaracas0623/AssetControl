@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
-import type { Nota, RespuestaAsistente } from '@/lib/asistente'
+import type { Nota, PropuestaCambio, RespuestaAsistente } from '@/lib/asistente'
 import { routes } from '@/router'
 import { catalogoDemo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
@@ -185,7 +185,7 @@ describe('Asistente', () => {
 
   it('un cambio solo se aplica al pulsar «Confirmar», tal como lo muestra la tarjeta', async () => {
     const activo = catalogoDemo('admin').activos[0]!
-    const cambio = { tipo: 'cambio', titulo: `Enviar a reparación ${activo.nombre} (${activo.codigo})`, detalle: ['Ubicación: Box 1'], peligro: false, peticion: { accion: 'estado', activo_id: activo.id, version: activo.row_version, cuerpo: { estado: 'en_reparacion' } } } as const
+    const cambio: PropuestaCambio = { tipo: 'cambio', titulo: `Enviar a reparación ${activo.nombre} (${activo.codigo})`, detalle: ['Ubicación: Box 1'], peligro: false, peticion: { accion: 'estado', activo_id: activo.id, version: activo.row_version, cuerpo: { estado: 'en_reparacion' } } }
     const { cuerpos } = abrir([{ texto: 'Revisa y pulsa «Confirmar».', propuesta: cambio, gesto: 'listo', activos: [] }])
     const panel = await abrirPanel()
     escribir(panel, 'pasa a reparación el primero')
@@ -199,7 +199,7 @@ describe('Asistente', () => {
   })
 
   it('una baja se confirma con el botón de peligro', async () => {
-    const baja = { tipo: 'cambio', titulo: 'Dar de baja Silla (S-1)', detalle: ['Motivo: obsoleto'], peligro: true, peticion: { accion: 'baja', activo_id: 'x', version: 1, cuerpo: { motivo: 'obsoleto' } } } as const
+    const baja: PropuestaCambio = { tipo: 'cambio', titulo: 'Dar de baja Silla (S-1)', detalle: ['Motivo: obsoleto'], peligro: true, peticion: { accion: 'baja', activo_id: 'x', version: 1, cuerpo: { motivo: 'obsoleto' } } }
     abrir([{ texto: 'Confirma.', propuesta: baja, gesto: 'listo', activos: [] }])
     const panel = await abrirPanel()
     escribir(panel, 'da de baja la silla')
