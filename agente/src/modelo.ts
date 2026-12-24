@@ -18,9 +18,12 @@ export interface Modelo {
 
 export class ErrorDeModelo extends Error {
   status: number | undefined
-  constructor(status?: number) {
+  /** `tiempo`, `red` o el código corto del proveedor: dice qué pasó sin traer la conversación. */
+  motivo: string
+  constructor(status?: number, motivo = 'desconocido') {
     super('El modelo no respondió')
     this.status = status
+    this.motivo = motivo
   }
 }
 
@@ -46,7 +49,9 @@ export class ModeloCompatible implements Modelo {
       })
     } catch (error) {
       // Sin el mensaje original: puede traer parte de la conversación.
-      throw new ErrorDeModelo(error instanceof OpenAI.APIError ? error.status : undefined)
+      const api = error instanceof OpenAI.APIError ? error : undefined
+      const motivo = error instanceof OpenAI.APIConnectionTimeoutError ? 'tiempo' : error instanceof OpenAI.APIConnectionError ? 'red' : (api?.code ?? api?.type ?? 'desconocido')
+      throw new ErrorDeModelo(api?.status, String(motivo).slice(0, 60))
     }
     return {
       texto: r.output_text ?? '',
