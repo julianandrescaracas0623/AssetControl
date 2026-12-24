@@ -54,6 +54,7 @@ Cuentas de desarrollador de la consola de plataforma (spec 017, T1; R7–R10; pl
 
 import os
 import sys
+from pathlib import Path
 
 import click
 import psycopg
@@ -74,6 +75,7 @@ from app.config import (
     get_config,
     load_migration_url,
 )
+from app.copias import archivo as copia_archivo
 from app.invitaciones.service import normalize_invitation_email
 from app.nombres import NOMBRE_MAX_LENGTH, normalize_display_name
 from app.plataforma.credenciales import hash_developer_password
@@ -477,6 +479,52 @@ def sembrar_contador_command(email: str) -> None:
     click.echo(f"Contraseña: {CONTADOR_CLAVE_LOCAL}")
 
 
+@click.command("restaurar-copia")
+@click.argument("archivo", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def restaurar_copia_command(archivo: Path) -> None:
+    """Restaura una copia de Ajustes › Copias de seguridad en una base nueva y vacía.
+
+    Usa el rol migrador de MIGRATION_DATABASE_URL. Todo o nada: si algo falla, la base queda
+    como estaba. Las contraseñas no van en la copia: cada persona usa «Olvidé mi contraseña».
+    """
+    failure: str | None = None
+    try:
+        manifiesto, tablas = copia_archivo.abrir(archivo.read_bytes())
+        url = load_migration_url()
+    except (
+        copia_archivo.CopiaInvalida,
+        MissingConfigError,
+        SameDatabaseRoleError,
+        InvalidDatabaseUrlError,
+    ) as exc:
+        failure = str(exc)
+    if failure is not None:
+        raise click.ClickException(failure)
+    engine = create_engine(
+        url,
+        poolclass=NullPool,
+        hide_parameters=True,
+        connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+    )
+    filas: dict[str, int] = {}
+    try:
+        with engine.begin() as conn:
+            filas = copia_archivo.restaurar(
+                conn, manifiesto, tablas, hash_developer_password(new_token())
+            )
+    except copia_archivo.CopiaInvalida as exc:
+        failure = str(exc)
+    except (SQLAlchemyError, psycopg.Error) as exc:
+        failure = f"No se pudo restaurar la copia ({_database_error_summary(exc)})."
+    finally:
+        engine.dispose()
+    if failure is not None:
+        raise click.ClickException(failure)
+    click.echo(f"Copia restaurada: {manifiesto['empresa']}, del {manifiesto['creada_en']}")
+    for tabla, cantidad in filas.items():
+        click.echo(f"  {tabla}: {cantidad}")
+
+
 def register_cli(app: Flask) -> None:
     """Registra los comandos del operador en ``flask``."""
     app.cli.add_command(create_tenant_command)
@@ -488,3 +536,4 @@ def register_cli(app: Flask) -> None:
     app.cli.add_command(desactivar_desarrollador_command)
     app.cli.add_command(sembrar_demo_command)
     app.cli.add_command(sembrar_contador_command)
+    app.cli.add_command(restaurar_copia_command)

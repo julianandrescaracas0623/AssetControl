@@ -384,7 +384,8 @@ def test_list_box_route_and_keys_match_the_ficha(client, datos):
     activo_id = alta.get_json()["activo"]["id"]
 
     def sin_foto(cuerpo: dict) -> dict:
-        return {clave: valor for clave, valor in cuerpo.items() if clave != "foto"}
+        """Lo que solo trae la ficha: la foto y, al admin, la depreciación (spec 028)."""
+        return {k: v for k, v in cuerpo.items() if k not in ("foto", "depreciacion")}
 
     ficha_admin = client.get(f"/activos/{activo_id}", headers=ADMIN)
     ficha_contador = client.get(f"/activos/{activo_id}", headers=CONTADOR)
@@ -398,7 +399,7 @@ def test_list_box_route_and_keys_match_the_ficha(client, datos):
     assert "precio_compra" in admin
     assert contador == sin_foto(ficha_contador.get_json()["activo"])
     assert "precio_compra" not in contador
-    assert set(contador) == set(admin) - {"precio_compra"}
+    assert set(contador) == set(admin) - {"precio_compra", "vida_util_anios"}
 
     sala = buscar(client, q="LOTE-0000")["activos"][0]
     assert sala["ubicacion"]["nombre"] == "Sala"

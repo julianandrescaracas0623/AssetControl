@@ -132,6 +132,8 @@ Reglas: R5, T6, constitución 5. Contribuye a: C1, C2.
 Alternos: aún no eligió dónde está contando → «Confirmar» sigue activo; al tocarlo no envía nada y la pantalla lo lleva al selector «¿Dónde estás contando?», con el foco en él y el error «Elige dónde estás contando para confirmar»; elegir la sala quita el error sin enviar, y el siguiente «Confirmar» envía con ella (spec 022, req. 30; «Está en otra ubicación» sigue deshabilitado sin sala). Es el comportamiento del teléfono (`/contar/activo/:codigo`); en el conteo de escritorio «Confirmar» sigue deshabilitado sin sala (deuda de la spec 022). Sin sala, la cabecera del conteo en el teléfono dice «Sin sala» y es un enlace al Inicio del conteo (`/contar`), donde se elige la sala; «Escanear» no se bloquea: se puede escanear primero y elegir la sala en esta pantalla (spec 022, req. 37). Mismo activo ya verificado en la sesión → se avisa y se permite una nueva verificación (la de mayor `seq` gana, R3); activo `dado_de_baja` → el servidor rechaza la verificación y no guarda nada; la app lo muestra como dado de baja (R5a, decisión del 2026-11-11). Si el activo se verificó antes de darse de baja en la misma sesión, esa verificación se conserva y cuenta como encontrado (R4).
 Reglas: R2, R3, R5a, ADR-003, `ocurrido_en` informativo; `precio_al_contar` lo copia el servidor y no se devuelve al contador (P13). Contribuye a: C1, C3.
 
+**CU-VER-01b Contar un lugar (spec 027).** Actor: contador/admin. Pre: sesión `abierta`. 1. Elige el lugar y ve lo que debería haber. 2. Toca lo que ve, o escanea de seguido. 3. Guarda todo junto y ve qué faltó. Contribuye a: C1, C3.
+
 **CU-VER-02 Verificar en otra ubicación.** Actor: igual. Igual que CU-VER-01 pero la ubicación encontrada difiere de la esperada.
 1. La app lo detecta y pide confirmar la ubicación real (selector). 2. Se guarda como **observación**: el activo no cambia de ubicación. 3. Aparece en discrepancias (M6).
 Reglas: R6. Contribuye a: C1, C3.
@@ -243,7 +245,7 @@ Las specs 002 y 003 son pequeñas y podrían fusionarse si el planner confirma q
 | Alta de activo sin sticker | Prohibido por R8 |
 | Fotos de activos y verificaciones (M10) | No figura en el alcance, aunque `foto` está en el modelo y en la arquitectura; decidir si entra o se difiere `[PENDIENTE]` |
 | Reconocimiento por imagen, OCR de seriales | Fuera de alcance |
-| Consumibles, stock, depreciación, compras, proveedores | Fuera de alcance |
+| Consumibles, stock, depreciación contable, compras, proveedores | Fuera de alcance |
 | Multisucursal con permisos avanzados | Fuera de alcance |
 | Desactivar usuarios y restablecer contraseña | Restablecer contraseña: por correo con enlace de 30 min (spec 014, CU-ACC-06). Desactivar usuarios: sigue pendiente (P17) |
 | Pantalla de alta de tenant | El tenant se crea por script/CLI (03) |

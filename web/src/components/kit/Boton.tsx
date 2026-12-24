@@ -22,10 +22,10 @@ const BASE: Record<VarianteBoton, ComponentProps<typeof Button>['variant']> = {
 }
 
 const VARIANTE: Record<VarianteBoton, string> = {
-  principal: 'shadow-xs',
-  // Blanco con borde y sombra mínima: se distingue sobre --page y sobre --card.
-  secundario: 'border-border bg-card text-foreground shadow-xs hover:bg-muted',
-  fuerte: 'bg-ink text-ink-foreground shadow-xs hover:bg-ink/85',
+  principal: '',
+  // Blanco con borde, sin sombra: se distingue sobre --page y sobre --card.
+  secundario: 'border-border bg-card text-foreground hover:bg-muted',
+  fuerte: 'bg-ink text-ink-foreground hover:bg-ink/85',
   fantasma: 'text-foreground',
   peligro: 'border-destructive-border bg-destructive-soft text-destructive hover:bg-destructive/15',
 }
@@ -36,8 +36,8 @@ const VARIANTE: Record<VarianteBoton, string> = {
 const FOCO = 'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
 const TAMANO: Record<TamanoBoton, string> = {
-  normal: 'h-control gap-2 px-4 text-sm',
-  accion: 'h-accion gap-2 px-5 text-base font-semibold [&_svg:not([class*=size-])]:size-5',
+  normal: 'h-control gap-2 px-3.5 text-sm',
+  accion: 'h-accion gap-2 px-4 text-base font-medium md:text-sm [&_svg:not([class*=size-])]:size-4.5',
 }
 
 type BotonBase = Omit<ComponentProps<'button'>, 'children'> & {

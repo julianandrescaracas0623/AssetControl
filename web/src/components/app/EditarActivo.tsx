@@ -24,7 +24,7 @@ import { formatCOP, NO_APLICA } from '@/lib/format'
 const FORMULARIO = 'editar-activo'
 
 /** Clases de los controles propios (sugerencias) con la altura y el fondo del kit. */
-const CONTROL = 'h-control bg-card px-3 text-base shadow-xs md:text-sm'
+const CONTROL = 'h-control bg-card px-3 text-base md:text-sm'
 
 export function EditarActivo({
   activo,
@@ -290,6 +290,20 @@ function Formulario({ edicion, conPrecio }: { edicion: ReturnType<typeof useEdic
           value={campos.fecha}
           onChange={(e) => edicion.cambiar('fecha', e.target.value)}
         />
+        {conPrecio && (
+          <Campo
+            id="vida"
+            tipo="numero"
+            etiqueta="Vida útil en años"
+            error={errores.vida}
+            ayuda={ayuda('vida', 'Solo si es distinta de la de su categoría.')}
+            value={campos.vida}
+            onChange={(e) => edicion.cambiar('vida', e.target.value)}
+            maxLength={2}
+            autoComplete="off"
+            placeholder="La de la categoría"
+          />
+        )}
       </div>
     </form>
   )

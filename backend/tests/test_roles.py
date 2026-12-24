@@ -476,6 +476,32 @@ PROTECTED_ENDPOINTS = {
     "activos.dar_de_baja": frozenset({"admin"}),
     # Spec 015 (T4): exportar la lista lleva precios: solo admin (R1a).
     "activos.exportar_lista": frozenset({"admin"}),
+    "activos.ver_por_completar": frozenset({"admin"}),
+    # Spec 034: cada quien, sus notas; las de la empresa las guarda y quita el admin (403).
+    "tavo.ver_notas": frozenset({"admin", "contador"}),
+    "tavo.guardar_nota": frozenset({"admin", "contador"}),
+    "tavo.quitar_nota": frozenset({"admin", "contador"}),
+    # Spec 032: avisar, los dos roles; la bandeja y cerrar, solo admin.
+    "reportes.crear": frozenset({"admin", "contador"}),
+    "reportes.subir_foto": frozenset({"admin", "contador"}),
+    "reportes.ver_foto": frozenset({"admin", "contador"}),
+    "reportes.de_activo": frozenset({"admin", "contador"}),
+    "reportes.ver": frozenset({"admin"}),
+    "reportes.cerrar": frozenset({"admin"}),
+    # Spec 031: programar y registrar, solo admin; la ficha y el soporte, los dos roles.
+    "mantenimientos.ver": frozenset({"admin"}),
+    "mantenimientos.programar": frozenset({"admin"}),
+    "mantenimientos.quitar_plan": frozenset({"admin"}),
+    "mantenimientos.registrar": frozenset({"admin"}),
+    "mantenimientos.anular": frozenset({"admin"}),
+    "mantenimientos.subir_soporte": frozenset({"admin"}),
+    "mantenimientos.ver_soporte": frozenset({"admin", "contador"}),
+    "mantenimientos.de_activo": frozenset({"admin", "contador"}),
+    # Spec 030: la copia lleva precios y correos.
+    "copias.ver": frozenset({"admin"}),
+    "copias.crear": frozenset({"admin"}),
+    "copias.configurar": frozenset({"admin"}),
+    "copias.descargar": frozenset({"admin"}),
     # Spec 006: ambos ven sesiones y avance; solo el admin abre (Q1).
     "sesiones.abrir": frozenset({"admin"}),
     "sesiones.listar": frozenset({"admin", "contador"}),
@@ -489,6 +515,9 @@ PROTECTED_ENDPOINTS = {
     "sesiones.aplicar_discrepancias": frozenset({"admin"}),
     "sesiones.descartar_discrepancias": frozenset({"admin"}),
     "sesiones.listar_pendientes": frozenset({"admin", "contador"}),
+    # Spec 027: contar por lugar, ambos (el precio de la lista, solo al admin).
+    "sesiones.ver_lugar": frozenset({"admin", "contador"}),
+    "sesiones.verificar_lote": frozenset({"admin", "contador"}),
     # Spec 008: cerrar e informe solo admin (P5, P13).
     "sesiones.cerrar": frozenset({"admin"}),
     "sesiones.ver_informe": frozenset({"admin"}),

@@ -3,8 +3,9 @@
 - ``GET /activos/exportar`` es solo del admin (``403`` al contador, ``401`` sin sesión)
   y respeta ``q``, ``estado``, ``ubicacion_id``, ``categoria_id``, ``orden`` y ``dir`` con
   el mismo resultado y el mismo orden que ``GET /activos`` (una sola consulta, sin paginar).
-- Columnas de Q3 (A), sin fila de total; el dinero es un número desde el ``Decimal``
-  exacto con formato COP; ningún texto se vuelve fórmula; cero filas → solo encabezado.
+- Columnas de Q3 y fila «Valor total» al final (2026-12-22); el dinero es un número desde
+  el ``Decimal`` exacto con formato COP; ningún texto se vuelve fórmula; con
+  cero filas, solo el encabezado.
 - Tope técnico de Q4 (B): más filas que ``MAX_FILAS_EXPORTACION`` → ``413``.
 - Nombre de archivo fijo (sin datos de la clínica), ``no-store`` y ``nosniff``; nada de
   los datos en los registros. Otro tenant no aparece.
@@ -50,7 +51,8 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 from flask import Flask
 from openpyxl import load_workbook
 from PIL import Image
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.engine import Engine
 from utils_logo import comprobar_logo_con_borde
 
 from app.activos import exportar, service
@@ -171,12 +173,20 @@ FILA_DATOS = 8
 
 
 def filas(response) -> list[tuple]:
-    """Filas de datos (bajo el encabezado de la fila 7) de la única hoja."""
+    """Filas de datos (bajo el encabezado de la fila 7) de la única hoja, sin la del total."""
     assert response.status_code == 200, response.get_json()
     hoja = load_workbook(io.BytesIO(response.data)).worksheets[0]
     todas = list(hoja.iter_rows(min_row=FILA_CABECERA, max_col=len(ENCABEZADO), values_only=True))
     assert list(todas[0]) == ENCABEZADO
-    return todas[1:]
+    datos = todas[1:]
+    if datos:  # con activos, la última fila es siempre el total
+        assert datos[-1][0] == exportar.VALOR_TOTAL
+    return datos[:-1]
+
+
+def fila_total(response) -> tuple:
+    hoja = load_workbook(io.BytesIO(response.data)).worksheets[0]
+    return next(hoja.iter_rows(min_row=hoja.max_row, max_col=len(ENCABEZADO), values_only=True))
 
 
 def lista_completa(client, **params) -> list[str]:
@@ -214,6 +224,42 @@ def test_export_has_the_same_rows_and_order_as_the_list_with_each_filter(client)
         assert [f[0] for f in filas(exportar_(client, **params))] == esperados, params
     # «Todos» incluye los dados de baja, igual que la lista (Q3 A).
     assert baja["codigo"] in [f[0] for f in filas(exportar_(client))]
+
+
+def test_export_query_count_does_not_grow_with_the_rows(client):
+    """Las consultas no dependen de cuántos activos hay.
+
+    Con la base lejos del servidor, unas pocas consultas por activo agotan los 20 s que
+    espera la web y la descarga falla como «No se pudo conectar con el servidor».
+    """
+    c = Catalogo(client)
+    consultas: list[str] = []
+
+    def contar(_conn, _cursor, sentencia, *_resto) -> None:
+        consultas.append(sentencia)
+
+    def medir(cantidad_esperada: int) -> int:
+        consultas.clear()
+        assert len(filas(exportar_(client))) == cantidad_esperada
+        return len(consultas)
+
+    c.activo("Silla", categoria=c.mob, ubicacion=c.box)
+    c.activo("Autoclave", categoria=c.bio, ubicacion=c.bodega)
+    event.listen(Engine, "before_cursor_execute", contar)
+    try:
+        con_pocos = medir(2)
+        event.remove(Engine, "before_cursor_execute", contar)
+        for i in range(20):
+            c.activo(
+                f"Silla {i}",
+                categoria=c.mob if i % 2 else c.bio,
+                ubicacion=c.box if i % 3 else c.bodega,
+            )
+        event.listen(Engine, "before_cursor_execute", contar)
+        assert medir(22) == con_pocos
+    finally:
+        if event.contains(Engine, "before_cursor_execute", contar):
+            event.remove(Engine, "before_cursor_execute", contar)
 
 
 def test_export_matches_the_list_for_category_and_order(client):
@@ -356,7 +402,7 @@ def test_each_column_has_the_decided_value(client):
     # Fecha de compra siguen vacías.
     assert otra[5:10] == ("No aplica", "No aplica", "No aplica", None, None)
     assert Decimal(str(otra[10])).quantize(CENTAVO) == Decimal("389900.00")
-    # Sin fila de total (Q3 A): solo los dos activos.
+    # Solo los dos activos (``filas`` ya apartó la del total).
     assert len(por_codigo) == 2
 
 
@@ -489,6 +535,50 @@ def test_only_the_admin_exports_and_the_contador_gets_no_price(client):
     assert "1390000" not in con_orden.get_data(as_text=True)
     assert con_orden.get_json()["error"]["code"] == "prohibido"
     assert exportar_(client, {}).status_code == 401
+
+
+def test_total_row_adds_the_exported_prices_like_the_current_value(client):
+    """«Valor total»: suma exacta de lo exportado, sin los dados de baja y fuera del filtro."""
+    c = Catalogo(client)
+    c.activo("Autoclave", precio="601186.82")
+    c.activo("Portátil", precio="2184803.19", categoria=c.mob)
+    reparacion = c.activo("Silla", precio="0.10", categoria=c.mob)
+    c.accion(reparacion, "estado", {"estado": "en_reparacion"})
+    baja = c.activo("Nevera", precio="1000000.00")
+    c.accion(baja, "baja", {"motivo": "perdido"})
+
+    response = exportar_(client)
+    assert len(filas(response)) == 4  # el dado de baja sale en la lista
+    vacias = (None,) * 8
+    assert fila_total(response) == (
+        "Valor total",
+        "3 activos (sin 1 de baja)",
+        *vacias,
+        2785990.11,
+        None,
+    )
+    actual = client.get("/valor-actual", headers=ADMIN).get_json()
+    assert Decimal(actual["total"]) == Decimal("2785990.11")
+
+    hoja = load_workbook(io.BytesIO(response.data)).worksheets[0]
+    assert hoja.auto_filter.ref == "A7:L11"  # el total (fila 12) no se ordena ni se filtra
+    assert hoja["K12"].data_type == "n"
+    assert hoja["K12"].number_format == hoja["K8"].number_format
+
+    # Con filtros, el total es el de las filas que salen.
+    assert fila_total(exportar_(client, categoria_id=c.mob))[1::9] == ("2 activos", 2184803.29)
+    assert fila_total(exportar_(client, q="autoclave"))[1::9] == ("1 activo", 601186.82)
+    solo_bajas = fila_total(exportar_(client, estado="dado_de_baja"))
+    assert solo_bajas[1::9] == ("0 activos (sin 1 de baja)", 0)
+
+
+def test_total_row_is_not_available_to_the_counter_nor_mixes_tenants(client):
+    Catalogo(client).activo("Autoclave", precio="100.00")
+    Catalogo(client, ADMIN_OTRO).activo("Autoclave del otro", precio="999.00")
+    assert fila_total(exportar_(client))[1::9] == ("1 activo", 100)
+    prohibido = exportar_(client, CONTADOR)
+    assert prohibido.status_code == 403
+    assert "Valor total" not in prohibido.get_data(as_text=True)
 
 
 def test_other_tenant_is_not_exported(client):
@@ -888,7 +978,13 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
     nombres = [
         d
         if d["nombre"] == "_xlnm.Print_Titles"
-        else {**d, "valor": _rango_hasta(d["valor"], ultima)}
+        else {
+            **d,
+            # La impresión llega hasta «Valor total»; el filtro, hasta el último activo.
+            "valor": _rango_hasta(
+                d["valor"], ultima + 1 if d["nombre"] == "_xlnm.Print_Area" else ultima
+            ),
+        }
         for d in esp_libro["nombres_definidos"]
     ]
 
@@ -920,7 +1016,7 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
     # Rangos que se extienden hasta la última fila escrita (req. 5).
     assert hoja["autofiltro"] == f"A7:L{ultima}"
     assert hoja["impresion"] == {
-        "area": f"Activos!$A$1:$L${ultima}",
+        "area": f"Activos!$A$1:$L${ultima + 1}",  # con la fila «Valor total»
         "titulos": esp["impresion"]["titulos"],
         "filtro": f"Activos!$A$7:$L${ultima}",
     }
@@ -928,6 +1024,8 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
     # Alturas: filas 1–5 y 7 de la plantilla; cada fila de datos, la de la fila 8.
     filas_esp = {n: f for n, f in esp["filas"].items() if int(n) < FILA_DATOS}
     filas_esp.update({str(n): esp["filas"]["8"] for n in range(FILA_DATOS, ultima + 1)})
+    fila_del_total = hoja["filas"].pop(str(ultima + 1))
+    assert float(fila_del_total["alto"]) == exportar.ALTO_TOTAL
     assert u.comparar(filas_esp, hoja["filas"], "filas") == []
 
     # Celdas: bloque, cabecera y cada fila de datos con el estilo de su columna en la fila 8.
@@ -944,7 +1042,8 @@ def test_el_libro_replica_la_huella_de_la_plantilla_a(client):
         ),
     )
     refs_esp = {r for r in esp["celdas"] if _fila(r) < FILA_DATOS}
-    refs_esp |= {f"{col}{n}" for col in COLUMNAS for n in range(FILA_DATOS, ultima + 1)}
+    # Los datos y, debajo, la fila «Valor total» (2026-12-22; la plantilla A no la tiene).
+    refs_esp |= {f"{col}{n}" for col in COLUMNAS for n in range(FILA_DATOS, ultima + 2)}
     assert sorted(hoja["celdas"]) == sorted(refs_esp)
     for col in COLUMNAS:
         cab = esp["celdas"][f"{col}7"]
@@ -1028,6 +1127,9 @@ def test_las_celdas_vacias_de_cada_columna_llevan_su_estilo_con_borde(client):
 class SinCatalogo:
     """Sesión sin catálogo: el generador no encuentra categoría ni ubicación."""
 
+    def scalars(self, *_args):
+        return []
+
     def get(self, *_args):
         return None
 
@@ -1035,6 +1137,7 @@ class SinCatalogo:
 def _activo(**cambios) -> SimpleNamespace:
     fila = {
         "codigo": "FIC-0001",
+        "vida_util_anios": None,
         "nombre": "Activo ficticio",
         "categoria_id": uuid.uuid4(),
         "ubicacion_id": uuid.uuid4(),

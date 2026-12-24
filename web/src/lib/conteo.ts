@@ -10,14 +10,18 @@ import { type CuerpoVerificacion, useSesionAbierta, useVerificar, type Verificac
 // contando. Se recuerda en la pestaña (sessionStorage, con respaldo en memoria si el
 // navegador no lo deja) y es la ubicación encontrada preseleccionada al verificar.
 
+/** Spec 027: contar por lugar. Sin id, el lugar donde se estaba contando o el siguiente. */
+export const RUTA_LUGAR = '/contar/lugar'
+export const rutaLugar = (id: string) => `${RUTA_LUGAR}/${encodeURIComponent(id)}`
+
 /**
  * Spec 015, T9 (R10; Q8 = A): a dónde lleva «Contar» desde la sesión abierta. En escritorio
- * (≥ 1024 px y puntero fino, `useEsEscritorio`), al espacio de dos paneles; en teléfono y
- * tableta táctil, al inicio del conteo de siempre (sala de trabajo y escanear). Las dos
+ * (≥ 1024 px y puntero fino, `useEsEscritorio`), a la lista del lugar (spec 027; antes, al
+ * espacio de dos paneles); en teléfono y tableta táctil, al inicio del conteo. Las dos
  * rutas son fijas: no llevan parámetros (la sesión que se cuenta es la abierta del tenant).
  */
-export function rutaParaContar(escritorio: boolean): '/contar/escanear' | '/contar' {
-  return escritorio ? '/contar/escanear' : '/contar'
+export function rutaParaContar(escritorio: boolean): typeof RUTA_LUGAR | '/contar' {
+  return escritorio ? RUTA_LUGAR : '/contar'
 }
 
 const CLAVE = 'assetcontrol.sala-de-trabajo'

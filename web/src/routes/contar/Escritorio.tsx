@@ -1,6 +1,6 @@
 import { Archive, ArrowLeft, ArrowLeftRight, Camera, Check, ChevronRight, CircleAlert, History, Info, Lock, MapPin, Plus, RefreshCw, ScanBarcode, SearchX, TriangleAlert, Usb } from 'lucide-react'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, Outlet, useMatch, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useMatch, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { AssetCard } from '@/components/app/AssetCard'
@@ -104,6 +104,8 @@ interface EstadoAbierto {
 
 function ConteoEscritorio() {
   const navigate = useNavigate()
+  // Spec 027: quien llegó desde la lista de un lugar vuelve a ella al guardar o descartar.
+  const volver = (useLocation().state as { volver?: string } | null)?.volver
   const coincide = useMatch('/contar/activo/:codigo')
   const crudo = coincide?.params.codigo
   const codigo = crudo ? (normalizarCodigo(crudo) ?? crudo) : undefined
@@ -147,9 +149,9 @@ function ConteoEscritorio() {
       }
       setAviso(actual?.sinConfirmar ? { codigo: actual.codigo, ambiguo: actual.red === 'no_confirmado' } : null)
       setRed('en_linea')
-      navigate(`/contar/activo/${encodeURIComponent(nuevo)}`)
+      navigate(`/contar/activo/${encodeURIComponent(nuevo)}`, { state: volver ? { volver } : null })
     },
-    [codigo, navigate],
+    [codigo, navigate, volver],
   )
 
   const alGuardar = useCallback(
@@ -158,17 +160,18 @@ function ConteoEscritorio() {
       setUltima(verificacion)
       setAviso(null)
       setRed('guardado')
-      navigate('/contar/escanear')
+      if (volver) toast.success(`${verificacion.activo.nombre} (${verificacion.activo.codigo}) visto en ${verificacion.ubicacion_encontrada.ruta}`)
+      navigate(volver ?? '/contar/escanear')
     },
-    [navigate],
+    [navigate, volver],
   )
 
   const alDescartar = useCallback(() => {
     abierto.current = null
     setAviso(null)
     setRed('en_linea')
-    navigate('/contar/escanear')
-  }, [navigate])
+    navigate(volver ?? '/contar/escanear')
+  }, [navigate, volver])
 
   const alEstado = useCallback((estado: EstadoAbierto | null) => {
     abierto.current = estado

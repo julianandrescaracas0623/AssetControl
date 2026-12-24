@@ -84,7 +84,7 @@ def test_create_list_and_rename(client):
     response = crear(client, "  Equipo médico ")
     assert response.status_code == 201
     categoria = response.get_json()["categoria"]
-    assert set(categoria) == {"id", "nombre"}
+    assert set(categoria) == {"id", "nombre", "vida_util_anios"}
     assert categoria["nombre"] == "Equipo médico"
     creada(client, "Aseo")
 
@@ -95,7 +95,11 @@ def test_create_list_and_rename(client):
         f"/categorias/{categoria['id']}", json={"nombre": "Biomédicos"}, headers=ADMIN
     )
     assert renombrada.status_code == 200
-    assert renombrada.get_json()["categoria"] == {"id": categoria["id"], "nombre": "Biomédicos"}
+    assert renombrada.get_json()["categoria"] == {
+        "id": categoria["id"],
+        "nombre": "Biomédicos",
+        "vida_util_anios": None,
+    }
 
 
 @pytest.mark.parametrize("repetido", ["Mobiliario", "MOBILIARIO", "Mobiliário", " mobiliario "])

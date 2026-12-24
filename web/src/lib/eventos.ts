@@ -17,6 +17,7 @@ const NOMBRES_CAMPO: Record<string, string> = {
   modelo: 'Modelo',
   subtipo: 'Subtipo',
   fecha_compra: 'Fecha de compra',
+  vida_util_anios: 'Vida útil (años)',
 }
 const ESTADOS: Record<string, string> = { activo: 'activo', en_reparacion: 'en reparación', dado_de_baja: 'dado de baja' }
 

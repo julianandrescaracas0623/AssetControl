@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, ClipboardList, Plus, RefreshCw, ScanBarcode } from 'lucide-react'
+import { ChevronRight, CircleAlert, CircleCheck, ClipboardList, Plus, RefreshCw, ScanBarcode } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { ActividadReciente } from '@/components/app/ActividadReciente'
@@ -10,7 +10,7 @@ import { PendingList } from '@/components/app/PendingList'
 import { Boton, Cifra, EncabezadoPagina, Estado, Insignia, MarcoCampo, Panel, Progreso } from '@/components/kit'
 import { useEsEscritorio } from '@/hooks/use-escritorio'
 import { mensajeDeError } from '@/lib/api/cliente'
-import { useSalaDeTrabajo } from '@/lib/conteo'
+import { RUTA_LUGAR, rutaLugar, useSalaDeTrabajo } from '@/lib/conteo'
 import { formatEntero } from '@/lib/format'
 import { rutaActivo, rutaApp, rutaSesion } from '@/lib/rutas'
 import { useIndicadores } from '@/lib/inicio'
@@ -129,7 +129,7 @@ function PendientesPorUbicacion({ sesionId, escritorio = false }: { sesionId: st
             total: f.total,
             // Spec 020, T6: en el computador, los pendientes de la ubicación en el detalle de
             // la sesión del marco; en el teléfono, la lista del conteo de siempre.
-            href: escritorio ? `${rutaSesion(sesionId)}?ubicacion=${f.ubicacion.id}` : `/contar/pendientes?ubicacion=${f.ubicacion.id}`,
+            href: escritorio ? `${rutaSesion(sesionId)}?ubicacion=${f.ubicacion.id}` : rutaLugar(f.ubicacion.id),
           }))}
         />
       ) : (
@@ -150,12 +150,40 @@ function EncabezadoSesion({ sesion }: { sesion: SesionConteo }) {
   return <EncabezadoPagina titulo={sesion.nombre} descripcion={`Sesión abierta · corte ${fechaCorte(sesion.fecha_corte)}`} />
 }
 
+/**
+ * Spec 027: por dónde seguir. El lugar elegido si aún le falta algo; si no, el primero con
+ * pendientes. Es la acción principal del teléfono: abre la lista de ese lugar.
+ */
+function SiguienteLugar({ sesionId }: { sesionId: string }) {
+  const { sala } = useSalaDeTrabajo()
+  const filas = (useDetalleSesion(sesionId).data?.avance.por_ubicacion ?? []).filter((f) => f.pendientes > 0)
+  const fila = filas.find((f) => f.ubicacion.id === sala) ?? filas[0]
+  if (!fila) return null
+  return (
+    <Link
+      to={rutaLugar(fila.ubicacion.id)}
+      data-siguiente=""
+      className="flex items-center gap-3 rounded-xl bg-primary px-5 py-4 text-primary-foreground shadow-xs hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-etiqueta font-normal">{fila.verificados > 0 ? 'Sigue contando' : 'Empieza a contar'}</span>
+        <span className="block text-titulo-pagina break-words">{fila.ubicacion.ruta}</span>
+        <span className="block text-cuerpo tabular-nums">
+          {fila.pendientes === 1 ? 'Falta 1' : `Faltan ${formatEntero(fila.pendientes)}`} de {formatEntero(fila.total)}
+        </span>
+      </span>
+      <ChevronRight className="size-6 shrink-0" aria-hidden="true" />
+    </Link>
+  )
+}
+
 /** Teléfono: el Inicio de una columna de siempre (docs/08 §4.2.1). */
 function SesionAbierta({ sesion, rol }: { sesion: SesionConteo; rol: string | undefined }) {
   return (
     <>
       <EncabezadoSesion sesion={sesion} />
       <Avance sesionId={sesion.id} />
+      <SiguienteLugar sesionId={sesion.id} />
       <SalaDeTrabajo rol={rol} />
       <PendientesPorUbicacion sesionId={sesion.id} />
     </>
@@ -230,12 +258,14 @@ function Registrar() {
   )
 }
 
-function Escanear({ conSesion }: { conSesion: boolean }) {
+function Escanear({ conSesion, escritorio = false }: { conSesion: boolean; escritorio?: boolean }) {
+  // Spec 027: en el computador, contar es la lista del lugar (también con el lector USB). En
+  // el teléfono la acción principal es el lugar que sigue, así que escanear va sin relleno.
   return (
-    <Boton asChild tamano="accion">
-      <Link to="/contar/escanear">
+    <Boton asChild tamano="accion" variante={conSesion && !escritorio ? 'secundario' : 'principal'}>
+      <Link to={conSesion && escritorio ? RUTA_LUGAR : '/contar/escanear'}>
         <ScanBarcode />
-        {conSesion ? 'Escanear' : 'Consultar un activo'}
+        {!conSesion ? 'Consultar un activo' : escritorio ? 'Contar' : 'Contar escaneando'}
       </Link>
     </Boton>
   )
@@ -272,8 +302,8 @@ export function InicioEscritorio({ rol }: { rol: string | undefined }) {
                 <div className="flex flex-col gap-4">
                   {sesion && <SalaDeTrabajo rol={rol} />}
                   <div className="flex flex-col gap-separacion [&_[data-slot=button]]:w-full">
-                    <div className="flex flex-col gap-1.5 [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold">
-                      <Escanear conSesion={Boolean(sesion)} />
+                    <div className="flex flex-col gap-1.5">
+                      <Escanear conSesion={Boolean(sesion)} escritorio />
                       <p className="text-center text-etiqueta font-normal text-muted-foreground">
                         Con el lector USB, la búsqueda o la cámara de este equipo.
                       </p>

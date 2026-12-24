@@ -95,6 +95,7 @@ export function useVerificar(sesionId: string | undefined) {
       cliente.setQueryData([...CLAVE_SESIONES, 'verificacion', sesionId, verificacion.activo.id], verificacion)
       void cliente.invalidateQueries({ queryKey: [...CLAVE_SESIONES, 'detalle', sesionId] })
       void cliente.invalidateQueries({ queryKey: [...CLAVE_SESIONES, 'pendientes', sesionId] })
+      void cliente.invalidateQueries({ queryKey: [...CLAVE_SESIONES, 'lugar', sesionId] })
       void cliente.invalidateQueries({ queryKey: [...CLAVE_ACTIVOS, 'historial', verificacion.activo.id] })
     },
   })

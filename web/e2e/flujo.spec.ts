@@ -73,6 +73,17 @@ test('un conteo completo: invitar, verificar en el teléfono, cerrar, informe, e
     await expect(telefono.getByText('Foto guardada.')).toBeVisible()
   })
 
+  await test.step('el contador cuenta por lugar: toca lo que ve y guarda (spec 027)', async () => {
+    await telefono.goto('/contar')
+    await telefono.getByRole('link', { name: /Sigue contando/ }).click()
+    await expect(telefono.getByText('1 de 3 vistos')).toBeVisible()
+    await telefono.getByRole('button', { name: /^Lámpara E2E/ }).click()
+    await telefono.getByRole('button', { name: 'Guardar 1 visto' }).click()
+    await expect(telefono.getByRole('heading', { level: 1, name: '2 de 3 vistos' })).toBeVisible()
+    await expect(telefono.getByRole('region', { name: 'Falta por ver' })).toContainText('Compresor E2E')
+    await expect(telefono.locator('body')).not.toContainText('$')
+  })
+
   await test.step('el admin completa los datos y el logo de la empresa (spec 013)', async () => {
     await admin.goto('/app/empresa')
     await admin.getByRole('textbox', { name: /Nombre o razón social/ }).fill('Clínica E2E S.A.S.')
@@ -88,12 +99,12 @@ test('un conteo completo: invitar, verificar en el teléfono, cerrar, informe, e
     await admin.goto(`/app/sesiones/${sesion.id}`)
     await admin.getByRole('button', { name: 'Cerrar sesión' }).click()
     const dialogo = admin.getByRole('dialog', { name: '¿Cerrar «Conteo E2E»?' })
-    await expect(dialogo.getByText('2 activos sin verificar quedarán como no encontrados.')).toBeVisible()
+    await expect(dialogo.getByText(/activo sin verificar quedará como no encontrado/)).toBeVisible()
     await dialogo.getByRole('button', { name: 'Cerrar y ver informe' }).click()
     await expect(admin.getByRole('heading', { level: 1, name: 'Informe · Conteo E2E' })).toBeVisible()
     const cifras = texto(await admin.getByRole('region', { name: /Informe congelado/ }).textContent())
-    expect(cifras).toContain('Encontrado$ 1.390.000,50')
-    expect(cifras).toContain('No encontrado$ 2.389.900,00')
+    expect(cifras).toContain('Encontrado$ 1.779.900,50')
+    expect(cifras).toContain('No encontrado$ 2.000.000,00')
     expect(cifras).toContain('Total registrado$ 3.779.900,50')
     await expect(admin.getByText('Clínica E2E S.A.S.', { exact: true })).toBeVisible()
     const informe = await llamar<{ empresa: { nombre: string; nit: string; logo: object | null; vigente: boolean }; detalle_disponible: boolean }>(

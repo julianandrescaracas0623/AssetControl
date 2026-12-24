@@ -14,6 +14,7 @@ import {
   useCrearCategoria,
   useRenombrarCategoria,
 } from '@/lib/catalogo'
+import { aAnios, ERROR_VIDA_UTIL, textoAnios } from '@/lib/depreciacion'
 import { formatEntero } from '@/lib/format'
 
 // /admin/categorias (spec 003, T6; R3, R6; plan §5): lista cerrada de la empresa. Las 6
@@ -54,22 +55,28 @@ function DialogoCategoria({
   const errorGeneral = mutacion.isError && !errorCampo ? mensajeDeError(mutacion.error) : null
   const formulario = useRef<HTMLFormElement>(null)
   const [intento, setIntento] = useState(0)
+  const [errorVida, setErrorVida] = useState<string | null>(null)
   useIrAlPrimerError(formulario, intento)
   const onError = () => setIntento((n) => n + 1)
 
   function alEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
-    const nombre = String(new FormData(evento.currentTarget).get('nombre') ?? '').trim()
-    if (categoria) renombrar.mutate({ id: categoria.id, nombre }, { onSuccess: onCerrar, onError })
+    const datos = new FormData(evento.currentTarget)
+    const nombre = String(datos.get('nombre') ?? '').trim()
+    const anios = aAnios(String(datos.get('vida') ?? ''))
+    setErrorVida(anios === undefined ? ERROR_VIDA_UTIL : null)
+    if (anios === undefined) return onError()
+    const vida_util_anios = anios
+    if (categoria) renombrar.mutate({ id: categoria.id, nombre, vida_util_anios }, { onSuccess: onCerrar, onError })
     // La lista ya se recargó (la mutación espera la invalidación) cuando llega onSuccess.
-    else crear.mutate(nombre, { onSuccess: ({ categoria: creada }) => onCreada(creada), onError })
+    else crear.mutate({ nombre, vida_util_anios }, { onSuccess: ({ categoria: creada }) => onCreada(creada), onError })
   }
 
   return (
     <Dialogo
       abierto
       onAbiertoChange={(abierto) => !abierto && onCerrar()}
-      titulo={categoria ? 'Renombrar categoría' : 'Nueva categoría'}
+      titulo={categoria ? 'Editar categoría' : 'Nueva categoría'}
       descripcion={categoria ? 'El cambio se ve en todos los activos de esta categoría.' : 'Úsala para agrupar activos parecidos en el informe.'}
       pie={
         <>
@@ -94,6 +101,18 @@ function DialogoCategoria({
           defaultValue={categoria?.nombre ?? ''}
           error={errorCampo ?? undefined}
         />
+        {/* Spec 028: vacío = esta categoría no se deprecia. */}
+        <Campo
+          id={`${id}-vida`}
+          tipo="numero"
+          etiqueta="Vida útil en años (opcional)"
+          name="vida"
+          maxLength={2}
+          autoComplete="off"
+          defaultValue={categoria?.vida_util_anios ?? ''}
+          ayuda="Con ella se calcula el «Valor hoy» de sus activos. Vacía, no se deprecian. Confírmala con tu contador."
+          error={errorVida ?? undefined}
+        />
       </form>
     </Dialogo>
   )
@@ -101,7 +120,10 @@ function DialogoCategoria({
 
 const plural = (n: number) => (n === 1 ? 'categoría' : 'categorías')
 
-const COLUMNAS: ColumnaTabla<Categoria>[] = [{ id: 'nombre', encabezado: 'Nombre', principal: true, clase: 'max-w-0 truncate', celda: (c) => c.nombre }]
+const COLUMNAS: ColumnaTabla<Categoria>[] = [
+  { id: 'nombre', encabezado: 'Nombre', principal: true, clase: 'max-w-0 truncate', celda: (c) => c.nombre },
+  { id: 'vida', encabezado: 'Vida útil', celda: (c) => (c.vida_util_anios ? textoAnios(c.vida_util_anios) : '—') },
+]
 
 export default function Categorias() {
   const consulta = useCategorias()
@@ -249,7 +271,7 @@ export default function Categorias() {
             ),
           }}
           accionesFila={(c) => (
-            <Boton variante="fantasma" soloIcono aria-label={`Renombrar ${c.nombre}`} icono={<Pencil />} onClick={() => setEdicion({ categoria: c })} />
+            <Boton variante="fantasma" soloIcono aria-label={`Editar ${c.nombre}`} icono={<Pencil />} onClick={() => setEdicion({ categoria: c })} />
           )}
           paginacion={
             paginas > 1

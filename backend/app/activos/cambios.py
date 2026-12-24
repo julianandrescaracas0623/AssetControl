@@ -22,6 +22,7 @@ from types import MappingProxyType
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.activos.depreciacion import anios_validos
 from app.activos.dominio import parsear_precio
 from app.activos.models import Activo, ActivoEvento
 from app.activos.service import (
@@ -40,7 +41,7 @@ from app.nombres import normalize_display_name
 
 # Campos que el admin edita (R1): los mismos del alta; nunca el código.
 TEXTOS = ("serial", "marca", "modelo", "subtipo")
-EDITABLES = ("nombre", "categoria_id", "precio_compra", *TEXTOS, "fecha_compra")
+EDITABLES = ("nombre", "categoria_id", "precio_compra", *TEXTOS, "fecha_compra", "vida_util_anios")
 # Campos que el contador edita (spec 020, R7): los descriptivos; nunca precio, código,
 # ubicación ni estado.
 EDITABLES_CONTADOR = ("nombre", "categoria_id", *TEXTOS, "fecha_compra")
@@ -48,7 +49,7 @@ EDITABLES_POR_ROL: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {"admin": EDITABLES, "contador": EDITABLES_CONTADOR}
 )
 # Orden de los campos dentro de ``datos_cambiados``.
-DATOS = ("nombre", *TEXTOS, "fecha_compra")
+DATOS = ("nombre", *TEXTOS, "fecha_compra", "vida_util_anios")
 MAX_VERSION_DIGITOS = 9
 
 # Firma de mover, cambiar_estado y dar_de_baja (la usa la ruta común).
@@ -168,6 +169,10 @@ def edicion(body: dict[str, object], rol: str) -> dict[str, object]:
             cambios[campo] = _uuid(valor)
         elif campo == "fecha_compra":
             cambios[campo] = _fecha(valor)
+        elif campo == "vida_util_anios":
+            if not anios_validos(valor):
+                raise ErrorActivo("La vida útil va de 1 a 50 años.")
+            cambios[campo] = valor
         else:
             cambios[campo] = _texto_opcional(valor)
     return cambios

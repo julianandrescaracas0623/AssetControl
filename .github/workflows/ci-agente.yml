@@ -1,0 +1,58 @@
+name: CI agente
+
+# Spec 033: el asistente en Node.js. Las pruebas usan un modelo de mentira: no gastan ni
+# necesitan llave. La evaluación con el modelo real (npm run evaluar) se corre a mano.
+on:
+  pull_request:
+    branches: [main, develop, "feat/**", "docs/**"]
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-agente-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agente
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+          cache-dependency-path: agente/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm test
+
+      - name: La imagen arranca sin llave y dice que está apagada
+        run: |
+          set -euo pipefail
+          docker build -t agente:ci .
+          docker run -d --name agente -p 5100:5100 agente:ci
+          for _ in $(seq 20); do
+            if salida="$(curl -fsS http://127.0.0.1:5100/agente/estado)"; then break; fi
+            sleep 1
+          done
+          docker logs agente
+          test "$salida" = '{"disponible":false}'

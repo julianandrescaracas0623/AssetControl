@@ -196,6 +196,32 @@ export async function pedirConEstado<R extends Ruta, M extends MetodoDe<R>>(
   }
 }
 
+/**
+ * El asistente (spec 033) es otro servicio en el mismo dominio, con la misma forma de error.
+ * Con `cuerpo` es POST. Donde no está desplegado, la ruta devuelve la página de la web: como no
+ * es JSON, cuenta como `sin_conexion`.
+ */
+export async function pedirAgente<T>(ruta: '/estado' | '/mensajes', espera: number, { token, cuerpo }: { token?: string; cuerpo?: unknown } = {}): Promise<T> {
+  let respuesta: Response
+  try {
+    respuesta = await fetch(`/agente${ruta}`, {
+      method: cuerpo === undefined ? 'GET' : 'POST',
+      headers: { Accept: 'application/json', ...(cuerpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      ...OPCIONES_FETCH,
+      signal: AbortSignal.timeout(espera),
+    })
+  } catch {
+    throw new ErrorApi(0, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+  if (!respuesta.ok) throw await aError(respuesta)
+  try {
+    return (await respuesta.json()) as T
+  } catch {
+    throw new ErrorApi(respuesta.status, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+}
+
 export interface Archivo {
   blob: Blob
   nombre: string
@@ -260,12 +286,12 @@ export async function enviarMultipart<T>(
   metodo: 'POST' | 'PUT' | 'DELETE',
   ruta: string,
   token: string,
-  campos?: { id: [string, string]; archivo: Blob; nombre: string },
+  campos?: { id?: [string, string]; archivo: Blob; nombre: string },
 ): Promise<T | undefined> {
   let body: FormData | undefined
   if (campos) {
     body = new FormData()
-    body.append(campos.id[0], campos.id[1])
+    if (campos.id) body.append(campos.id[0], campos.id[1])
     body.append('archivo', campos.archivo, campos.nombre)
   }
   const plazo = new AbortController()
@@ -338,8 +364,8 @@ export const api = {
   actualizarUbicacion: (token: string, id: string, cuerpo: Esquemas['ActualizarUbicacionBody']) =>
     pedir('patch', '/ubicaciones/{id}', { token, cuerpo, parametros: { id } }),
   listarCategorias: (token: string) => pedir('get', '/categorias', { token }),
-  crearCategoria: (token: string, cuerpo: Esquemas['NombreBody']) => pedir('post', '/categorias', { token, cuerpo }),
-  renombrarCategoria: (token: string, id: string, cuerpo: Esquemas['NombreBody']) =>
+  crearCategoria: (token: string, cuerpo: Esquemas['CategoriaBody']) => pedir('post', '/categorias', { token, cuerpo }),
+  renombrarCategoria: (token: string, id: string, cuerpo: Esquemas['CategoriaBody']) =>
     pedir('patch', '/categorias/{id}', { token, cuerpo, parametros: { id } }),
   cargarCategoriasSugeridas: (token: string) => pedir('post', '/categorias/sugeridas', { token }),
   // Spec 004: activos.
@@ -387,6 +413,11 @@ export const api = {
   abrirSesion: (token: string, cuerpo: Esquemas['AbrirSesionBody']) => pedir('post', '/sesiones', { token, cuerpo }),
   verificar: (token: string, sesionId: string, cuerpo: Esquemas['VerificarBody']) =>
     pedir('post', '/sesiones/{id}/verificaciones', { token, cuerpo, parametros: { id: sesionId } }),
+  // Spec 027: contar por lugar.
+  verLugar: (token: string, sesionId: string, ubicacionId: string) =>
+    pedir('get', '/sesiones/{id}/lugares/{ubicacion_id}', { token, parametros: { id: sesionId, ubicacion_id: ubicacionId } }),
+  verificarLote: (token: string, sesionId: string, cuerpo: Esquemas['VerificarLoteBody']) =>
+    pedir('post', '/sesiones/{id}/verificaciones/lote', { token, cuerpo, parametros: { id: sesionId } }),
   // Spec 007: discrepancias (solo admin) y pendientes.
   listarDiscrepancias: (token: string, sesionId: string, estado: 'por_resolver' | 'resueltas' | 'todas') =>
     pedir('get', '/sesiones/{id}/discrepancias', { token, parametros: { id: sesionId }, consulta: { estado } }),
@@ -410,6 +441,9 @@ export const api = {
   // Spec 009: el informe congelado como archivo (solo admin).
   exportarInforme: (token: string, sesionId: string, formato: FormatoInforme) =>
     descargar(`/sesiones/${encodeURIComponent(sesionId)}/informe/${formato}`, token, formato === 'excel' ? 'informe.xlsx' : 'informe.pdf'),
+  // Spec 029: bandeja «Por completar» (solo admin).
+  porCompletar: (token: string, falta: 'precio' | 'fecha' | 'serial' | 'marca' | 'foto') =>
+    pedir('get', '/activos/por-completar', { token, consulta: { falta } }),
   // Spec 015, T4: la lista de activos con los filtros vigentes, en Excel (solo admin).
   exportarActivos: (token: string, consulta: FiltrosExportacion) => {
     const busqueda = new URLSearchParams()
@@ -450,4 +484,31 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 034: lo que Tavo recuerda (las notas de la empresa y las propias).
+  notasTavo: (token: string) => pedir('get', '/tavo/notas', { token }),
+  guardarNotaTavo: (token: string, cuerpo: Esquemas['GuardarNotaTavoBody']) => pedir('post', '/tavo/notas', { token, cuerpo }),
+  quitarNotaTavo: (token: string, id: string) => enviarMultipart<never>('DELETE', `/tavo/notas/${enRuta(id)}`, token),
+  // Spec 032: reportes de daño (avisar, los dos roles; la bandeja, solo admin).
+  reportes: (token: string, estado: 'abiertos' | 'cerrados') => pedir('get', '/reportes', { token, consulta: { estado } }),
+  reportesDeActivo: (token: string, id: string) => pedir('get', '/reportes/activos/{id}', { token, parametros: { id } }),
+  crearReporte: (token: string, cuerpo: Esquemas['CrearReporteBody']) => pedir('post', '/reportes', { token, cuerpo }),
+  cerrarReporte: (token: string, id: string, cuerpo: Esquemas['CerrarReporteBody']) => pedir('patch', '/reportes/{id}', { token, parametros: { id }, cuerpo }),
+  subirFotoReporte: async (token: string, id: string, archivo: Blob) =>
+    (await enviarMultipart<Esquemas['ReporteRespuesta']>('PUT', `/reportes/${enRuta(id)}/foto`, token, { archivo, nombre: 'foto.jpg' }))!.reporte,
+  verFotoReporte: (token: string, id: string) => descargar(`/reportes/${enRuta(id)}/foto`, token, 'foto.jpg'),
+  // Spec 031: mantenimientos y calibraciones (los del activo y su soporte, ambos roles).
+  mantenimientos: (token: string) => pedir('get', '/mantenimientos', { token }),
+  mantenimientosDeActivo: (token: string, id: string) => pedir('get', '/mantenimientos/activos/{id}', { token, parametros: { id } }),
+  programarMantenimiento: (token: string, cuerpo: Esquemas['ProgramarMantenimientoBody']) => pedir('post', '/mantenimientos/planes', { token, cuerpo }),
+  registrarMantenimiento: (token: string, cuerpo: Esquemas['RegistrarMantenimientoBody']) => pedir('post', '/mantenimientos', { token, cuerpo }),
+  quitarPlan: (token: string, id: string) => enviarMultipart<never>('DELETE', `/mantenimientos/planes/${enRuta(id)}`, token),
+  anularMantenimiento: (token: string, id: string) => enviarMultipart<never>('DELETE', `/mantenimientos/${enRuta(id)}`, token),
+  subirSoporte: async (token: string, id: string, archivo: File) =>
+    (await enviarMultipart<Esquemas['VisitaRespuesta']>('PUT', `/mantenimientos/${enRuta(id)}/soporte`, token, { archivo, nombre: archivo.name }))!.visita,
+  verSoporte: (token: string, id: string) => descargar(`/mantenimientos/${enRuta(id)}/soporte`, token, 'soporte.pdf'),
+  // Spec 030: copias de seguridad (solo admin).
+  copias: (token: string) => pedir('get', '/copias', { token }),
+  crearCopia: (token: string) => pedir('post', '/copias', { token }),
+  configurarCopias: (token: string, cuerpo: Esquemas['ConfiguracionCopias']) => pedir('put', '/copias/configuracion', { token, cuerpo }),
+  descargarCopia: (token: string, id: string) => descargar(`/copias/${enRuta(id)}/archivo`, token, 'copia.zip'),
 }

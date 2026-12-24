@@ -6,9 +6,13 @@ import Activos from './routes/admin/Activos'
 import FichaActivo from './routes/admin/FichaActivo'
 import RutaDetalleSesion from './routes/admin/DetalleSesion'
 import Discrepancias from './routes/admin/Discrepancias'
+import CopiasPagina from './routes/admin/Copias'
 import EmpresaPagina from './routes/admin/Empresa'
 import Sesiones from './routes/admin/Sesiones'
 import Informe from './routes/admin/Informe'
+import ReportesPagina from './routes/admin/Reportes'
+import MantenimientosPagina from './routes/admin/Mantenimientos'
+import PorCompletar from './routes/admin/PorCompletar'
 import RegistrarActivo from './routes/admin/RegistrarActivo'
 import RequiereAdmin from './routes/admin/RequiereAdmin'
 import Categorias from './routes/admin/Categorias'
@@ -18,6 +22,7 @@ import Valor from './routes/admin/Valor'
 import Escanear from './routes/contar/Escanear'
 import EspacioConteo from './routes/contar/Escritorio'
 import Escribir from './routes/contar/Escribir'
+import Lugar, { LugarSiguiente } from './routes/contar/Lugar'
 import Verificar from './routes/contar/Verificar'
 import { AliasAdmin, AltaConteo, HistorialConteo, InicioApp, InicioConteo, PendientesConteo } from './routes/app/rutasApp'
 import InicioPorRol from './routes/InicioPorRol'
@@ -107,8 +112,12 @@ export const routes: RouteObject[] = [
                 element: <RequiereAdmin />,
                 children: [
                   { path: 'sesiones/:id/informe', element: <Informe /> },
+                  { path: 'reportes', element: <ReportesPagina /> },
+                  { path: 'mantenimientos', element: <MantenimientosPagina /> },
+                  { path: 'por-completar', element: <PorCompletar /> },
                   { path: 'usuarios', element: <Usuarios /> },
                   { path: 'empresa', element: <EmpresaPagina /> },
+                  { path: 'copias', element: <CopiasPagina /> },
                   { path: 'ubicaciones', element: <Ubicaciones /> },
                   { path: 'categorias', element: <Categorias /> },
                   { path: 'valor', element: <Valor /> },
@@ -134,6 +143,9 @@ export const routes: RouteObject[] = [
                       { path: 'activo/:codigo', element: <Verificar /> },
                     ],
                   },
+                  // Spec 027: contar por lugar, en el teléfono y en el computador.
+                  { path: 'lugar', element: <LugarSiguiente /> },
+                  { path: 'lugar/:id', element: <Lugar /> },
                   { path: 'activo/:codigo/historial', element: <HistorialConteo /> },
                   { path: 'nuevo', element: <AltaConteo /> },
                   { path: 'pendientes', element: <PendientesConteo /> },

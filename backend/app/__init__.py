@@ -16,6 +16,10 @@ from app.catalogo.routes import categorias_bp, ubicaciones_bp
 from app.cli import register_cli
 from app.config import CONFIG_EXTENSION_KEY, Config, load_config
 from app.conteo.routes import bp as sesiones_bp
+from app.copias import PROGRAMADOR_KEY
+from app.copias import service as copias_service
+from app.copias.programador import Programador
+from app.copias.routes import bp as copias_bp
 from app.correo import EXTENSION_KEY as CORREO_EXTENSION_KEY
 from app.correo import crear as crear_correo
 from app.db import init_db
@@ -25,8 +29,11 @@ from app.fotos import almacen as fotos_almacen
 from app.fotos.routes import bp as fotos_bp
 from app.inicio.routes import bp as inicio_bp
 from app.invitaciones.routes import bp as invitaciones_bp
+from app.mantenimientos.routes import bp as mantenimientos_bp
 from app.meta.routes import bp as meta_bp
 from app.plataforma import register_plataforma
+from app.reportes.routes import bp as reportes_bp
+from app.tavo.routes import bp as tavo_bp
 from app.usuarios.routes import bp as usuarios_bp
 from app.version import __version__
 
@@ -63,6 +70,15 @@ def create_app(config: Config | None = None) -> Flask:
         app.logger.warning(
             "Fotos desactivadas: falta ALMACEN=s3 y sus variables S3_* (docs/09-despliegue.md)."
         )
+    # Spec 030: copias de seguridad, en su destino propio o junto a las fotos.
+    aparte = fotos_almacen.crear(config.copias)
+    guardadas = aparte or app.extensions[fotos_almacen.EXTENSION_KEY]
+    if guardadas is not None:
+        app.extensions[copias_service.EXTENSION_KEY] = copias_service.Destino(
+            almacen=guardadas, aparte=aparte is not None
+        )
+        if config.copias_automaticas:
+            app.extensions[PROGRAMADOR_KEY] = Programador(app)
     # Spec 014 (R7): correo de recuperación; sin ``CORREO_MODO`` queda desactivada.
     app.extensions[CORREO_EXTENSION_KEY] = crear_correo(config.correo)
     if config.correo is None and not config.is_test:
@@ -84,6 +100,10 @@ def create_app(config: Config | None = None) -> Flask:
     app.register_blueprint(inicio_bp)
     app.register_blueprint(empresa_bp)
     app.register_blueprint(fotos_bp)
+    app.register_blueprint(copias_bp)
+    app.register_blueprint(mantenimientos_bp)
+    app.register_blueprint(reportes_bp)
+    app.register_blueprint(tavo_bp)
     # Spec 017 (R1): consola de plataforma; sin PLATAFORMA_HABILITADA=true no registra nada.
     register_plataforma(app)
     register_cli(app)

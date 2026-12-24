@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, type NavigationType } from 'react-router'
 
 import { DatosFicticios } from '@/components/app/DatosFicticios'
+import { Asistente } from '@/components/app/Asistente'
 import { GlobalSearch } from '@/components/app/GlobalSearch'
 import { Logo } from '@/components/app/Logo'
 import { entradaDeRuta, migasDeRuta, navDeRol } from '@/components/app/app-nav'
@@ -278,7 +279,7 @@ function MenuUsuario() {
 }
 
 // Pantallas que ya muestran datos reales de la API: sin la banda de maqueta.
-const RUTAS_CON_DATOS_REALES = new Set(['usuarios', 'ubicaciones', 'categorias', 'sesiones', 'discrepancias', 'valor', 'empresa'].map((r) => rutaApp(r)))
+const RUTAS_CON_DATOS_REALES = new Set(['usuarios', 'ubicaciones', 'categorias', 'sesiones', 'discrepancias', 'valor', 'empresa', 'por-completar', 'copias', 'mantenimientos', 'reportes'].map((r) => rutaApp(r)))
 const conDatosReales = (ruta: string) =>
   ruta === RAIZ_APP ||
   RUTAS_CON_DATOS_REALES.has(ruta) ||
@@ -353,6 +354,7 @@ function Cabecera({ pathname, onBuscar }: { pathname: string; onBuscar: () => vo
       <Migas />
       <div className="flex-1" />
       <BotonBuscar onAbrir={onBuscar} />
+      <Asistente />
       <MenuUsuario />
     </header>
   )

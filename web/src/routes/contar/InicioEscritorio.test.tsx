@@ -10,7 +10,7 @@ import { simularAncho, simularEscritorio } from '@/test/matchMedia'
 import { simularSesion } from '@/test/sesion'
 
 // Spec 015, R8: el Inicio del conteo en computador (≥ 1024 px y puntero fino) usa dos
-// columnas: a la izquierda, el avance, la sala de trabajo y las acciones («Escanear» y
+// columnas: a la izquierda, el avance, la sala de trabajo y las acciones («Contar» y
 // «Registrar activo nuevo», del ancho de la columna y sin barra fija a todo el ancho); a la
 // derecha, los pendientes por ubicación, «Activos hoy» y la actividad. En el teléfono, el
 // mismo Inicio de 375 px de siempre. El contador no ve ningún precio en ninguno de los dos.
@@ -55,10 +55,12 @@ describe('Inicio del conteo en computador (spec 015, R8)', () => {
     expect(derecha.contains(screen.getByRole('region', { name: 'Actividad reciente' }))).toBe(true)
   })
 
-  it('«Escanear» y «Registrar activo nuevo» van en la columna, no en una barra fija a todo el ancho', async () => {
+  it('«Contar» y «Registrar activo nuevo» van en la columna, no en una barra fija a todo el ancho', async () => {
     abrir()
-    const escanear = await screen.findByRole('link', { name: 'Escanear' })
-    expect(escanear.getAttribute('href')).toBe('/contar/escanear')
+    // El menú del marco también tiene «Contar»: aquí importa el de la columna.
+    await screen.findByRole('progressbar', { name: 'Avance del conteo' })
+    const escanear = within(columna('conteo')! as HTMLElement).getByRole('link', { name: 'Contar' })
+    expect(escanear.getAttribute('href')).toBe('/contar/lugar')
     expect(escanear.getAttribute('data-variante')).toBe('principal')
     const registrar = screen.getByRole('link', { name: 'Registrar activo nuevo' })
     expect(registrar.getAttribute('href')).toBe('/contar/nuevo')
@@ -121,7 +123,7 @@ describe('Inicio del conteo en el teléfono: sin cambios (spec 015, R8)', () => 
     const barra = screen.getByRole('contentinfo')
     expect(barra.getAttribute('data-kit')).toBe('barra-accion')
     const registrar = within(barra).getByRole('link', { name: 'Registrar activo nuevo' })
-    const escanear = within(barra).getByRole('link', { name: 'Escanear' })
+    const escanear = within(barra).getByRole('link', { name: 'Contar escaneando' })
     // En el teléfono la secundaria va encima y la principal, en la zona del pulgar.
     expect(antes(registrar, escanear)).toBe(true)
     expect(screen.queryByText('No quedan pendientes')).toBeNull()

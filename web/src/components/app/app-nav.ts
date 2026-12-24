@@ -1,14 +1,18 @@
 import {
   ArrowLeftRight,
   Building2,
+  CalendarClock,
   ClipboardCheck,
+  DatabaseBackup,
   House,
+  ListTodo,
   MapPin,
   Package,
   ScanBarcode,
   SquarePlus,
   Tags,
   TrendingUp,
+  TriangleAlert,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -43,7 +47,7 @@ const SOLO_ADMIN: readonly Rol[] = ['admin']
 const SOLO_CONTADOR: readonly Rol[] = ['contador']
 
 /** Entrada «Contar» del contador: abre el espacio de conteo, fuera del marco. */
-export const RUTA_CONTAR = '/contar/escanear'
+export const RUTA_CONTAR = '/contar/lugar'
 
 export const APP_NAV: AppNavGrupo[] = [
   { titulo: 'General', items: [{ titulo: 'Inicio', ruta: RAIZ_APP, icono: House, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 010' }] },
@@ -52,6 +56,9 @@ export const APP_NAV: AppNavGrupo[] = [
     items: [
       { titulo: 'Activos', ruta: rutaApp('activos'), icono: Package, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
       { titulo: 'Registrar activo', ruta: rutaApp('activos/nuevo'), icono: SquarePlus, roles: AMBOS, llega: 'maqueta en T8; datos en la spec 004' },
+      { titulo: 'Por completar', ruta: rutaApp('por-completar'), icono: ListTodo, roles: SOLO_ADMIN, llega: 'la spec 029' },
+      { titulo: 'Mantenimientos', ruta: rutaApp('mantenimientos'), icono: CalendarClock, roles: SOLO_ADMIN, llega: 'la spec 031' },
+      { titulo: 'Daños reportados', ruta: rutaApp('reportes'), icono: TriangleAlert, roles: SOLO_ADMIN, llega: 'la spec 032' },
       { titulo: 'Ubicaciones', ruta: rutaApp('ubicaciones'), icono: MapPin, roles: SOLO_ADMIN, llega: 'la spec 003' },
       { titulo: 'Categorías', ruta: rutaApp('categorias'), icono: Tags, roles: SOLO_ADMIN, llega: 'la spec 003' },
     ],
@@ -70,6 +77,7 @@ export const APP_NAV: AppNavGrupo[] = [
     items: [
       { titulo: 'Usuarios', ruta: rutaApp('usuarios'), icono: Users, roles: SOLO_ADMIN, llega: 'invitar en la spec 002b; lista de usuarios en una spec posterior' },
       { titulo: 'Empresa', ruta: rutaApp('empresa'), icono: Building2, roles: SOLO_ADMIN, llega: 'la spec 013' },
+      { titulo: 'Copias de seguridad', ruta: rutaApp('copias'), icono: DatabaseBackup, roles: SOLO_ADMIN, llega: 'la spec 030' },
     ],
   },
 ]

@@ -351,6 +351,25 @@ export function crearCatalogo(
         },
       })
     }
+    // Spec 031: sin planes ni visitas; las pruebas de mantenimientos ponen los suyos.
+    if (ruta0.startsWith('/api/mantenimientos/activos/') && metodo === 'GET') return json(200, { planes: [], visitas: [] })
+    if (ruta0.startsWith('/api/reportes/activos/') && metodo === 'GET') return json(200, { reportes: [] })
+    // Spec 029: bandeja «Por completar» (solo admin), con las reglas del servidor en pequeño.
+    if (ruta0 === '/api/activos/por-completar' && metodo === 'GET') {
+      if (rol !== 'admin') return errorApi(403, 'prohibido', 'No tienes permiso.')
+      const vigentes = activos.filter((a) => a.estado !== 'dado_de_baja')
+      const reglas: Record<string, (a: Activo) => boolean> = {
+        precio: (a) => Number(a.precio_compra) === 0,
+        fecha: (a) => !a.fecha_compra || a.fecha_compra === a.creado_en.slice(0, 10),
+        serial: (a) => !a.serial,
+        marca: (a) => !a.marca,
+        foto: (a) => !principales.has(a.id),
+      }
+      return json(200, {
+        conteos: Object.fromEntries(Object.entries(reglas).map(([k, r]) => [k, vigentes.filter(r).length])),
+        activos: vigentes.filter(reglas[q.get('falta') ?? '']).sort((a, b) => a.nombre.localeCompare(b.nombre)).slice(0, 100).map(conFoto),
+      })
+    }
     if (ruta0 === '/api/activos' && metodo === 'GET') {
       const texto = (q.get('q') ?? '').toLowerCase()
       const ubicacionId = q.get('ubicacion_id')
@@ -580,6 +599,57 @@ export function crearCatalogo(
         return json(200, { resultados })
       }
     }
+    // Spec 027: contar por lugar.
+    const lug = ruta0.match(/^\/api\/sesiones\/([0-9a-f-]{36})\/(?:lugares\/([0-9a-f-]{36})|verificaciones\/lote)$/)
+    if (lug) {
+      const sesion = sesiones.find((x) => x.id === lug[1])
+      if (!sesion || (lug[2] && !ruta(lug[2]))) return errorApi(404, 'no_encontrado', 'El recurso no existe.')
+      if (lug[2]) {
+        const vigentes = vigentesDe(sesion.id)
+        const lista = activos
+          .filter((a) => a.ubicacion.id === lug[2] && a.estado !== 'dado_de_baja')
+          .map((a) => {
+            const v = vigentes.get(a.id)
+            const { id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado, precio_compra } = a
+            return {
+              ...{ id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado },
+              foto_id: principales.get(a.id)?.id ?? null,
+              ...(conPrecios ? { precio_compra } : {}),
+              verificacion: v
+                ? { id: v.id, estado_fisico: v.estado_fisico, nota: v.nota, ubicacion_encontrada: v.ubicacion_encontrada, recibido_en: v.recibido_en }
+                : null,
+            }
+          })
+        return json(200, { ubicacion: { id: lug[2], ruta: ruta(lug[2]) }, activos: lista })
+      }
+      const b = cuerpo(init) as unknown as { ubicacion_encontrada_id: string; metodo: string; verificaciones: Record<string, string>[] }
+      if (sesion.estado !== 'abierta') return errorApi(409, 'sesion_cerrada', 'La sesión se cerró: esta verificación no se guardó.')
+      const resultados = b.verificaciones.map((i) => {
+        const a = activos.find((x) => x.id === i.activo_id)
+        const salida = (resultado: string) => ({ id: i.id, activo_id: i.activo_id, resultado })
+        if (verificaciones.some((v) => v.id === i.id)) return salida('ya_guardada')
+        if (!a) return salida('no_encontrado')
+        if (a.estado === 'dado_de_baja') return salida('dado_de_baja')
+        const { ubicacion_encontrada_id: encontrada = b.ubicacion_encontrada_id } = i
+        verificaciones.push({
+          id: i.id,
+          sesion_id: sesion.id,
+          activo: { id: a.id, codigo: a.codigo, nombre: a.nombre },
+          ubicacion_esperada: { id: a.ubicacion.id, ruta: a.ubicacion.ruta },
+          ubicacion_encontrada: { id: encontrada, ruta: ruta(encontrada) },
+          estado_fisico: i.estado_fisico as Verificacion['estado_fisico'],
+          nota: i.nota ?? null,
+          verificado_por: { id: '00000000-0000-4000-8000-00000000000b', nombre: rol === 'admin' ? 'Ana Torres' : 'Luis Pérez' },
+          ocurrido_en: null,
+          recibido_en: '2026-11-14T15:44:00+00:00',
+          foto_id: null,
+          seq: verificaciones.length + 1,
+          precio_al_contar: a.precio_compra,
+        })
+        return salida('guardada')
+      })
+      return json(200, { resultados })
+    }
     const ses = ruta0.match(/^\/api\/sesiones\/([0-9a-f-]{36})(\/verificaciones)?$/)
     if (ses) {
       const sesion = sesiones.find((x) => x.id === ses[1])
@@ -678,6 +748,8 @@ export function crearCatalogo(
           const c = categorias.find((x) => x.id === b.categoria_id)!
           a.categoria = { id: c.id, nombre: c.nombre }
         }
+        // Spec 028: el cálculo es del servidor; aquí solo se guarda lo que manda la web.
+        if ('vida_util_anios' in b) a.vida_util_anios = b.vida_util_anios as number | null
         for (const campo of ['serial', 'marca', 'modelo', 'subtipo', 'fecha_compra'] as const) {
           if (campo in b) a[campo] = (b[campo] as string | null) ?? null
         }
@@ -758,7 +830,8 @@ export function crearCatalogo(
     }
     if (url === '/api/categorias' && metodo === 'GET') return json(200, { categorias })
     if (url === '/api/categorias' && metodo === 'POST') {
-      const c = { id: nuevoId(), nombre: String(cuerpo(init).nombre).trim() }
+      const b = cuerpo(init)
+      const c = { id: nuevoId(), nombre: String(b.nombre).trim(), vida_util_anios: (b.vida_util_anios as number | null | undefined) ?? null }
       categorias.push(c)
       return json(201, { categoria: c })
     }
@@ -766,7 +839,9 @@ export function crearCatalogo(
     if (cat && cat[1] !== 'sugeridas' && metodo === 'PATCH') {
       const c = categorias.find((x) => x.id === decodeURIComponent(cat[1]))
       if (!c) return errorApi(404, 'no_encontrado', 'El recurso no existe.')
-      c.nombre = String(cuerpo(init).nombre)
+      const b = cuerpo(init)
+      c.nombre = String(b.nombre)
+      if ('vida_util_anios' in b) c.vida_util_anios = b.vida_util_anios as number | null
       return json(200, { categoria: c })
     }
     if (url === '/api/categorias/sugeridas' && metodo === 'POST') {

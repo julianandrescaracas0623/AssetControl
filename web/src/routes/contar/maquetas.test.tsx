@@ -43,7 +43,7 @@ describe('Inicio del contador (spec 006, T6)', () => {
     expect(container.textContent).not.toContain('$')
     // Spec 010: ahora hay actividad reciente (sin precios; ver la prueba de P25).
     expect(await screen.findByRole('region', { name: 'Actividad reciente' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Escanear/ }).getAttribute('href')).toBe('/contar/escanear')
+    expect(screen.getByRole('link', { name: 'Contar escaneando' }).getAttribute('href')).toBe('/contar/escanear')
     expect(screen.getByRole('link', { name: /Registrar activo nuevo/ })).toBeTruthy()
   })
 
@@ -196,12 +196,12 @@ describe('alta por escaneo', () => {
     expect(document.body.textContent).not.toContain('$')
   })
 
-  it('desde el inicio, cada ubicación abre sus pendientes', async () => {
+  it('desde el inicio, cada ubicación abre la lista de ese lugar (spec 027)', async () => {
     await abrir('/contar')
     const region = await screen.findByRole('region', { name: 'Pendientes por ubicación' })
     const enlaces = await within(region).findAllByRole('link')
     expect(enlaces.map((a) => a.getAttribute('href'))).toEqual(
-      expect.arrayContaining(['/contar/pendientes?ubicacion=00000000-0000-4000-8000-0000000000a2']),
+      expect.arrayContaining(['/contar/lugar/00000000-0000-4000-8000-0000000000a2']),
     )
   })
 })

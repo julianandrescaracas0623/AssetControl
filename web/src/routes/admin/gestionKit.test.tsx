@@ -451,7 +451,7 @@ describe('diseño de Categorías (T9): kit', () => {
     expect(fila.closest('[data-kit=tabla-datos]')).toBeTruthy()
     expect(screen.getByRole('searchbox', { name: 'Buscar categorías' }).closest('[data-kit=tabla-datos]')).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Paginación de categorías' })).toBeTruthy()
-    expect(within(fila).getByRole('button', { name: 'Renombrar Categoría 001' }).getAttribute('data-kit')).toBe('boton')
+    expect(within(fila).getByRole('button', { name: 'Editar Categoría 001' }).getAttribute('data-kit')).toBe('boton')
     expect(screen.getByRole('button', { name: 'Nueva categoría' }).getAttribute('data-variante')).toBe('principal')
     expect(screen.getByRole('button', { name: 'Cargar sugeridas' }).getAttribute('data-variante')).toBe('secundario')
   })
