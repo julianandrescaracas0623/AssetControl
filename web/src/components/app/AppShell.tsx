@@ -407,7 +407,6 @@ function Cabecera({ pathname, onBuscar }: { pathname: string; onBuscar: () => vo
       <Migas />
       <div className="flex-1" />
       <BotonBuscar onAbrir={onBuscar} />
-      <Asistente />
       <MenuUsuario />
     </header>
   )
@@ -444,6 +443,8 @@ export default function AppShell() {
           <Outlet />
         </div>
         <GlobalSearch open={buscando} onOpenChange={setBuscando} />
+        {/* Spec 033: Tavo flota abajo a la derecha y se puede mover a cualquier parte. */}
+        <Asistente />
         {/* Spec 022, T6: en el teléfono, arriba al centro (como el conteo): abajo están la barra fija y el teclado. */}
         <Notificaciones posicion="bottom-right" posicionMovil="top-center" />
       </SidebarInset>
