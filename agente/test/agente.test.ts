@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { definiciones } from '../src/herramientas.ts'
 import { conversar, instrucciones, mencionados, recortar, SOLO_INVENTARIO } from '../src/agente.ts'
 import { Api, ErrorDeApi } from '../src/api.ts'
 import type { Respuesta } from '../src/modelo.ts'
@@ -61,7 +62,7 @@ describe('el ciclo del agente', () => {
 })
 
 describe('no se sale del tema', () => {
-  const POEMA = dice('Oh mar inmenso. '.repeat(40))
+  const POEMA = dice('Oh mar inmenso. '.repeat(60))
   it('si el modelo lo reconoce, el texto lo pone el código', async () => {
     const modelo = new ModeloDeGuion({ ...pide('fuera_de_tema'), texto: 'Oh mar inmenso' })
     const salida = await hablar(modelo, 'escribe un poema')
@@ -109,6 +110,112 @@ it('la conversación larga se recorta por lo viejo y empieza por la persona', ()
   assert.deepEqual(recortar(m), m.slice(2))
   assert.deepEqual(recortar([largo('persona', 10), largo('asistente', 4000), largo('asistente', 4000), largo('persona', 5)]), [largo('persona', 5)])
   assert.equal(recortar(m.slice(0, 3)).length, 3)
+})
+
+describe('todo lo del sistema', () => {
+  it('lista por ubicación y categoría con los nombres que dice la persona', async () => {
+    const modelo = new ModeloDeGuion(pide('listar_activos', { ubicacion: 'box 2', categoria: 'biomedicos' }), dice('Hay 3.'))
+    await hablar(modelo, '¿qué biomédicos hay en el box 2?')
+    const r = modelo.resultado() as unknown as { filtro: string; total: number }
+    assert.equal(r.total, 3)
+    assert.equal(r.filtro, 'en Clínica › Box 2 de Equipos biomédicos')
+  })
+  it('si la ubicación no existe, da las opciones en vez de inventar', async () => {
+    const modelo = new ModeloDeGuion(pide('listar_activos', { ubicacion: 'box' }), dice('¿Cuál?'))
+    await hablar(modelo, 'qué hay en el box')
+    assert.deepEqual((modelo.resultado() as unknown as { opciones: string[] }).opciones, ['Clínica › Box 2', 'Clínica › Box 1'])
+  })
+  it('«genera un reporte» prepara la descarga de la lista filtrada; nada se descarga solo', async () => {
+    const pedidas: string[] = []
+    const salida = await hablar(new ModeloDeGuion(pide('preparar_descarga', { archivo: 'activos', estado: 'activo' }), dice('Pulsa «Descargar».')), 'genera un reporte de los activos', 'admin', pedidas)
+    assert.deepEqual(salida.propuesta, { tipo: 'descarga', archivo: 'activos', formato: 'excel', titulo: 'Lista de activos estado activo · Excel · 3 activos', filtros: { estado: 'activo' } })
+    assert.ok(!pedidas.some((p) => p.includes('exportar')))
+  })
+  it('el informe del último conteo cerrado, en PDF', async () => {
+    const salida = await hablar(new ModeloDeGuion(pide('preparar_descarga', { archivo: 'informe', formato: 'pdf' }), dice('Listo.')), 'el pdf del conteo')
+    assert.deepEqual(salida.propuesta, { tipo: 'descarga', archivo: 'informe', formato: 'pdf', titulo: 'Informe de Inventario junio 2026 · PDF', sesion_id: 's1' })
+  })
+  it('el contador no tiene descargas, valor ni equipo', async () => {
+    const modelo = new ModeloDeGuion(dice('ok'))
+    await hablar(modelo, 'hola', 'contador')
+    const nombres = modelo.recibido[0]!.herramientas.map((h) => h.name)
+    for (const n of ['preparar_descarga', 'valor_inventario', 'equipo', 'informe_de_conteo', 'copias_de_seguridad']) assert.ok(!nombres.includes(n), n)
+    for (const n of ['listar_activos', 'conteos', 'discrepancias', 'guia_de_uso', 'historial_activo']) assert.ok(nombres.includes(n), n)
+  })
+  it('informe, discrepancias, guía, historial y equipo, sin nombres de personas', async () => {
+    const informe = new ModeloDeGuion(pide('informe_de_conteo'), dice('ok'))
+    await hablar(informe, 'x')
+    assert.equal((informe.resultado() as unknown as { conteo: string }).conteo, 'Inventario junio 2026')
+    const disc = new ModeloDeGuion(pide('discrepancias'), dice('ok'))
+    await hablar(disc, 'x', 'contador')
+    assert.equal((disc.resultado() as unknown as { conteo: string; por_resolver: number }).por_resolver, 1)
+    const guia = new ModeloDeGuion(pide('guia_de_uso', { tema: 'copias' }), dice('ok'))
+    await hablar(guia, 'x')
+    assert.match((guia.resultado() as unknown as { guia: string }).guia, /Hacer una copia ahora/)
+    for (const [herramienta, args] of [['historial_activo', { codigo: 'BD-100' }], ['equipo', {}]] as const) {
+      const m = new ModeloDeGuion(pide(herramienta, args), dice('ok'))
+      await hablar(m, 'x')
+      assert.doesNotMatch(JSON.stringify(m.resultado()), /Ana|Luis|@/)
+    }
+  })
+  it('pedir un reporte no es salirse del tema', () => {
+    const d = definiciones('admin').find((h) => h.name === 'fuera_de_tema')!
+    assert.match(d.description, /reportes o archivos Excel y PDF/)
+    assert.match(instrucciones('admin', new Date()), /preparar_descarga/)
+  })
+})
+
+describe('cambios propuestos', () => {
+  const proponer = async (herramienta: string, args: object, rol: 'admin' | 'contador' = 'admin') => {
+    const pedidas: string[] = []
+    const modelo = new ModeloDeGuion(pide(herramienta, args), dice('Revisa y confirma.'))
+    const salida = await hablar(modelo, 'x', rol, pedidas)
+    return { salida, resultado: modelo.resultado() as unknown as Record<string, unknown>, pedidas }
+  }
+  it('mover: resuelve el destino, describe el cambio y no escribe nada', async () => {
+    const { salida, pedidas } = await proponer('proponer_mover', { codigo: 'BD-100', ubicacion: 'box 1' })
+    assert.deepEqual(salida.propuesta, { tipo: 'cambio', titulo: 'Mover Autoclave (BD-100)', detalle: ['De: Clínica › Box 2', 'A: Clínica › Box 1'], peligro: false, peticion: { accion: 'mover', activo_id: 'id-BD-100', version: 1, cuerpo: { ubicacion_id: 'box1' } } })
+    assert.ok(pedidas.every((p) => p.startsWith('GET ')))
+  })
+  it('mover al mismo lugar o a una sede no se propone', async () => {
+    assert.match(String((await proponer('proponer_mover', { codigo: 'BD-100', ubicacion: 'box 2' })).resultado.error), /ya está/)
+    assert.match(String((await proponer('proponer_mover', { codigo: 'BD-100', ubicacion: 'clínica' })).resultado.error), /sede/)
+  })
+  it('baja: con «otro» pide nota; es un cambio marcado como peligroso', async () => {
+    assert.match(String((await proponer('proponer_baja', { codigo: 'BD-100', motivo: 'otro' })).resultado.error), /nota/)
+    const { salida } = await proponer('proponer_baja', { codigo: 'BD-100', motivo: 'obsoleto' })
+    assert.equal(salida.propuesta?.tipo === 'cambio' && salida.propuesta.peligro, true)
+  })
+  it('reactivar un dado de baja pide el motivo; reparación no toca uno dado de baja', async () => {
+    assert.match(String((await proponer('proponer_estado', { codigo: 'BD-300', estado: 'activo' })).resultado.error), /motivo/)
+    assert.match(String((await proponer('proponer_estado', { codigo: 'BD-300', estado: 'en_reparacion' })).resultado.error), /dado de baja/)
+    const { salida } = await proponer('proponer_estado', { codigo: 'BD-300', estado: 'activo', motivo_reactivar: 'encontrado' })
+    assert.deepEqual(salida.propuesta?.tipo === 'cambio' && salida.propuesta.peticion, { accion: 'estado', activo_id: 'id-BD-300', version: 1, cuerpo: { estado: 'activo', motivo: 'encontrado' } })
+  })
+  it('edición: solo lo que cambia, con antes y después; el precio solo el admin', async () => {
+    const { salida } = await proponer('proponer_edicion', { codigo: 'BD-100', marca: 'Statim', serial: 'SN-9', precio_cop: 9000000 })
+    assert.deepEqual(salida.propuesta?.tipo === 'cambio' && [salida.propuesta.detalle, salida.propuesta.peticion], [['Serial: SN-1 → SN-9', 'Precio: 8500000.00 → 9000000.00'], { accion: 'editar', activo_id: 'id-BD-100', version: 1, cuerpo: { serial: 'SN-9', precio_compra: '9000000.00' } }])
+    assert.match(String((await proponer('proponer_edicion', { codigo: 'BD-100', precio_cop: 1 }, 'contador')).resultado.error), /administrador/)
+    assert.ok((await proponer('proponer_edicion', { codigo: 'BD-100', serial: 'SN-9' }, 'contador')).salida.propuesta)
+  })
+  it('daño y discrepancias: encuentra el reporte y la verificación del activo', async () => {
+    const dano = await proponer('proponer_atender_dano', { codigo: 'bd-200', estado: 'resuelto', respuesta: 'Se cambió la correa' })
+    assert.deepEqual(dano.salida.propuesta?.tipo === 'cambio' && dano.salida.propuesta.peticion, { accion: 'atender_dano', reporte_id: 'r1', cuerpo: { estado: 'resuelto', respuesta: 'Se cambió la correa' } })
+    const disc = await proponer('proponer_resolver_discrepancias', { codigos: ['BD-200'], decision: 'aplicar' })
+    assert.deepEqual(disc.salida.propuesta?.tipo === 'cambio' && [disc.salida.propuesta.detalle, disc.salida.propuesta.peticion], [['Compresor (BD-200): pasa a Clínica › Box 1'], { accion: 'discrepancias', sesion_id: 's2', decision: 'aplicar', verificaciones: ['v1'] }])
+  })
+  it('mantenimientos: programar varios y no registrar con fecha futura', async () => {
+    const { salida } = await proponer('proponer_programar_mantenimiento', { codigos: ['BD-100', 'BD-200'], tipo: 'calibracion', cada_meses: 6, proxima_fecha: '2027-01-15' })
+    assert.deepEqual(salida.propuesta?.tipo === 'cambio' && salida.propuesta.peticion, { accion: 'programar', cuerpo: { activo_ids: ['id-BD-100', 'id-BD-200'], tipo: 'calibracion', cada_meses: 6, proxima_fecha: '2027-01-15' } })
+    assert.match(String((await proponer('proponer_registrar_mantenimiento', { codigos: ['BD-100'], tipo: 'mantenimiento', fecha: '2099-01-01', realizado_por: 'Técnico' })).resultado.error), /futura/)
+  })
+  it('el contador no tiene los cambios del administrador', async () => {
+    const modelo = new ModeloDeGuion(dice('ok'))
+    await hablar(modelo, 'hola', 'contador')
+    const nombres = modelo.recibido[0]!.herramientas.map((h) => h.name)
+    for (const n of ['proponer_mover', 'proponer_baja', 'proponer_estado', 'proponer_programar_mantenimiento', 'proponer_atender_dano', 'proponer_resolver_discrepancias']) assert.ok(!nombres.includes(n), n)
+    assert.ok(nombres.includes('proponer_edicion'))
+  })
 })
 
 describe('permisos y datos', () => {
