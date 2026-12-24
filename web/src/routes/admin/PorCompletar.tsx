@@ -11,7 +11,8 @@ import { useEditarActivo, vigenteDe } from '@/lib/cambiosActivo'
 import { normalizarBusqueda } from '@/lib/catalogo'
 import { formatEntero, NO_APLICA } from '@/lib/format'
 import { nombreVisible } from '@/lib/lugar'
-import { admiteNoAplica, AYUDA, type Escribible, type Falta, FALTAS, leer, ROTULO, usePorCompletar } from '@/lib/porCompletar'
+import { hoyEnColombia } from '@/lib/mantenimientos'
+import { admiteNoAplica, AYUDA, CAMPO, type Escribible, type Falta, FALTAS, leer, ROTULO, usePorCompletar } from '@/lib/porCompletar'
 import { rutaActivo } from '@/lib/rutas'
 import { cn } from '@/lib/utils'
 
@@ -97,8 +98,8 @@ function Fila({
               className="-mt-1.5"
               id={`dato-${activo.id}`}
               etiqueta={<span className="sr-only">{`${ROTULO[falta]} de ${nombre} ${activo.codigo}`}</span>}
-              tipo={falta === 'precio' ? 'dinero' : 'texto'}
-              placeholder={falta === 'fecha' ? 'Año o fecha' : undefined}
+              {...CAMPO[falta as Escribible]}
+              max={falta === 'fecha' ? hoyEnColombia() : undefined}
               value={escrito}
               maxLength={120}
               autoComplete="off"
@@ -221,8 +222,8 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
                 <Campo
                   id="valor-comun"
                   etiqueta={<span className="sr-only">{`${ROTULO[falta]} para los elegidos`}</span>}
-                  tipo={falta === 'precio' ? 'dinero' : 'texto'}
-                  placeholder={falta === 'fecha' ? 'Año o fecha' : undefined}
+                  {...CAMPO[falta as Escribible]}
+                  max={falta === 'fecha' ? hoyEnColombia() : undefined}
                   value={comun}
                   maxLength={120}
                   autoComplete="off"

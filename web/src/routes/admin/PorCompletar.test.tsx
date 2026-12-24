@@ -36,6 +36,8 @@ const escribir = (campo: HTMLElement, value: string) => fireEvent.change(campo, 
 describe('lo que se escribe', () => {
   const hoy = new Date(2026, 11, 23)
   it.each([
+    ['2022-06-15', '2022-06-15'],
+    ['2026-12-24', null],
     ['2022', '2022-01-01'],
     ['6/2022', '2022-06-01'],
     ['15/06/2022', '2022-06-15'],
@@ -84,12 +86,34 @@ describe('/app/por-completar', () => {
     expect(enviados()).toEqual([])
   })
 
+  it('la fecha se elige en el calendario y se guarda', async () => {
+    const { silla } = abrir('/app/por-completar?falta=fecha', { sillas: 1 })
+    const campo = await celda('Fecha de compra', 'S-1')
+    expect(campo.closest('[data-kit=fecha]')).toBeTruthy()
+    expect(campo.getAttribute('type')).toBe('text')
+    fireEvent.click(campo)
+    expect(screen.getByRole('dialog', { name: 'Elige una fecha' })).toBeTruthy()
+    fireEvent.change(campo, { target: { value: '2023-03-14' } })
+    fireEvent.click(within(campo.closest('li')!).getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(silla(1).fecha_compra).toBe('2023-03-14'))
+  })
+
+  it('el serial se escribe como código y la marca con un ejemplo', async () => {
+    abrir('/app/por-completar?falta=serial', { sillas: 1 })
+    const serial = await celda('Serial', 'S-1')
+    expect(serial.className).toContain('font-mono')
+    expect(serial.getAttribute('autocapitalize')).toBe('characters')
+    cleanup()
+    abrir('/app/por-completar?falta=marca', { sillas: 1 })
+    expect((await celda('Marca', 'S-1')).getAttribute('placeholder')).toBe('Ej. Samsung')
+  })
+
   it('pone el mismo valor a los elegidos', async () => {
     const { silla } = abrir('/app/por-completar?falta=fecha')
     escribir(await screen.findByLabelText('Buscar en esta lista'), 'silla')
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Elegir todos' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Elegir Silla S-3' }))
-    escribir(await screen.findByRole('textbox', { name: 'Fecha de compra para los elegidos' }), '2022')
+    escribir(await screen.findByRole('textbox', { name: 'Fecha de compra para los elegidos' }), '2022-01-01')
     // La búsqueda también deja la silla ergonómica del catálogo de prueba.
     fireEvent.click(screen.getByRole('button', { name: 'Poner a 3' }))
     expect(await screen.findByText('Listo: 01/01/2022 en 3 activos')).toBeTruthy()
