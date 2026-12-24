@@ -48,6 +48,7 @@
     --color-brand-soft: var(--brand-soft);
     --color-brand-border: var(--brand-border);
     --color-brand-strong: var(--brand-strong);
+    --color-brand-selected: var(--brand-selected);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -130,6 +131,8 @@
     --brand: #2B50E0;
     --brand-strong: #2443C4;
     --brand-soft: #EEF1FD;
+    /* Ítem del menú donde está la persona: un tono más oscuro que --brand-soft. */
+    --brand-selected: #DCE3FC;
     --brand-border: #C9D3FA;
     --ring: #2B50E0;
     /* Estados */
