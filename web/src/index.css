@@ -45,6 +45,59 @@
       from { transform: translateY(-15px); }
       to { transform: translateY(15px); }
     }
+    /* Tavo vivo (spec 033): parpadea, mira a los lados, flota y, de vez en cuando, escanea. */
+    --animate-tavo-parpadeo: tavo-parpadeo 4.6s ease-in-out infinite;
+    @keyframes tavo-parpadeo {
+      0%, 92%, 100% { transform: scaleY(1); }
+      95% { transform: scaleY(0.12); }
+    }
+    --animate-tavo-mirada: tavo-mirada 9s ease-in-out infinite;
+    @keyframes tavo-mirada {
+      0%, 30%, 100% { transform: translateX(0); }
+      38%, 52% { transform: translateX(-2.6px); }
+      62%, 74% { transform: translateX(2.6px); }
+      82% { transform: translateX(0); }
+    }
+    --animate-tavo-flotar: tavo-flotar 3.2s ease-in-out infinite;
+    @keyframes tavo-flotar {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+    --animate-tavo-marco: tavo-marco 3.2s ease-in-out infinite;
+    @keyframes tavo-marco {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
+    }
+    --animate-tavo-salto: tavo-salto 0.7s ease-out 1;
+    @keyframes tavo-salto {
+      0%, 100% { transform: translateY(0) scale(1); }
+      30% { transform: translateY(-5px) scale(1.06); }
+      60% { transform: translateY(0) scale(0.97); }
+    }
+    --animate-tavo-llamado: tavo-llamado 1.4s ease-in-out infinite;
+    @keyframes tavo-llamado {
+      0%, 60%, 100% { transform: translateY(0) rotate(0); }
+      15% { transform: translateY(-6px) rotate(-6deg); }
+      30% { transform: translateY(-2px) rotate(5deg); }
+      45% { transform: translateY(-4px) rotate(-3deg); }
+    }
+    --animate-tavo-punto: tavo-punto 1.2s ease-in-out infinite;
+    @keyframes tavo-punto {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+    --animate-tavo-entrada: tavo-entrada 0.25s ease-out 1;
+    @keyframes tavo-entrada {
+      from { transform: translateY(6px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    --animate-tavo-barrido: tavo-barrido 11s ease-in-out infinite;
+    @keyframes tavo-barrido {
+      0%, 84%, 100% { transform: translateY(-15px); opacity: 0; }
+      86% { opacity: 1; }
+      92% { transform: translateY(15px); opacity: 1; }
+      94% { opacity: 0; }
+    }
     --color-brand-soft: var(--brand-soft);
     --color-brand-border: var(--brand-border);
     --color-brand-strong: var(--brand-strong);

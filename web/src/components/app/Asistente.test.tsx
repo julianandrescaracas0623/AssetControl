@@ -114,6 +114,62 @@ describe('Asistente', () => {
     expect(within(panel).getAllByRole('button', { name: /^Olvidar/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Olvidar: Mía'])
   })
 
+  it('flota fuera de la cabecera y Tavo está vivo', async () => {
+    abrir([])
+    const burbuja = await screen.findByRole('button', { name: 'Tavo, asistente con IA' })
+    expect(burbuja.closest('header')).toBeNull()
+    expect(burbuja.className).toContain('fixed')
+    expect(burbuja.querySelector('svg[data-vivo]')).toBeTruthy()
+  })
+
+  it('se arrastra sin abrirse, recuerda su lugar y se mueve con las flechas', async () => {
+    localStorage.removeItem('assetcontrol.tavo.lugar')
+    abrir([])
+    const burbuja = await screen.findByRole('button', { name: 'Tavo, asistente con IA' })
+    const antes = { derecha: parseFloat(burbuja.style.right), abajo: parseFloat(burbuja.style.bottom) }
+    fireEvent.pointerDown(burbuja, { button: 0, clientX: 900, clientY: 600, pointerId: 1 })
+    fireEvent.pointerMove(burbuja, { clientX: 800, clientY: 500, pointerId: 1 })
+    fireEvent.pointerUp(burbuja, { clientX: 800, clientY: 500, pointerId: 1 })
+    fireEvent.click(burbuja)
+    expect(screen.queryByRole('dialog', { name: 'Tavo' })).toBeNull()
+    expect(burbuja.style.right).toBe(`${antes.derecha + 100}px`)
+    expect(burbuja.style.bottom).toBe(`${antes.abajo + 100}px`)
+    expect(JSON.parse(localStorage.getItem('assetcontrol.tavo.lugar')!)).toEqual({ derecha: antes.derecha + 100, abajo: antes.abajo + 100 })
+    fireEvent.keyDown(burbuja, { key: 'ArrowRight' })
+    expect(burbuja.style.right).toBe(`${antes.derecha + 76}px`)
+    // Un clic sin arrastre sí abre, y Escape la cierra y devuelve el foco a la burbuja.
+    fireEvent.click(burbuja)
+    const ventana = await screen.findByRole('dialog', { name: 'Tavo' })
+    fireEvent.keyDown(within(ventana).getByRole('textbox', { name: 'Escribe tu mensaje' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tavo' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(burbuja))
+  })
+
+  it('si responde con la ventana cerrada, la burbuja lo avisa', async () => {
+    abrir([{ texto: 'Listo.', propuesta: null, gesto: 'hola', activos: [] }])
+    const panel = await abrirPanel()
+    escribir(panel, 'hola')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cerrar' }))
+    const burbuja = screen.getByRole('button', { name: 'Tavo, asistente con IA' })
+    await waitFor(() => expect(burbuja.querySelector('.bg-primary')).toBeTruthy())
+    fireEvent.click(burbuja)
+    expect(await screen.findByText('Listo.')).toBeTruthy()
+    expect(burbuja.querySelector('span.bg-primary')).toBeNull()
+  })
+
+  it('Tavo reacciona: atento al escribir, escanea al buscar y hace el gesto de la respuesta', async () => {
+    abrir([{ texto: 'Está en Box 2.', propuesta: null, gesto: 'listo', activos: [] }])
+    const panel = await abrirPanel()
+    const cara = () => panel.querySelector('svg[data-vivo]')!.getAttribute('data-gesto')
+    expect(cara()).toBe('hola')
+    const campo = within(panel).getByRole('textbox', { name: 'Escribe tu mensaje' })
+    fireEvent.change(campo, { target: { value: '¿dónde' } })
+    await waitFor(() => expect(cara()).toBe('atento'))
+    fireEvent.keyDown(campo, { key: 'Enter' })
+    expect(await within(panel).findByText('Está en Box 2.')).toBeTruthy()
+    await waitFor(() => expect(cara()).toBe('listo'))
+  })
+
   it('si falla, se puede reintentar sin escribir de nuevo', async () => {
     const { cuerpos } = abrir([errorApi(502, 'asistente_sin_respuesta', 'El asistente no pudo responder. Inténtalo de nuevo.'), { texto: 'Ahora sí.', propuesta: null, gesto: 'hola', activos: [] }])
     const panel = await abrirPanel()
