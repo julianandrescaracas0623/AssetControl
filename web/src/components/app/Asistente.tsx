@@ -1,4 +1,4 @@
-import { ArrowLeft, BookMarked, Check, Minus, SendHorizontal, Trash2 } from 'lucide-react'
+import { ArrowLeft, BookMarked, Check, FileSpreadsheet, FileText, Minus, SendHorizontal, Trash2 } from 'lucide-react'
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -9,7 +9,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Rol } from '@/lib/api/cliente'
 import { mensajeDeError } from '@/lib/api/cliente'
-import { MAX_TEXTO, type PropuestaNota, type PropuestaReporte, type RespuestaAsistente, useAsistenteDisponible, useGuardarNota, useNotas, usePreguntar, useQuitarNota } from '@/lib/asistente'
+import { MAX_TEXTO, type PropuestaCambio, type PropuestaDescarga, type PropuestaNota, type PropuestaReporte, type RespuestaAsistente, useAplicarCambio, useAsistenteDisponible, useDescargar, useGuardarNota, useNotas, usePreguntar, useQuitarNota } from '@/lib/asistente'
+import { entregarConAviso } from '@/lib/descarga'
 import { useCrearReporte } from '@/lib/reportes'
 import { rutaActivo } from '@/lib/rutas'
 import { useRol } from '@/lib/sesion'
@@ -21,12 +22,12 @@ import { cn } from '@/lib/utils'
 type Linea = { id: string; rol: 'persona'; texto: string } | ({ id: string; rol: 'asistente' } & RespuestaAsistente)
 
 const EJEMPLOS: Record<Rol, string[]> = {
-  admin: ['¿Qué mantenimientos están vencidos?', '¿Qué daños hay por atender?', '¿Cuánto vale el inventario?'],
+  admin: ['¿Qué mantenimientos están vencidos?', 'Genera un Excel de los activos', '¿Cuánto vale el inventario?'],
   contador: ['¿Dónde está el autoclave?', 'Quiero reportar un daño', '¿Cuántos activos hay?'],
 }
 
 /** Lo que armó Tavo. Nada se envía hasta pulsar el botón. */
-function TarjetaPropuesta({ children, accion, enviando, listo, hecho, onConfirmar }: { children: ReactNode; accion: string; enviando: boolean; listo: string; hecho: boolean; onConfirmar: () => void }) {
+function TarjetaPropuesta({ children, accion, enviando, listo, hecho, onConfirmar, peligro = false }: { children: ReactNode; accion: string; enviando: boolean; listo: string; hecho: boolean; onConfirmar: () => void; peligro?: boolean }) {
   const [descartado, setDescartado] = useState(false)
   if (descartado) return <p className="text-etiqueta font-normal text-muted-foreground">Descartado.</p>
   return (
@@ -38,7 +39,7 @@ function TarjetaPropuesta({ children, accion, enviando, listo, hecho, onConfirma
         </p>
       ) : (
         <div className="flex flex-wrap gap-separacion">
-          <Boton cargando={enviando} textoCargando="Enviando…" onClick={onConfirmar}>
+          <Boton variante={peligro ? 'peligro' : 'principal'} cargando={enviando} textoCargando="Enviando…" onClick={onConfirmar}>
             {accion}
           </Boton>
           <Boton variante="fantasma" disabled={enviando} onClick={() => setDescartado(true)}>
@@ -82,6 +83,46 @@ function TarjetaNota({ propuesta: { texto, alcance } }: { propuesta: PropuestaNo
     >
       <p className="text-cuerpo break-words">{texto}</p>
       <p className="text-etiqueta font-normal text-muted-foreground">{alcance === 'empresa' ? 'La usará con todo el equipo.' : 'La usará solo contigo.'}</p>
+    </TarjetaPropuesta>
+  )
+}
+
+function TarjetaDescarga({ propuesta }: { propuesta: PropuestaDescarga }) {
+  const descargar = useDescargar()
+  return (
+    <TarjetaPropuesta
+      accion="Descargar"
+      listo="Descargado"
+      enviando={descargar.isPending}
+      hecho={descargar.isSuccess}
+      onConfirmar={() => descargar.mutate(propuesta, { onSuccess: (archivo) => void entregarConAviso(archivo), onError: (e) => toast.error(mensajeDeError(e)) })}
+    >
+      <p className="flex items-center gap-2 text-cuerpo font-medium break-words">
+        {propuesta.formato === 'pdf' ? <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <FileSpreadsheet className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+        {propuesta.titulo}
+      </p>
+    </TarjetaPropuesta>
+  )
+}
+
+function TarjetaCambio({ propuesta }: { propuesta: PropuestaCambio }) {
+  const aplicar = useAplicarCambio()
+  const [idVisita] = useState(() => crypto.randomUUID())
+  return (
+    <TarjetaPropuesta
+      accion="Confirmar"
+      listo="Hecho"
+      peligro={propuesta.peligro}
+      enviando={aplicar.isPending}
+      hecho={aplicar.isSuccess}
+      onConfirmar={() => aplicar.mutate({ peticion: propuesta.peticion, idVisita }, { onError: (e) => toast.error(mensajeDeError(e)) })}
+    >
+      <p className="text-cuerpo font-medium break-words">{propuesta.titulo}</p>
+      <ul className="flex flex-col gap-0.5 text-etiqueta font-normal break-words text-muted-foreground">
+        {propuesta.detalle.map((d) => (
+          <li key={d}>{d}</li>
+        ))}
+      </ul>
     </TarjetaPropuesta>
   )
 }
@@ -153,6 +194,8 @@ function Burbuja({ linea, onIrse, ultima = false }: { linea: Linea; onIrse: () =
         </div>
         {linea.propuesta?.tipo === 'reporte' && <TarjetaReporte propuesta={linea.propuesta} />}
         {linea.propuesta?.tipo === 'nota' && <TarjetaNota propuesta={linea.propuesta} />}
+        {linea.propuesta?.tipo === 'descarga' && <TarjetaDescarga propuesta={linea.propuesta} />}
+        {linea.propuesta?.tipo === 'cambio' && <TarjetaCambio propuesta={linea.propuesta} />}
         {!linea.propuesta && linea.activos.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {linea.activos.map((a) => (

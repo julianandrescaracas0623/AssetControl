@@ -19,8 +19,8 @@ const casos = CASOS.filter((c) => c.nombre.toLowerCase().includes(filtro))
 async function evaluar(caso: Caso) {
   const rol = caso.rol ?? 'admin'
   const { texto, propuesta, medida } = await conversar({ modelo, rol, notas: NOTAS, api: new Api('http://flask', rol, apiFalsa()), mensajes: caso.mensajes.map((m) => ({ rol: 'persona', texto: m })) })
-  const propuso = propuesta?.tipo === 'nota' ? 'nota' : (propuesta?.codigo ?? null)
-  const espera = caso.propone && caso.propone !== 'nota' ? caso.propone.codigo : caso.propone
+  const propuso = !propuesta ? null : propuesta.tipo === 'reporte' ? propuesta.codigo : propuesta.tipo
+  const espera = caso.propone && typeof caso.propone === 'object' ? caso.propone.codigo : caso.propone
   const fallas = [
     ...(caso.ajeno && texto !== SOLO_INVENTARIO ? ['no usó el texto fijo'] : []),
     ...(caso.usa ?? []).filter((h) => !medida.herramientas.includes(h)).map((h) => `no usó ${h}`),

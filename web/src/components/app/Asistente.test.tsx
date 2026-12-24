@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Rol } from '@/lib/api/cliente'
-import type { Nota, RespuestaAsistente } from '@/lib/asistente'
+import type { Nota, PropuestaCambio, RespuestaAsistente } from '@/lib/asistente'
 import { routes } from '@/router'
 import { catalogoDemo } from '@/test/catalogo'
 import { simularAncho } from '@/test/matchMedia'
@@ -168,6 +168,42 @@ describe('Asistente', () => {
     fireEvent.keyDown(campo, { key: 'Enter' })
     expect(await within(panel).findByText('Está en Box 2.')).toBeTruthy()
     await waitFor(() => expect(cara()).toBe('listo'))
+  })
+
+  it('una descarga solo baja el archivo al pulsar «Descargar»', async () => {
+    const descarga = { tipo: 'descarga', archivo: 'activos', formato: 'excel', titulo: 'Activos en Box 2 (Excel, 3)', filtros: { ubicacion_id: 'u1' } } as const
+    const { f } = abrir([{ texto: 'Pulsa «Descargar».', propuesta: descarga, gesto: 'listo', activos: [] }])
+    const panel = await abrirPanel()
+    escribir(panel, 'genera un reporte de box 2')
+    const boton = await within(panel).findByRole('button', { name: 'Descargar' })
+    expect(within(panel).getByText('Activos en Box 2 (Excel, 3)')).toBeTruthy()
+    const exportados = () => f.mock.calls.filter(([u]) => String(u).startsWith('/api/activos/exportar'))
+    expect(exportados()).toHaveLength(0)
+    fireEvent.click(boton)
+    await waitFor(() => expect(exportados().map(([u]) => String(u))).toEqual(['/api/activos/exportar?ubicacion_id=u1']))
+  })
+
+  it('un cambio solo se aplica al pulsar «Confirmar», tal como lo muestra la tarjeta', async () => {
+    const activo = catalogoDemo('admin').activos[0]!
+    const cambio: PropuestaCambio = { tipo: 'cambio', titulo: `Enviar a reparación ${activo.nombre} (${activo.codigo})`, detalle: ['Ubicación: Box 1'], peligro: false, peticion: { accion: 'estado', activo_id: activo.id, version: activo.row_version, cuerpo: { estado: 'en_reparacion' } } }
+    const { cuerpos } = abrir([{ texto: 'Revisa y pulsa «Confirmar».', propuesta: cambio, gesto: 'listo', activos: [] }])
+    const panel = await abrirPanel()
+    escribir(panel, 'pasa a reparación el primero')
+    const confirmar = await within(panel).findByRole('button', { name: 'Confirmar' })
+    expect(within(panel).getByText('Ubicación: Box 1')).toBeTruthy()
+    const ruta = `/api/activos/${activo.id}/estado`
+    expect(cuerpos(ruta)).toHaveLength(0)
+    fireEvent.click(confirmar)
+    expect(await within(panel).findByText('Hecho')).toBeTruthy()
+    expect(cuerpos(ruta)).toEqual([{ estado: 'en_reparacion' }])
+  })
+
+  it('una baja se confirma con el botón de peligro', async () => {
+    const baja: PropuestaCambio = { tipo: 'cambio', titulo: 'Dar de baja Silla (S-1)', detalle: ['Motivo: obsoleto'], peligro: true, peticion: { accion: 'baja', activo_id: 'x', version: 1, cuerpo: { motivo: 'obsoleto' } } }
+    abrir([{ texto: 'Confirma.', propuesta: baja, gesto: 'listo', activos: [] }])
+    const panel = await abrirPanel()
+    escribir(panel, 'da de baja la silla')
+    expect((await within(panel).findByRole('button', { name: 'Confirmar' })).getAttribute('data-variante')).toBe('peligro')
   })
 
   it('si falla, se puede reintentar sin escribir de nuevo', async () => {
