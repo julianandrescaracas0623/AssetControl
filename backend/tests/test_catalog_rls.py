@@ -64,6 +64,7 @@ from app.fotos import models as fotos_models  # noqa: F401 - registra la tabla f
 from app.mantenimientos import models as mantenimientos_models  # noqa: F401 - registra sus tablas
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
 from app.reportes import models as reportes_models  # noqa: F401 - registra reporte
+from app.tavo import models as tavo_models  # noqa: F401 - registra tavo_nota
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -139,6 +140,7 @@ TENANT_TABLES = frozenset(
         "mantenimiento",
         "mantenimiento_activo",
         "reporte",
+        "tavo_nota",
     }
 )
 
@@ -284,6 +286,13 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
     ),
     ("mantenimiento_activo", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("tavo_nota", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
         "{app}",
@@ -527,7 +536,14 @@ VISITA_ACTIVO = {"tenant_id", "mantenimiento_id", "activo_id"}
 REPORTE_INSERT = {"id", "tenant_id", "activo_id", "descripcion", "canal", "creado_por"}
 REPORTE_UPDATE = {"estado", "respuesta", "atendido_por", "atendido_en", "foto_clave"}
 
+NOTA_INSERT = {"id", "tenant_id", "alcance", "texto", "creada_por"}
+
 EXPECTED_APP_COLUMNS = {
+    "tavo_nota": {
+        "SELECT": {*NOTA_INSERT, "creada_en", "retirada_en"},
+        "INSERT": NOTA_INSERT,
+        "UPDATE": {"retirada_en"},
+    },
     "reporte": {
         "SELECT": {*REPORTE_INSERT, *REPORTE_UPDATE, "creado_en"},
         "INSERT": REPORTE_INSERT,
@@ -701,6 +717,7 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "tavo_nota": {"SELECT"},
     "reporte": {"SELECT"},
     "mantenimiento_plan": {"SELECT"},
     "mantenimiento": {"SELECT"},
@@ -1164,6 +1181,7 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "tavo_nota": {},
     "reporte": {},
     "mantenimiento_plan": {},
     "mantenimiento": {},
@@ -2082,7 +2100,9 @@ def test_keys_and_checks(conn):
         "'recuperar_ip'::text, 'recuperar_cuenta'::text, 'restablecer_ip'::text, "
         # Spec 017, T1 (0017): login de plataforma; T4 (0025): acciones y refresh.
         "'plat_login_ip'::text, 'plat_login_cuenta'::text, "
-        "'plat_accion'::text, 'plat_refresh_ip'::text])))",
+        "'plat_accion'::text, 'plat_refresh_ip'::text, "
+        # Spec 026, T2 (0035): crear invitaciones por admin y por empresa.
+        "'invitar_creador'::text, 'invitar_empresa'::text])))",
         "CHECK ((octet_length(clave_hash) = 32))",
         "CHECK ((intentos >= 0))",
     }

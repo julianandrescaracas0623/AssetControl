@@ -4,7 +4,7 @@
 rescate y nunca menos de cero. Se cuenta por meses completos desde la fecha de compra. La
 vida útil es la del activo o, si no tiene, la de su categoría; sin ninguna no hay cálculo.
 
-Es un dato en vivo para la clínica: no es la contabilidad oficial y no toca los informes
+Es un dato en vivo para la empresa: no es la contabilidad oficial y no toca los informes
 congelados al cierre (ADR-003), que siguen siendo a precio de compra. Solo admin (P13: de
 este valor se deduce el precio).
 """

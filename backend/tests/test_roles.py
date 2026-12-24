@@ -47,6 +47,7 @@ from acceso_db import (
     temporary_acceso_db,
 )
 from flask import Flask
+from sqlalchemy import text
 
 from app.auth import decorators
 from app.auth.decorators import require_auth, require_role
@@ -255,6 +256,35 @@ def test_contador_gets_403_prohibido_on_admin_routes(client, roles_db, cuenta, t
     assert invitaciones_de(roles_db, tenant) == before
 
 
+def _limite_tasa_invitar(db: AccesoDb) -> list[tuple]:
+    with db.migrator.connect() as conn:
+        return [
+            tuple(row)
+            for row in conn.execute(
+                text(
+                    "select ambito, clave_hash, intentos from limite_tasa "
+                    "where ambito in ('invitar_creador', 'invitar_empresa') order by ambito, 2"
+                )
+            )
+        ]
+
+
+@pytest.mark.parametrize("caso", ["sin_token", "contador", "contador_con_claim_admin"])
+def test_invite_401_and_403_do_not_count_towards_the_invite_limit(client, roles_db, caso):
+    """Spec 026 (T3, A9; condición de T2): autenticación y rol antes de ``limit_invite``."""
+    before = _limite_tasa_invitar(roles_db)
+    headers = {
+        "sin_token": {},
+        "contador": bearer(CONTADOR_A, TENANT_A),
+        "contador_con_claim_admin": bearer(CONTADOR_A, TENANT_A, rol="admin"),
+    }[caso]
+
+    response = invitar(client, headers)
+
+    assert response.status_code == (401 if caso == "sin_token" else 403)
+    assert _limite_tasa_invitar(roles_db) == before
+
+
 def test_role_from_the_claim_does_not_authorize(client, roles_db):
     """Un ``contador`` con ``rol: admin`` en el claim (bien firmado) sigue siendo contador."""
     before = invitaciones_de(roles_db, TENANT_A)
@@ -447,6 +477,10 @@ PROTECTED_ENDPOINTS = {
     # Spec 015 (T4): exportar la lista lleva precios: solo admin (R1a).
     "activos.exportar_lista": frozenset({"admin"}),
     "activos.ver_por_completar": frozenset({"admin"}),
+    # Spec 034: cada quien, sus notas; las de la empresa las guarda y quita el admin (403).
+    "tavo.ver_notas": frozenset({"admin", "contador"}),
+    "tavo.guardar_nota": frozenset({"admin", "contador"}),
+    "tavo.quitar_nota": frozenset({"admin", "contador"}),
     # Spec 032: avisar, los dos roles; la bandeja y cerrar, solo admin.
     "reportes.crear": frozenset({"admin", "contador"}),
     "reportes.subir_foto": frozenset({"admin", "contador"}),

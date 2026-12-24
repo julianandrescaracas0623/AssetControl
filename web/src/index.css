@@ -39,6 +39,12 @@
     --color-warning-soft: var(--warning-soft);
     --color-warning-border: var(--warning-border);
     --color-brand: var(--brand);
+    /* Spec 033: la línea del lector de Tavo mientras busca. */
+    --animate-escaner: escaner 1.6s ease-in-out infinite alternate;
+    @keyframes escaner {
+      from { transform: translateY(-15px); }
+      to { transform: translateY(15px); }
+    }
     --color-brand-soft: var(--brand-soft);
     --color-brand-border: var(--brand-border);
     --color-brand-strong: var(--brand-strong);

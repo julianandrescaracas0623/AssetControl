@@ -115,6 +115,15 @@ describe('historial (T7)', () => {
     expect(f.mock.calls.some(([url]) => String(url) === `/api/activos/${SILLA}/historial?antes_de=9`)).toBe(true)
   })
 
+  // Spec 025, T2 (req. 3).
+  it('un código que no existe dice que no está registrado en esta empresa', async () => {
+    simularAncho({ movil: true })
+    simularSesion('contador', catalogoDemo('contador').manejador)
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/contar/activo/000999/historial'] })} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'No encontramos ese código' })).toBeTruthy()
+    expect(document.body.textContent).toContain('El código 000999 no está registrado en esta empresa.')
+  })
+
   it('un error del historial ofrece reintentar', async () => {
     simularAncho({ movil: true })
     const catalogo = catalogoDemo('contador')

@@ -36,7 +36,7 @@ from app.invitaciones.service import (
 
 CODIGO_PREFIJO = "DEMO-"
 _NS = uuid.UUID("a11ce7d0-0000-4000-8000-00000000de30")
-_ADMIN_GENERICO = "No hay un administrador activo con ese correo en una sola clínica."
+_ADMIN_GENERICO = "No hay un administrador activo con ese correo en una sola empresa."
 _CONTADOR_GENERICO = "No se pudo crear el usuario de prueba."
 
 # Cuenta sintética local. El comando no corre fuera de development/test.

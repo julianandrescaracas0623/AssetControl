@@ -305,11 +305,20 @@ describe('AdminShell: pulido (spec 016, T10)', () => {
     expect(document.activeElement?.closest('main')).toBeTruthy()
   })
 
-  it('«Ir a contar» y la tarjeta de la clínica no quedan pegados en el pie del menú', async () => {
+  it('«Ir a contar» y la tarjeta de la empresa no quedan pegados en el pie del menú', async () => {
     renderAt('/admin')
     await screen.findByRole('navigation', { name: 'Navegación principal' })
     const pie = document.querySelector('[data-slot=sidebar-footer] [data-slot=sidebar-menu]')
     expect(pie?.className.split(/\s+/)).toContain('gap-separacion')
+  })
+
+  // Spec 025, T2 (req. 2): AssetControl es para empresas de cualquier sector.
+  it('la tarjeta del pie del menú dice «Empresa activa» bajo el nombre del tenant', async () => {
+    renderAt('/admin')
+    await screen.findByRole('navigation', { name: 'Navegación principal' })
+    const pie = document.querySelector<HTMLElement>('[data-slot=sidebar-footer]')!
+    const rotulo = await within(pie).findByText('Empresa activa')
+    expect(rotulo.previousElementSibling?.textContent).toBe('Clínica Demo')
   })
 })
 

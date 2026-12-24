@@ -196,6 +196,32 @@ export async function pedirConEstado<R extends Ruta, M extends MetodoDe<R>>(
   }
 }
 
+/**
+ * El asistente (spec 033) es otro servicio en el mismo dominio, con la misma forma de error.
+ * Con `cuerpo` es POST. Donde no está desplegado, la ruta devuelve la página de la web: como no
+ * es JSON, cuenta como `sin_conexion`.
+ */
+export async function pedirAgente<T>(ruta: '/estado' | '/mensajes', espera: number, { token, cuerpo }: { token?: string; cuerpo?: unknown } = {}): Promise<T> {
+  let respuesta: Response
+  try {
+    respuesta = await fetch(`/agente${ruta}`, {
+      method: cuerpo === undefined ? 'GET' : 'POST',
+      headers: { Accept: 'application/json', ...(cuerpo !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      ...OPCIONES_FETCH,
+      signal: AbortSignal.timeout(espera),
+    })
+  } catch {
+    throw new ErrorApi(0, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+  if (!respuesta.ok) throw await aError(respuesta)
+  try {
+    return (await respuesta.json()) as T
+  } catch {
+    throw new ErrorApi(respuesta.status, 'sin_conexion', MENSAJE_SIN_CONEXION)
+  }
+}
+
 export interface Archivo {
   blob: Blob
   nombre: string
@@ -345,6 +371,9 @@ export const api = {
   // Spec 004: activos.
   resolverCodigo: (token: string, codigo: string) =>
     pedir('get', '/activos/por-codigo', { token, consulta: { codigo } }),
+  // Spec 022, T14 (req. 31): hasta 5 códigos parecidos (sugerencia; sin precio ni serial).
+  codigosParecidos: (token: string, codigo: string) =>
+    pedir('get', '/activos/codigos-parecidos', { token, consulta: { codigo } }),
   fichaActivo: (token: string, id: string) => pedir('get', '/activos/{id}', { token, parametros: { id } }),
   buscarActivos: (
     token: string,
@@ -455,6 +484,10 @@ export const api = {
     await enviarMultipart('DELETE', '/empresa/logo', token)
   },
   verLogo: (token: string, logoId: string) => descargar(`/empresa/logo/${enRuta(logoId)}`, token, 'logo.png'),
+  // Spec 034: lo que Tavo recuerda (las notas de la empresa y las propias).
+  notasTavo: (token: string) => pedir('get', '/tavo/notas', { token }),
+  guardarNotaTavo: (token: string, cuerpo: Esquemas['GuardarNotaTavoBody']) => pedir('post', '/tavo/notas', { token, cuerpo }),
+  quitarNotaTavo: (token: string, id: string) => enviarMultipart<never>('DELETE', `/tavo/notas/${enRuta(id)}`, token),
   // Spec 032: reportes de daño (avisar, los dos roles; la bandeja, solo admin).
   reportes: (token: string, estado: 'abiertos' | 'cerrados') => pedir('get', '/reportes', { token, consulta: { estado } }),
   reportesDeActivo: (token: string, id: string) => pedir('get', '/reportes/activos/{id}', { token, parametros: { id } }),

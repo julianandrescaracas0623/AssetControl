@@ -29,7 +29,7 @@ import { rutaActivo, rutaApp, rutaInforme, rutaSesion } from '@/lib/rutas'
 import { useRol } from '@/lib/sesion'
 
 // Sesiones de conteo (spec 006, T5; CU-SES-01, 02; Q1): el admin abre una sesión (una
-// abierta por clínica) y ve su avance. Spec 008 (T4; R10, Q2): la cierra con un aviso de
+// abierta por empresa) y ve su avance. Spec 008 (T4; R10, Q2): la cierra con un aviso de
 // lo que falta y las cerradas llevan a su informe congelado. Spec 015 (T9; R10, Q8 = A):
 // la entrada al conteo del admin es «Contar» en la sesión abierta (la única del tenant).
 // Spec 016, T9 (R2, R3, R5): presentación con el kit. Abrir es un Dialogo con Campo; el

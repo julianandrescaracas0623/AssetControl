@@ -81,6 +81,24 @@ export function useActivoPorCodigo(codigo: string | null) {
   })
 }
 
+export type CodigoParecido = Esquemas['CodigoParecido']
+
+/**
+ * Códigos parecidos al que no existe (spec 022, T14; req. 31–33): una sugerencia antes de
+ * ofrecer crear. Solo se pide con `habilitado` (el código ya se buscó y no está). Sin
+ * reintentos: si falla, la pantalla sigue como si no hubiera parecidos. Las filas no
+ * traen precio ni serial, para ningún rol.
+ */
+export function useCodigosParecidos(codigo: string, habilitado: boolean) {
+  const conToken = useApiAutenticada()
+  return useQuery({
+    queryKey: [...CLAVE_ACTIVOS, 'parecidos', codigo],
+    enabled: habilitado && codigo !== '',
+    retry: false,
+    queryFn: async () => (await conToken((t) => api.codigosParecidos(t, codigo))).parecidos,
+  })
+}
+
 export function useActivo(id: string | undefined) {
   const conToken = useApiAutenticada()
   return useQuery({

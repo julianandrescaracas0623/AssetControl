@@ -16,6 +16,8 @@ const DEFAULT_API_PROXY_TARGET = 'http://localhost:5000'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const apiTarget = env.VITE_API_PROXY_TARGET || DEFAULT_API_PROXY_TARGET
+  // Spec 033: el asistente (agente/) en desarrollo; sin él, el chat no aparece.
+  const agenteTarget = env.VITE_AGENTE_PROXY_TARGET || 'http://localhost:5100'
   const https = env.VITE_HTTPS === '1'
 
   return {
@@ -28,6 +30,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: https ? true : undefined,
       proxy: {
+        '/agente': { target: agenteTarget, changeOrigin: true },
         '/api': {
           target: apiTarget,
           changeOrigin: true,

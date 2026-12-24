@@ -12,6 +12,7 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "banco": "vitest run --mode banco --reporter=default src/lib/lectorBanco",
     "preview": "vite preview",
     "api:types": "openapi-typescript ../backend/openapi.yaml -o src/lib/api/schema.d.ts",
     "e2e": "playwright test",

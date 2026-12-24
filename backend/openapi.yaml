@@ -33,6 +33,7 @@ tags:
   - name: copias
   - name: mantenimientos
   - name: reportes
+  - name: tavo
   - name: plataforma
 
 paths:
@@ -302,6 +303,9 @@ paths:
         "201":
           description: >-
             Invitación creada. El enlace sale solo en esta respuesta y vence en 72 horas.
+            Con el correo activo y una dirección simple, la invitación se envía por correo
+            a la persona después de confirmar (spec 026); el envío nunca cambia esta
+            respuesta.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InvitacionCreada" }
@@ -313,6 +317,10 @@ paths:
           $ref: "#/components/responses/Prohibido"
         "413":
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "429":
+          $ref: "#/components/responses/DemasiadasSolicitudes"
+        "503":
+          $ref: "#/components/responses/ServicioNoDisponible"
 
   /invitaciones/validar:
     post:
@@ -549,7 +557,7 @@ paths:
         - bearerAuth: []
       responses:
         "200":
-          description: Lista cerrada de la clínica.
+          description: Lista cerrada de la empresa.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListaCategorias" }
@@ -876,8 +884,8 @@ paths:
       tags: [activos]
       operationId: codigosParecidos
       summary: >-
-        Hasta 5 activos cuyo código coincide sin ceros a la izquierda o termina en el
-        texto (sugerencia; sin precio)
+        Hasta 5 activos cuyo código coincide sin ceros a la izquierda (solo si el texto
+        son dígitos) o termina en el texto (sugerencia; sin precio)
       security:
         - bearerAuth: []
       parameters:
@@ -890,7 +898,9 @@ paths:
           description: >-
             Parecidos del tenant, primero los que coinciden sin ceros a la izquierda y
             después los que terminan en el texto; dentro de cada grupo, el más corto
-            primero. Sin precio para ningún rol. No busca por serial ni por nombre.
+            primero. La regla de ceros solo se aplica si el texto son solo dígitos 0-9 y
+            no solo ceros («0A1» no encuentra «A1»). Sin precio para ningún rol. No busca
+            por serial ni por nombre.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CodigosParecidos" }
@@ -1279,7 +1289,7 @@ paths:
     post:
       tags: [conteo]
       operationId: abrirSesion
-      summary: Abrir una sesión de conteo (solo admin; una abierta por clínica)
+      summary: Abrir una sesión de conteo (solo admin; una abierta por empresa)
       security:
         - bearerAuth: []
       requestBody:
@@ -2513,6 +2523,78 @@ paths:
         "404":
           $ref: "#/components/responses/NoEncontrado"
 
+  /tavo/notas:
+    get:
+      tags: [tavo]
+      operationId: verNotasTavo
+      summary: Lo que Tavo recuerda (las de la empresa y las propias; spec 034)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: De la más vieja a la más nueva.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotasTavo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+    post:
+      tags: [tavo]
+      operationId: guardarNotaTavo
+      summary: Guardar una nota (para la empresa, solo admin)
+      description: En una sola línea. Repetir una que ya existe devuelve la misma (200).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GuardarNotaTavoBody" }
+      responses:
+        "200":
+          description: Ya la recordaba.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotaTavoRespuesta" }
+        "201":
+          description: Guardada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotaTavoRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "409":
+          description: La memoria está llena.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [memoria_llena]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /tavo/notas/{id}:
+    delete:
+      tags: [tavo]
+      operationId: quitarNotaTavo
+      summary: Quitar una nota propia, o una de la empresa si es admin
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Quitada.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -3150,7 +3232,7 @@ paths:
       description: >-
         Los cinco campos de la ficha, siempre todos (nit, telefono y correo pueden ser null
         o vacíos para quitarlos); cualquier otra clave da 400. Mismas validaciones que la
-        pantalla Empresa de la clínica (422 con campo, sin cambios). Con la ficha
+        pantalla Empresa del admin (422 con campo, sin cambios). Con la ficha
         bloqueada, cambia solo esas cinco columnas y la fecha de actualización (no quién
         la actualizó) y, si cambia el nombre, también el nombre de la empresa en la
         consola y en las listas; escribe empresa_editada sin valores en la misma
@@ -3286,8 +3368,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >-
-        Token de acceso de plataforma (10 minutos; no sirve en las rutas de una clínica,
-        ni el de una clínica aquí). Guárdalo solo en memoria.
+        Token de acceso de plataforma (10 minutos; no sirve en las rutas de una empresa,
+        ni el de una empresa aquí). Guárdalo solo en memoria.
 
   parameters:
     IfMatch:
@@ -3576,6 +3658,7 @@ components:
         - soporte_invalido
         - demasiadas_subidas
         - reporte_cerrado
+        - memoria_llena
         - soportes_no_disponibles
         - copia_en_curso
         - copia_danada
@@ -4025,13 +4108,22 @@ components:
         expira_en: { type: string, format: date-time }
     InvitacionCreada:
       type: object
-      required: [invitacion, enlace]
+      required: [invitacion, enlace, correo]
       additionalProperties: false
       properties:
         invitacion: { $ref: "#/components/schemas/Invitacion" }
         enlace:
           type: string
           description: Ruta relativa /invitacion#<token>; se muestra una sola vez.
+        correo:
+          type: string
+          enum: [enviando, desactivado, no_entregable]
+          description: >-
+            Estado del correo de invitación (spec 026). enviando: se programó el envío
+            (no garantiza la entrega); desactivado: el correo está apagado y no se envía;
+            no_entregable: la dirección no admite envío y no se envía. Depende solo de la
+            configuración y de la forma de la dirección, nunca de si el correo ya tiene
+            cuenta. El enlace sirve en los tres casos.
     Vigencia:
       type: object
       required: [vigente]
@@ -4386,6 +4478,35 @@ components:
       properties:
         abiertos: { type: integer, description: Cuántos hay abiertos en total. }
         reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
+    AlcanceNotaTavo: { type: string, enum: [empresa, personal] }
+    GuardarNotaTavoBody:
+      type: object
+      required: [texto, alcance]
+      additionalProperties: false
+      properties:
+        texto: { type: string, minLength: 3, maxLength: 200 }
+        alcance: { $ref: "#/components/schemas/AlcanceNotaTavo" }
+    NotaTavo:
+      type: object
+      required: [id, alcance, texto, creada_en]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        alcance: { $ref: "#/components/schemas/AlcanceNotaTavo" }
+        texto: { type: string }
+        creada_en: { type: string, format: date-time }
+    NotaTavoRespuesta:
+      type: object
+      required: [nota]
+      additionalProperties: false
+      properties:
+        nota: { $ref: "#/components/schemas/NotaTavo" }
+    NotasTavo:
+      type: object
+      required: [notas]
+      additionalProperties: false
+      properties:
+        notas: { type: array, items: { $ref: "#/components/schemas/NotaTavo" } }
     ConfiguracionCopias:
       type: object
       required: [frecuencia, conservar]

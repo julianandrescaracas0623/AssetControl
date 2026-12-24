@@ -2,7 +2,7 @@
 
 > Documento de diseño, no es spec ni código. Si choca con [01-alcance-mvp.md](01-alcance-mvp.md), [02-arquitectura.md](02-arquitectura.md), [03-modelo-datos.md](03-modelo-datos.md), [07-casos-de-uso-y-modulos.md](07-casos-de-uso-y-modulos.md) o un ADR, mandan ellos. Solo Tailwind CSS + shadcn/ui ([ADR-001](adr/ADR-001-stack.md)); sin otra librería de componentes. Toda dependencia npm nueva (las que arrastra un componente de shadcn/ui, una fuente, una librería de tablas o de íconos) se declara en la spec que la añada y la aprueba el humano antes (AGENTS.md: dependencias nuevas, preguntar antes). Lo no decidido va como `[PENDIENTE]`.
 
-**Dirección (decidida por el humano, 2026-11-11)**: AssetControl es un sistema de gestión de activos y debe verse **profesional**. Estilo **SaaS moderno y sobrio**, inspirado (no copiado) en paneles como los de Stripe, Linear o Vercel: barra lateral, encabezado con buscador, tarjetas de indicadores, tablas limpias con filtros, mucho espacio en blanco y tipografía cuidada. Base neutra (grises tipo zinc/slate de shadcn), **un acento contenido** y estados semánticos discretos. La marca es la del producto, no la de la clínica, **en la app**; en los informes exportados (Excel y PDF) van el nombre, los datos y el logo de la empresa congelados al cierre (spec 013, decisión del humano 2026-11-16). Los colores viven como variables de tema (Tailwind/shadcn) para cambiarlos sin tocar pantallas.
+**Dirección (decidida por el humano, 2026-11-11)**: AssetControl es un sistema de gestión de activos y debe verse **profesional**. Estilo **SaaS moderno y sobrio**, inspirado (no copiado) en paneles como los de Stripe, Linear o Vercel: barra lateral, encabezado con buscador, tarjetas de indicadores, tablas limpias con filtros, mucho espacio en blanco y tipografía cuidada. Base neutra (grises tipo zinc/slate de shadcn), **un acento contenido** y estados semánticos discretos. La marca es la del producto, no la de la empresa, **en la app**; en los informes exportados (Excel y PDF) van el nombre, los datos y el logo de la empresa congelados al cierre (spec 013, decisión del humano 2026-11-16). Los colores viven como variables de tema (Tailwind/shadcn) para cambiarlos sin tocar pantallas.
 
 **Diseño aprobado (decisión del humano, 2026-11-13)**: el humano aprobó la propuesta visual **"Grafito y Cobalto"** como el diseño que se usará. Vive en el lienzo de diseño [AssetControl — Diseño de la aplicación](https://claude.ai/artifact/JL51wegLrd1sJ2W7heqvMe) (sistema visual, 14 pantallas de administración y 10 de conteo a 375 px) y es la referencia para la spec de sistema de diseño y app shell (sección 11). Decide: base zinc, acento cobalto `#2B50E0`, botón principal neutro oscuro (opción A; el humano la cambió el 2026-11-30 a cobalto, ver 2.1), fuente Geist / Geist Mono (dependencia pendiente de aprobar en esa spec) y la entrada **Registrar activo** en administración (4.1, 4.3, 7.7). El lienzo es una maqueta: no reemplaza la verificación en navegador real a 375 y 1440 px con componentes reales (sección 11, paso 3). Si choca con este documento, manda este documento hasta que se actualice.
 
@@ -130,10 +130,10 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 | Componente | Responsabilidad |
 |---|---|
 | `AppShell` (antes `AdminShell`, spec 020) | Marco compartido por los dos roles: barra lateral con menú filtrado por rol + encabezado (migas, buscador, usuario) + área de contenido (ver 4.1) |
-| `CountShell` | Encabezado compacto (sesión, sala, estado de red) + contenido + barra de acción fija abajo (ver 5) |
+| `CountShell` | Encabezado compacto (sesión, sala, estado de red) + contenido + barra de acción fija abajo (ver 5). El subtítulo (`subtitulo`) es texto o enlace (`{ texto, etiqueta, a }`; spec 022, T18): con sala, la ruta de la sala como texto (se corta con «…» si no cabe); sin sala y con sesión abierta, el enlace «Sin sala» (ver 7.1); sin sesión abierta, sin subtítulo |
 | `Cifra` (kit; antes `StatCard`, borrado en la spec 016) | Indicador: rótulo, cifra del servidor, contexto ("de 200", "hace 5 min"), enlace al detalle |
 | `TablaDatos` (kit; antes `DataTable`) | Tabla de datos con búsqueda, filtros, orden, paginación y acciones por fila (ver 4.3) |
-| `ScannerView` | Visor de cámara (ZXing sobre `getUserMedia`), marco de lectura, estados: pidiendo permiso, activo, poca luz, denegado, sin cámara. **Siempre** incluye "Escribir código" |
+| `ScannerView` | Visor de cámara (`BarcodeDetector` nativo o ZXing sobre `getUserMedia`, spec 023), marco de lectura = región que se lee (7.1), estados: pidiendo permiso, activo, poca luz, reflejo, pistas, denegado, sin cámara. **Siempre** incluye "Escribir código" |
 | `AssetCard` | Nombre, código, categoría, ubicación esperada, estado. Precio **solo si el rol es admin** y el dato viene del servidor |
 | `NetworkStatus` | Chip de envío: enviando, guardado, "No se pudo confirmar" + `Reintentar`; "Sin conexión" si el navegador lo reporta. Conserva el UUID pendiente |
 | `ThreeFiguresCard` | Tres cifras (encontrado, no encontrado, total registrado) con fecha de corte y sesión; rótulo "Informe congelado". Desde la spec 016 es un envoltorio de `CifrasCongeladas` del kit |
@@ -202,7 +202,7 @@ Desde la spec 020 (P38, decisión del humano del 2026-11-25) el marco de esta se
 
 ### 4.1 App shell
 
-- **Barra lateral** (componente `sidebar`), colapsable a solo íconos (con tooltip) y recordando el estado. Arriba: "AssetControl" en texto (sin logotipo hasta T9). Grupos del **admin**: **General** (Inicio), **Inventario** (Activos, Registrar activo, Ubicaciones, Categorías), **Conteo** (Sesiones, Discrepancias, con entrada propia en el menú; spec 020), **Finanzas** (Valor actual), **Ajustes** (Usuarios). Abajo: "Ir a contar" (abre `/contar`) y la clínica activa (tenant) como texto.
+- **Barra lateral** (componente `sidebar`), colapsable a solo íconos (con tooltip) y recordando el estado. Arriba: "AssetControl" en texto (sin logotipo hasta T9). Grupos del **admin**: **General** (Inicio), **Inventario** (Activos, Registrar activo, Ubicaciones, Categorías), **Conteo** (Sesiones, Discrepancias, con entrada propia en el menú; spec 020), **Finanzas** (Valor actual), **Ajustes** (Usuarios). Abajo: "Ir a contar" (abre `/contar`) y la empresa activa (tenant) como texto: su nombre y, debajo, «Empresa activa».
 - **Menú del contador** (spec 020, R4): Inicio, Contar (abre `/contar/escanear`), Activos, Registrar activo, Sesiones y Discrepancias. Cada entrada declara sus roles y el menú se filtra con el rol de la sesión.
 - **Encabezado** (altura ~56 px, borde inferior): botón para colapsar la barra, **migas de pan** (`Sesiones / Conteo nov 2026 / Informe`), **buscador global** al centro o a la derecha, y **menú de usuario** (avatar con iniciales, nombre, rol, "Cerrar sesión").
 - **Buscador global**: abre un `command` (también con `Ctrl/⌘ K`) que busca activos por código o nombre y salta a su ficha; alcance más allá de activos `[PENDIENTE]` (recomendación MVP: solo activos y navegación a pantallas). La búsqueda la resuelve el servidor, filtrada por tenant.
@@ -301,25 +301,25 @@ Decisión del humano (2026-11-11): toda la aplicación, también `/admin/**`, se
 
 ### 4.5 Consola de plataforma (`/plataforma/**`, spec 017)
 
-Consola de los desarrolladores de AssetControl, separada de la app de una clínica (rutas en 6.3, estados en 8). Mismo lenguaje visual y la densidad del admin (36 px desde `md`, 48 px por debajo).
+Consola de los desarrolladores de AssetControl, separada de la app de una empresa (rutas en 6.3, estados en 8). Mismo lenguaje visual y la densidad del admin (36 px desde `md`, 48 px por debajo).
 
-- **Marca** (decisión del humano, 2026-11-30): el texto **«AssetControl Dev»**, sin insignia ni color nuevo; distingue la consola del acceso de una clínica. En el acceso se compone de «AssetControl» de `MarcoAcceso` más el rótulo « Dev» (`MarcaPlataforma`, pasado como `marca`); en el marco (`PlataformaShell`), junto al logo, a 1440 px en la barra lateral y a 375 px en el encabezado.
-- **Acceso** (`/plataforma/entrar`): el mismo `MarcoAcceso` que el login de la clínica, con la marca «AssetControl Dev»; título «Iniciar sesión»; «Correo» y «Contraseña» (oculta, `current-password`); botón principal «Entrar» («Entrando…»). Sin «¿Olvidaste tu contraseña?» (la restablece el operador por CLI) ni invitación. Errores en un aviso arriba con el foco: «Correo o contraseña incorrectos.», «Demasiados intentos, espera … e intenta de nuevo.». El login lee los valores del formulario al enviar (no guarda la contraseña en estado) y, tras un error, borra la contraseña y conserva el correo.
+- **Marca** (decisión del humano, 2026-11-30): el texto **«AssetControl Dev»**, sin insignia ni color nuevo; distingue la consola del acceso de una empresa. En el acceso se compone de «AssetControl» de `MarcoAcceso` más el rótulo « Dev» (`MarcaPlataforma`, pasado como `marca`); en el marco (`PlataformaShell`), junto al logo, a 1440 px en la barra lateral y a 375 px en el encabezado.
+- **Acceso** (`/plataforma/entrar`): el mismo `MarcoAcceso` que el login de la empresa, con la marca «AssetControl Dev»; título «Iniciar sesión»; «Correo» y «Contraseña» (oculta, `current-password`); botón principal «Entrar» («Entrando…»). Sin «¿Olvidaste tu contraseña?» (la restablece el operador por CLI) ni invitación. Errores en un aviso arriba con el foco: «Correo o contraseña incorrectos.», «Demasiados intentos, espera … e intenta de nuevo.». El login lee los valores del formulario al enviar (no guarda la contraseña en estado) y, tras un error, borra la contraseña y conserva el correo.
 - **Marco a 1440 px** (`PlataformaShell`): barra lateral blanca de 256 px (no el `sidebar` de shadcn; no se colapsa) con la marca arriba, el rótulo «Módulos» y un ítem por módulo con el mismo estado activo que `AppShell` (4.1); abajo, tarjeta con iniciales, nombre y correo del desarrollador y «Cerrar sesión». Sin encabezado superior ni buscador. Contenido sobre `--page`, con máximo de 1320 px, como en `/app/**`.
 - **Marco a 375 px**: encabezado de 56 px con el logo y la marca y «Menú» (fantasma con ícono) a la derecha; «Menú» abre una hoja inferior (`Dialogo`) con los módulos y la cuenta; elegir un módulo la cierra.
-- **Sesión en el cliente**: el token de acceso vive solo en memoria (sin `localStorage` ni `sessionStorage`) y la consola tiene su propio cliente de consultas, separado del de la clínica. «Cerrar sesión» vacía la caché; si falla en el servidor, la sesión queda abierta y lo avisa.
-- **Empresas** (`/plataforma/empresas`): `EncabezadoPagina` «Empresas» («Las clínicas que usan AssetControl. Aquí ves su estado y cuántos usuarios tienen; nunca sus datos de negocio.») con la principal «Nueva empresa» (a 375 px, a ancho completo). `TablaDatos` con el buscador «Buscar por nombre» (filtra al escribir, en la web) y el `Filtro` único «Estado» (Activas, Desactivadas, Todas, con conteos). Columnas: Empresa, Estado (`Insignia` éxito «Activa» o neutra con ícono de apagado «Desactivada»), Creada (fecha media es-CO), Usuarios activos y Admins activos (cifras a la derecha), Logo («Sí» o «Sin logo» atenuado) y `⋯`. Sin admins activos, junto al nombre, `Insignia` de aviso «Sin admin activo». A 375 px, tarjetas.
+- **Sesión en el cliente**: el token de acceso vive solo en memoria (sin `localStorage` ni `sessionStorage`) y la consola tiene su propio cliente de consultas, separado del de la empresa. «Cerrar sesión» vacía la caché; si falla en el servidor, la sesión queda abierta y lo avisa.
+- **Empresas** (`/plataforma/empresas`): `EncabezadoPagina` «Empresas» («Las empresas que usan AssetControl. Aquí ves su estado y cuántos usuarios tienen; nunca sus datos de negocio.») con la principal «Nueva empresa» (a 375 px, a ancho completo). `TablaDatos` con el buscador «Buscar por nombre» (filtra al escribir, en la web) y el `Filtro` único «Estado» (Activas, Desactivadas, Todas, con conteos). Columnas: Empresa, Estado (`Insignia` éxito «Activa» o neutra con ícono de apagado «Desactivada»), Creada (fecha media es-CO), Usuarios activos y Admins activos (cifras a la derecha), Logo («Sí» o «Sin logo» atenuado) y `⋯`. Sin admins activos, junto al nombre, `Insignia` de aviso «Sin admin activo». A 375 px, tarjetas.
   - **Menú `⋯`**: «Editar» (lápiz), «Ver usuarios» (a `/plataforma/usuarios?empresa=<id>`, solo si el módulo Usuarios está habilitado) y, tras un separador, «Desactivar» (peligro) o «Reactivar». El doble clic o Enter sobre la fila también abre «Editar» (pista `title` «Doble clic para editar», solo en escritorio), incluso con la empresa desactivada; el doble clic sobre el menú o sus opciones no abre la fila.
   - **Confirmar**: «¿Desactivar <empresa>?» («Los usuarios de **<empresa>** no podrán entrar. No se borra nada. Puedes reactivarla cuando quieras.», «Sí, desactivar» en peligro) o «¿Reactivar <empresa>?» («Los usuarios activos de **<empresa>** podrán volver a entrar con su correo y contraseña.», «Sí, reactivar» principal). Resultado en un toast.
-- **Nueva empresa** (`/plataforma/empresas/nueva`; formulario único, decisión del humano 2026-11-21): columna centrada de 768 px como máximo, migas «Empresas › Nueva empresa» y «La clínica, su logo si lo tienes y su primer admin, en un solo paso.». Tres `Panel`, en este orden: «Datos de la empresa» (ícono de edificio; Nombre o razón social\* y Dirección\* a lo ancho, NIT, Teléfono y Correo de la empresa en dos columnas desde `sm`), «Logo (opcional)» (ícono de imagen; «Sale arriba a la izquierda en los informes. Si no lo tienes ahora, se sube después desde Editar empresa o lo sube su admin.») y «Primer admin» (ícono de persona; Nombre\*, Correo\*, Contraseña\* y Confirmar contraseña\*, con mostrar/ocultar y la política a la vista; las contraseñas se leen al enviar y se vacían al responder el servidor). Bajo las contraseñas, un `Aviso` informativo con ícono de llave: «El admin deberá cambiar esta contraseña al entrar.» / «No se vuelve a mostrar. Si se pierde, define otra desde Usuarios.». Acciones «Cancelar» y «Crear empresa» (principal, ícono +, «Creando empresa…» durante las dos llamadas); a 375 px apiladas a lo ancho, la principal arriba.
+- **Nueva empresa** (`/plataforma/empresas/nueva`; formulario único, decisión del humano 2026-11-21): columna centrada de 768 px como máximo, migas «Empresas › Nueva empresa» y «La empresa, su logo si lo tienes y su primer admin, en un solo paso.». Tres `Panel`, en este orden: «Datos de la empresa» (ícono de edificio; Nombre o razón social\* y Dirección\* a lo ancho, NIT, Teléfono y Correo de la empresa en dos columnas desde `sm`), «Logo (opcional)» (ícono de imagen; «Sale arriba a la izquierda en los informes. Si no lo tienes ahora, se sube después desde Editar empresa o lo sube su admin.») y «Primer admin» (ícono de persona; Nombre\*, Correo\*, Contraseña\* y Confirmar contraseña\*, con mostrar/ocultar y la política a la vista; las contraseñas se leen al enviar y se vacían al responder el servidor). Bajo las contraseñas, un `Aviso` informativo con ícono de llave: «El admin deberá cambiar esta contraseña al entrar.» / «No se vuelve a mostrar. Si se pierde, define otra desde Usuarios.». Acciones «Cancelar» y «Crear empresa» (principal, ícono +, «Creando empresa…» durante las dos llamadas); a 375 px apiladas a lo ancho, la principal arriba.
   - **Bloque de logo** (compartido con Editar empresa): `MarcoImagen` `logo` con la vista previa o «Sin logo»; a la derecha desde `sm` (debajo en el teléfono), «Horizontal, de 160 × 64 px. PNG, JPG o WebP de hasta 2 MB. Si es más grande o de otra proporción, se encoge a esa medida sin deformarse.», el nombre del archivo, «Elegir imagen» / «Elegir otra imagen» (secundario) y «Quitar imagen» (fantasma) cuando hay archivo. Un archivo que no es PNG/JPG/WebP: «Ese archivo no es una imagen PNG, JPG o WebP. Elige otro.». Si tras reducirlo pasa de 2 MB, se dice en el bloque, con el foco en «Elegir otra imagen», y no se crea nada.
   - **Éxito**: `Panel` centrado «Empresa lista» (check en círculo verde suave), «<empresa> ya está activa y con su logo / sin logo por ahora. Entrega al admin su correo (<correo>)…» y el aviso de cambio en negrita; «Volver a empresas» (principal) y «Crear otra empresa» (secundario).
   - **Fallo parcial del logo**: el formulario se sustituye (no se reenvía) por un `Aviso` de advertencia con el foco, «Empresa creada; el logo no se pudo subir», el motivo y que la empresa y su admin ya existen; acciones «Editar empresa» (abre el diálogo con el mismo archivo elegido) y «Volver a empresas» (principal). Debajo, `Panel` «Datos para el admin». Si el logo se sube desde el diálogo, al cerrarlo la pantalla pasa a «Empresa lista».
   - **`409 empresa_existente`**: se trata como creada por un envío anterior, se sube el logo si se eligió y el resultado lleva el `Aviso` «Esta empresa ya se había creado» («(el correo es el del primer envío)»).
 - **Editar empresa** (diálogo centrado también en el teléfono, 576 px como máximo; 3.3): título «Editar empresa» y el nombre como descripción. Cargando: esqueleto de cinco filas; error: «No se pudieron cargar los datos de la empresa» con «Reintentar»; `409 empresa_sin_datos`: aviso informativo «Esta empresa aún no tiene sus datos. Los completa su admin desde su pantalla Empresa; después podrás editarlos aquí.», sin formulario ni pie.
-  - Los cinco campos del alta, precargados, con la nota «Salen en los próximos informes de la clínica. Los informes ya cerrados conservan los datos que tenían.». Pie: «Cancelar» y «Guardar cambios» (principal, «Guardando…»), deshabilitado sin cambios. Errores en su campo (también el `422`); los generales (`503`, `429`, sin conexión, `404`) en un `Aviso` arriba, sin cerrar el diálogo. Al guardar: toast «Cambios guardados en <nombre>» y se cierra (si hay un logo elegido sin subir, se queda abierto).
+  - Los cinco campos del alta, precargados, con la nota «Salen en los próximos informes de la empresa. Los informes ya cerrados conservan los datos que tenían.». Pie: «Cancelar» y «Guardar cambios» (principal, «Guardando…»), deshabilitado sin cambios. Errores en su campo (también el `422`); los generales (`503`, `429`, sin conexión, `404`) en un `Aviso` arriba, sin cerrar el diálogo. Al guardar: toast «Cambios guardados en <nombre>» y se cierra (si hay un logo elegido sin subir, se queda abierto).
   - **Bloque «Logo»** bajo la ficha: `Insignia` «Tiene logo» (éxito) o «Sin logo» (neutra); la consola no lee el archivo vigente. El bloque de logo del alta más el botón **fuerte** «Reemplazar logo» o «Subir logo» («Subiendo logo…»), deshabilitado hasta elegir archivo; es fuerte, no secundario, para no competir con «Guardar cambios» ni confundirse con «Elegir imagen». Éxito: toast «Logo de <empresa> reemplazado/subido». Fallos en un `Aviso` dentro del bloque: `413` y `415`/`422` con «Elegir otra imagen»; `503 logos_no_disponibles`, `503`, `429` y sin conexión con «Reintentar» (mismo `logo_id`).
-- **Usuarios** (`/plataforma/usuarios`): `EncabezadoPagina` «Usuarios» («Quién tiene acceso a cada empresa. Puedes corregir el nombre o el rol de alguien, definirle una contraseña temporal o desactivarlo sin borrar nada; los nuevos usuarios los invita el admin de la clínica.»). Selector «Empresa» (máximo 448 px; las desactivadas con «(desactivada)»); la empresa elegida queda en la URL (`?empresa=<id>`). Línea de resumen «<empresa> · N usuarios · M activos». `TablaDatos` con Nombre, Correo, Rol (Admin/Contador) y Estado (`Insignia` «Activo» o «Desactivado» y, si aplica, la de aviso con llave «Cambio de contraseña pendiente»). No muestra fecha de alta (no existe en el modelo).
+- **Usuarios** (`/plataforma/usuarios`): `EncabezadoPagina` «Usuarios» («Quién tiene acceso a cada empresa. Puedes corregir el nombre o el rol de alguien, definirle una contraseña temporal o desactivarlo sin borrar nada; los nuevos usuarios los invita el admin de la empresa.»). Selector «Empresa» (máximo 448 px; las desactivadas con «(desactivada)»); la empresa elegida queda en la URL (`?empresa=<id>`). Línea de resumen «<empresa> · N usuarios · M activos». `TablaDatos` con Nombre, Correo, Rol (Admin/Contador) y Estado (`Insignia` «Activo» o «Desactivado» y, si aplica, la de aviso con llave «Cambio de contraseña pendiente»). No muestra fecha de alta (no existe en el modelo).
   - **Acciones por fila**: tres botones secundarios visibles, sin menú `⋯`: «Editar» (lápiz), «Restablecer contraseña» (llave) y «Desactivar»/«Reactivar»; nombres accesibles «Editar a <nombre>», «Restablecer la contraseña de <nombre>». A 1440 px, en línea a la derecha; a 375 px, «Editar» y «Desactivar» en dos columnas y «Restablecer contraseña» debajo a lo ancho, todos de 48 px. El doble clic o Enter sobre la fila abre Editar solo si «Editar» está habilitado.
   - **Empresa desactivada o aún desconocida**: `Aviso` «Esta empresa está desactivada» / «Sus usuarios no pueden entrar. Para editar, restablecer la contraseña, desactivar o reactivar a alguien, primero reactiva la empresa en Empresas.» con «Ir a Empresas»; los botones quedan deshabilitados y descritos por ese aviso, y la fila no se abre.
   - **Confirmar** desactivar («¿Desactivar a <nombre>?», «Sí, desactivar» en peligro) o reactivar («¿Reactivar a <nombre>?», «Sí, reactivar» principal); éxito en un toast. Rechazos en un `Aviso` de error sobre la tabla (último admin activo, empresa desactivada, usuario que ya no aparece, `429` con la espera, `503`/sin conexión con «Reintentar»).
@@ -360,7 +360,7 @@ Rutas **propuestas** (`[PENDIENTE]` de fijar en las specs 002–010). "Precios" 
 | `/contar/escanear` | Escáner + "Escribir código" + cámara denegada | CAT-01, VER-05 | — |
 | `/contar/activo/:codigo` | Ficha / verificar con un toque; ubicación distinta; daño | VER-01..03 | **Admin ve precio de referencia; contador no** |
 | `/contar/nuevo?codigo=` | Alta por escaneo: código, copiar de un parecido (nombre y categoría), nombre, precio, categoría, ubicación; «Más datos» plegado con marca, modelo y serial en «No aplica» y subtipo que sigue al nombre; «Guardar activo» fijo abajo (spec 022, 7.3) | CAT-02, 03 | **El contador escribe el precio y después no lo ve** |
-| `/contar/pendientes` | Activos sin verificar de la sesión | VER-04, SES-02 | — |
+| `/contar/pendientes` | Activos sin verificar de la sesión, con una pestaña por ubicación (empieza en la de la sala de trabajo). Mejora futura sin decidir (spec 022, H8): cambiar las pestañas por un selector con los conteos cuando hay muchas salas | VER-04, SES-02 | — |
 | `/contar/activo/:codigo/historial` | Línea de tiempo del activo | HIS-01 | **Contador no ve eventos ni valores de precio** |
 | (estado en todas) | "No se pudo confirmar / Reintentar"; "La sesión se cerró" | VER-06, SES-04 | — |
 
@@ -395,7 +395,7 @@ El admin también puede usar `/contar/**` (con precio de referencia donde corres
 
 ### 6.3 Consola de plataforma (`/plataforma/**`; solo desarrolladores, spec 017)
 
-Marco propio (4.5), fuera de los de la clínica, con la marca «AssetControl Dev». Todas sus páginas llevan `<meta name="robots" content="noindex, nofollow">`.
+Marco propio (4.5), fuera de los de la empresa, con la marca «AssetControl Dev». Todas sus páginas llevan `<meta name="robots" content="noindex, nofollow">`.
 
 | Ruta | Pantalla | CU |
 |---|---|---|
@@ -420,27 +420,68 @@ Convención: `[ Botón ]` = objetivo ≥ 44 px; `( )` = campo; `▓` = acción p
 ### 7.1 (a) Escáner, entrada manual y cámara denegada (375 px)
 
 ```
-Cámara activa                     Cámara denegada
+Cámara activa                     Poca luz (cámara con linterna)
 ┌─────────────────────────┐      ┌─────────────────────────┐
 │ ←  Conteo nov · Sala 2 ●│      │ ←  Conteo nov · Sala 2 ●│
 ├─────────────────────────┤      ├─────────────────────────┤
 │ ┌─────────────────────┐ │      │ ┌─────────────────────┐ │
-│ │   ┌─────────────┐   │ │      │ │ ⚠ Sin acceso a la   │ │
-│ │   │ ▌▌▐▌▐▐▌▌▐▌  │   │ │      │ │   cámara. Actívala  │ │
-│ │   └─────────────┘   │ │      │ │   en el navegador.  │ │
-│ │  Apunta al sticker  │ │      │ └─────────────────────┘ │
-│ └─────────────────────┘ │      │ [ Reintentar cámara ]   │
-│ Verificados hoy  12     │      │ Código del sticker      │
-│ Poca luz   [ Linterna ] │      │ (_____________________) │
+│ │░(● Cámara activa)░░░│ │      │ │░(● Cámara activa)░░░│ │
+│ │░░░░░░░░░░░░░░░░░░░░░│ │      │ │░░░░░░░░░░░░░░░░░░░░░│ │
+│ │┌                   ┐│ │      │ │┌                   ┐│ │
+│ │ ─── ▌▌▐▌▐▐▌▌▐▌ ───  │ │      │ │ ───            ───  │ │
+│ │└                   ┘│ │      │ │└                   ┘│ │
+│ │░░░Apunta al sticker░│ │      │ │░░░░(⚠ Poca luz)░░░░░│ │
+│ │░░░░░░░░░░░░░░░░░░░░░│ │      │ │░Enciende la linterna│ │
+│ └─────────────────────┘ │      │ └─────────────────────┘ │
+│            [ Linterna ] │      │ ▓[ Encender linterna ]▓ │
 ├─────────────────────────┤      ├─────────────────────────┤
-│ [   Escribir código   ] │      │ ▓[       Buscar      ]▓ │
+│ [   Escribir código   ] │      │ [   Escribir código   ] │
 └─────────────────────────┘      └─────────────────────────┘
+
+Cámara denegada
+┌─────────────────────────┐
+│ ←  Conteo nov · Sala 2 ●│
+├─────────────────────────┤
+│ ┌─────────────────────┐ │
+│ │ ⚠ Sin acceso a la   │ │
+│ │   cámara. Actívala  │ │
+│ │   en el navegador.  │ │
+│ └─────────────────────┘ │
+│ [ Reintentar cámara ]   │
+│ Código del sticker      │
+│ (_____________________) │
+├─────────────────────────┤
+│ ▓[       Buscar      ]▓ │
+└─────────────────────────┘
 ```
+
+`░` = zona del video fuera de la región que se lee (atenuada).
 
 - Con cámara la acción es **apuntar** (lee sola); "Escribir código" queda en la barra inferior como secundaria `outline`, siempre visible.
 - Denegada: el campo pasa a principal y se enfoca solo; `inputmode` `[PENDIENTE: según P9]`.
 - Lectura repetida del mismo código en < 1 s = una sola consulta (CU-CAT-01). "Linterna" solo si el navegador la expone.
 - Se teclea: nada con cámara; solo el código si falla.
+- **«Escribir código»** (`/contar/escribir`; spec 022, T11): al abrir, el foco está en el campo del código, con o sin la cámara denegada (`?estado=error`); en el teléfono abre el teclado en mayúsculas y sin autocorrector (`autocapitalize="characters"`, `autocorrect="off"`, sin corrector ortográfico). Lo propio de esta pantalla (`Escribir.tsx:93-95`) es el foco inicial (`autoFocus`), las mayúsculas (`autoCapitalize="characters"`) y el autocorrector apagado (`autoCorrect="off"`); el corrector ortográfico ya viene apagado en `Campo tipo="codigo"` (`spellCheck={false}`, `Campo.tsx:224`).
+- **«No encontramos ese código»** (resultado de escanear o escribir un código que no existe; `/contar/activo/:codigo`): antes de ofrecer crear pide los códigos parecidos al servidor (`GET /activos/codigos-parecidos`). Con parecidos la pantalla pregunta «¿Es alguno de estos?»; sin ellos, queda como antes. Ver 7.3.
+- **Cabecera sin sala** (spec 022, T18, H7): los bocetos muestran el caso con sala («Conteo nov · Sala 2»). Sin sala de trabajo y con sesión abierta, en lugar de la sala la segunda línea del encabezado lleva el enlace **«Sin sala»**, junto al estado de red, que lleva a `/contar` (Inicio del conteo, donde está «Estás contando en»). Es el primer enlace de texto de una cabecera del conteo: cobalto y subrayado, 24 px de alto (como el estado de red), no se encoge ni se corta a 375 px, con el área táctil ampliada a 44 px de alto sin mover el encabezado y el foco del kit. Su nombre accesible es «Sin sala, elegir sala» (contiene el texto visible, WCAG 2.5.3). Con sala, la ruta como texto, como antes; sin sesión abierta, sin subtítulo. Sale igual en Escanear, Escribir, Pendientes y Verificar; la cabecera mide lo mismo con o sin sala. El texto «Elige dónde estás contando» ya no va en la cabecera (sigue en el error del selector de Verificar, 7.2).
+- **«Escanear» no se bloquea sin sala**: se puede escanear primero y elegir la sala después, en Verificar (7.2).
+
+```
+Sin sala (sesión abierta)
+┌─────────────────────────┐
+│ ←  Conteo nov           │
+│    Sin sala  ● En línea │  ← «Sin sala»: enlace a /contar
+├─────────────────────────┤
+```
+
+Cambios de la spec 023, T6 (2026-12-05; `web/src/components/app/Escaner.tsx`):
+
+1. **El marco es la región que se lee.** Ya no es un recuadro fijo centrado: es la franja que el lector analiza (ancho completo del visor y el 40 % central del alto del video, con el recorte de `object-cover`; función `marcoEnCaja` de `web/src/lib/regionLectura.ts`, la misma región que usa el bucle), con cuatro esquinas y una línea guía horizontal en cobalto claro (`brand-border`) en el centro. Lo de arriba y lo de abajo del marco se atenúa (`bg-ink/70`). El marco se recalcula al llegar las medidas del video, al girar el teléfono o al cambiar el tamaño del visor.
+2. **Avisos dentro del visor.** «Poca luz», «Reflejo: inclina el sticker» y las pistas van debajo del marco, en una píldora (`bg-ink/85`), anunciadas con `role="status"`: borde e icono de advertencia (`warning-border`, triángulo) para «Poca luz» y «Reflejo»; borde neutro e icono de información para las pistas. Mientras hay aviso sustituyen a «Apunta al sticker / Se lee solo, sin tocar nada». Las cuatro pistas: «Acerca el sticker», «Aleja un poco el sticker», «Inclínalo para evitar el reflejo» y «Mantén el teléfono quieto». No tapan «Escribir código» ni «Reintentar la cámara».
+3. **Segunda línea bajo «Poca luz»:** «Enciende la linterna» si la cámara tiene linterna y está apagada; «Acércate a una luz» si no la tiene. Con la linterna encendida no aparece.
+4. **Linterna destacada.** Con «Poca luz», linterna disponible y apagada, el botón de linterna pasa de secundario a la derecha («Linterna») a principal cobalto de ancho completo con «Encender linterna». Encendida dice «Apagar linterna» (secundario). Nunca se enciende sola: siempre es un toque de la persona. Solo aparece si la cámara expone la linterna.
+5. **Toque para enfocar.** Tocar o hacer clic en el visor con la cámara activa pide enfocar en ese punto (si la cámara no lo soporta, no da error ni aviso) y muestra un anillo durante 800 ms (sin animación con `prefers-reduced-motion`). Sin equivalente de teclado (opcional; el enfoque continuo sigue activo).
+6. **Insignia y «Verificados hoy».** La insignia «Cámara activa» («Abriendo la cámara…» mientras arranca) queda sobre la franja atenuada de arriba. «Verificados hoy» del boceto anterior no existe en `Escaner` ni en otra pantalla y no se añadió; se quita del boceto.
 
 ### 7.2 (b) Sticker encontrado: verificar con un toque (375 px)
 
@@ -464,12 +505,53 @@ Contador (sin precio)             Admin (con precio de referencia)
 ```
 
 - Acción principal: **Confirmar**, fija abajo, ancho completo. Ubicación = la de la sala de trabajo; estado = `ok` por defecto.
-- Confirmar genera el UUID en el cliente; el botón pasa a "Guardando…" y no admite doble toque; el chip `●` muestra "Enviando…".
+- **Sin sala elegida** (spec 022, T12): la tarjeta muestra el selector «¿Dónde estás contando?» con la ayuda «Elígela una vez: queda para los siguientes activos.», unida al selector con `aria-describedby`. «Confirmar» está **activo**: al tocarlo no envía y aplica «Ir al primer error» (8) sobre el selector, que queda con `aria-invalid` y el error «Elige dónde estás contando para confirmar» (unido con `aria-describedby` en lugar de la ayuda), desplazado fuera de la barra fija y con el foco. Elegir la sala quita el error sin enviar. Mientras envía, «Confirmar» muestra «Confirmando…» y no admite doble toque. «Está en otra ubicación» sigue deshabilitado sin sala. Un dado de baja no cambia. En el conteo de escritorio «Confirmar» sigue deshabilitado sin sala (deuda de la spec 022).
+- Confirmar genera el UUID en el cliente; el botón pasa a "Confirmando…" y no admite doble toque; el chip `●` muestra "Enviando…".
+- **Orden de Verificar** (spec 022, T17, H5): tarjeta del activo; avisos («No se guardó», «Ya verificado») si los hay; «Encontrada en» (con sala) o el selector «¿Dónde estás contando?» (sin sala); «Estado físico»; nota; **foto del activo**; «Ver historial del activo». La foto va después de lo que se decide en cada activo, para que «Estado físico» y la nota queden sobre la barra fija a 375 px (con sala, «Estado físico» sube de 473 a 327 px); la foto se alcanza desplazando. Con un activo dado de baja la foto sigue bajo la tarjeta, antes del aviso «Dado de baja» y sin editar; sin sesión abierta (solo consulta) también va bajo la tarjeta. Los bocetos de arriba no dibujan la foto.
 - Éxito: banda verde "Verificado" + vuelta al escáner en ≤ 1 s. Vibración/sonido `[PENDIENTE]`.
+- **Avance de la sala en «Verificado»** (spec 022, T17, H6): la fila «N de M verificados» sale del detalle de la sesión **releído** después de guardar; nunca se pinta la cifra anterior a la verificación ni se le suma uno en la web (la cifra es del servidor). Mientras llega, un hueco del mismo alto con la ruta de la sala, «Actualizando el avance…» y una barra `Esqueleto`, para que el botón de foto no salte; al llegar se pinta la fila una sola vez. Si la relectura falla, no hay fila ni hueco. El hueco puede reaparecer un instante si hay otra relectura mientras la pantalla sigue abierta (p. ej. al reconectar o al volver el foco con la vuelta detenida por la foto).
 - Ubicación distinta: sheet inferior con `LocationPicker`; se guarda como observación (CU-VER-02): "Se registra como diferencia; no mueve el activo".
+- **Mejora futura, sin decidir** (spec 022, H4): un botón «Estoy en <ubicación esperada>» cuando no hay sala. Es una regla nueva (dónde queda encontrado un activo sin elegir sala) y la decide el humano; hoy la sala solo se elige en el selector.
 - Ya verificado: aviso "Ya verificado a las 10:42. Si confirmas de nuevo, se guarda otra verificación y cuenta la más reciente" (solo `INSERT`; cuenta la de mayor `seq`).
 
 ### 7.3 (c) Sticker NO encontrado: alta por escaneo (375 px)
+
+**Antes del alta: «No encontramos ese código» y «¿Es alguno de estos?»** (`/contar/activo/:codigo`; spec 022, T14):
+
+```
+Con parecidos                     Sin parecidos (o la consulta falla)
+┌─────────────────────────┐      ┌─────────────────────────┐
+│ ←  Conteo nov · Sala 2 ●│      │ ←  Conteo nov · Sala 2 ●│
+├─────────────────────────┤      ├─────────────────────────┤
+│ ¿Es alguno de estos?    │      │ ⌕ No encontramos ese    │
+│ El sticker 123 no está  │      │   código                │
+│ registrado en esta      │      │ El sticker 123 no está  │
+│ empresa. Si es uno de   │      │ registrado en esta      │
+│ estos, tócalo para      │      │ empresa. Si es un activo│
+│ abrirlo; si no, créalo  │      │ nuevo, regístralo.      │
+│ como nuevo.             │      │                         │
+│ ┌─────────────────────┐ │      │                         │
+│ │ 0123 Silla        › │ │      │                         │
+│ │ Sede > Sala 2       │ │      │                         │
+│ ├─────────────────────┤ │      │                         │
+│ │ 000123 Autoclave  › │ │      │                         │
+│ │ Sede > Sala 1       │ │      │                         │
+│ │ [Dado de baja]      │ │      │                         │
+│ └─────────────────────┘ │      │                         │
+├─────────────────────────┤      ├─────────────────────────┤
+│     Escribir otro       │      │ [    Escribir otro    ] │
+│ [Crear con este código] │      │▓[Crear con este código]▓│
+└─────────────────────────┘      └─────────────────────────┘
+```
+
+- Si el código no existe, la pantalla pide los parecidos al servidor y, mientras llegan, sigue en «Buscando el código» (esqueleto, sin barra de acción): no ofrece crear todavía.
+- **Con parecidos**: el título (h1) pasa a ser «¿Es alguno de estos?», **sin** el ícono de «No encontramos ese código», para que la lista quede a la vista sobre la barra (a 375 × 667 caben tres filas sin desplazar). Texto: «El sticker <código> no está registrado en esta empresa. Si es uno de estos, tócalo para abrirlo; si no, créalo como nuevo.», con el código tal como se escribió. Debajo, una lista (`aria-label` «Códigos parecidos») de **hasta 5** filas enlazadas, en el orden del servidor: código en Geist Mono y nombre en la primera línea (el nombre baja de línea y se corta con puntos suspensivos si no cabe; un código largo parte en varias líneas), la ruta de la ubicación atenuada debajo y la insignia «Dado de baja» del kit (`EstadoActivoBadge`) si aplica; «En reparación» no se marca. Flecha a la derecha; alto mínimo de fila del kit. Sin precio para ningún rol. Tocar una fila abre `/contar/activo/<código>` (verificación o consulta, como un escaneo).
+- **Barra sin cobalto con parecidos**: «Crear activo con este código» (abreviado en el boceto) ocupa el lugar de la acción (56 px) con la variante `secundario`, y «Escribir otro» va encima como `fantasma`. Orden visual y de Tab: filas → «Escribir otro» → «Crear». Es una **excepción justificada** a «una acción principal cobalto por pantalla» (1, principio 5): aquí la acción principal son las filas, en el contenido, y un botón cobalto en la barra empujaría a crear un duplicado de un activo que ya existe.
+- **Sin parecidos, o si la consulta falla** (`500`, red o `400 codigo_invalido`): vuelve la pantalla de antes, con el ícono y el título «No encontramos ese código», «Crear activo con este código» **cobalto** como principal y «Escribir otro» `secundario`. El fallo no muestra error ni reintento y no bloquea crear.
+- Los parecidos son una sugerencia del servidor, no una regla: el mismo código sin ceros a la izquierda o un código que termina en lo escrito; nunca por serial ni por nombre. La regla de ceros solo vale si lo escrito son solo dígitos `0-9` y no es solo ceros (spec 022, cambio C2, req. 34): «123» sugiere «000123» y «000123» sugiere «123»; «0A1» no sugiere «A1» (con letras solo vale «termina en»), y «A1» sí sugiere «0A1» porque termina en «A1». No cambian el código escrito ni impiden crear: «123» y «000123» siguen siendo códigos distintos.
+- No cambia tokens, tipografía ni componentes del kit (`CodigoNoEncontrado` admite `titulo` e `icono` opcionales). Solo esta pantalla del teléfono muestra parecidos: el conteo de escritorio (`Escritorio.tsx`, que sustituye esta ruta con ratón desde 1024 px) y el campo del código de las altas (`/contar/nuevo`, `/app/activos/nuevo`) no los muestran todavía (deuda de la spec 022).
+
+**Alta por escaneo** (`/contar/nuevo`):
 
 ```
 ┌─────────────────────────┐
@@ -628,8 +710,8 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 | Pantalla | Cargando | Vacío (con acción) | Error (con reintento) | Éxito visible |
 |---|---|---|---|---|
 | Escáner | "Abriendo cámara…" | — | "No pudimos leer el código. Acércate o escríbelo." [Escribir código] · "Sin acceso a la cámara" [Reintentar cámara] | Ficha del activo; vibración/sonido `[PENDIENTE]` |
-| Ficha / verificar | Esqueleto de tarjeta | "No encontramos ese código." [Crear activo] [Escribir otro] | "No se pudo confirmar" [Reintentar] · "La sesión se cerró; esta verificación no se guardó" | "Verificado" (banda verde, 1 s) |
-| Alta por escaneo (las dos altas; spec 022, D6) | "Guardando…" | — | `toast` "No se guardó: <mensaje>" con [Reintentar] (mismo `id`) y la X si es de red o 5xx, sin cerrarse solo; un error de un campo lleva además a ese campo · "Escribe el precio" (junto al campo, sin `toast`) · "Ese código ya existe" [Abrir activo] · Foto: `toast` "La foto de <nombre> · <código> no se subió. <motivo>" con [Reintentar] (mismo `id` de foto), persistente | `toast` "Activo creado: <nombre> · <código>" (sin precio), más "El formulario está listo para el siguiente sticker." tras «Guardar y registrar otro» o «Varias unidades» · `toast` "Foto guardada: …" · "Activo creado" [Escanear otro] |
+| Ficha / verificar | Esqueleto de tarjeta ("Buscando el código", también mientras llegan los códigos parecidos) | Con códigos parecidos: "¿Es alguno de estos?" con hasta 5 filas que abren cada activo, [Escribir otro] y [Crear activo con este código] sin cobalto (7.3) · Sin parecidos o si su consulta falla: "No encontramos ese código." [Crear activo con este código] [Escribir otro] · Sin sala: "Elige dónde estás contando para confirmar" junto al selector, al tocar [Confirmar] (7.2) | "No se pudo confirmar" [Reintentar] · "La sesión se cerró; esta verificación no se guardó" | "Verificado" (banda verde, 1 s) |
+| Alta por escaneo (las dos altas; spec 022, D6) | "Guardando…" | — | `toast` "No se guardó: <mensaje>" con [Reintentar] (reenvía el intento que falló: mismo `id`, cuerpo, opciones y foto) y la X si es de red o 5xx, sin cerrarse solo; un error de un campo lleva además a ese campo · Advertencia persistente "Ya se había guardado tu primer intento: <nombre> · <código>. No se guardaron tus cambios en: <campos>." (más "El código de un activo no se puede cambiar." si cambió el código) con [Ver activo] · "No se pudo comprobar si el primer intento se guardó." [Reintentar] · "Escribe el precio" (junto al campo, sin `toast`) · "Ese código ya existe" [Abrir activo] · Foto: `toast` "La foto de <nombre> · <código> no se subió. <motivo>" con [Reintentar] (mismo `id` de foto), persistente | `toast` "Activo creado: <nombre> · <código>" (sin precio), más "El formulario está listo para el siguiente sticker." tras «Guardar y registrar otro» o «Varias unidades» · `toast` "Foto guardada: …" · "Activo creado" [Escanear otro] |
 | Pendientes | Esqueleto de lista | "No quedan activos por verificar" | "No se pudo cargar" [Reintentar] | — |
 | Inicio de conteo | Esqueleto | "No hay una sesión abierta. Pídele al administrador que abra una." | "No se pudo cargar" [Reintentar] | — |
 | Inicio admin | Esqueleto de tarjetas, gráficas y filas | "Aún no hay activos ni sesiones." [Ir a escanear] · Evolución: "Aún no hay conteos cerrados" · Último informe: "Todavía no hay un informe cerrado" | "No se pudo cargar" [Reintentar] (por tarjeta o gráfica, sin tumbar la página) | — |
@@ -650,7 +732,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 | Sin permiso | — | — | "No tienes permiso para ver esto." [Volver] | — |
 | Cambiar contraseña (spec 017, T4) | "Guardando…" | — | En el campo: "La contraseña actual no es correcta." · política o nueva igual a la actual · confirmación distinta; en un aviso arriba: demasiados intentos, servicio caído | Sigue a donde iba la persona |
 | Consola: acceso y marco (spec 017, T8) | "Comprobando la sesión" · "Entrando…" | Sin módulos: "Sin módulos disponibles" · Módulo no habilitado: título "No disponible" y "Este módulo no está habilitado" [Volver al inicio de la consola] | Sin conexión (`SinConexion`) · Consola apagada: pantalla completa "No disponible" (ícono de prohibido) "La consola de plataforma no está habilitada en este servidor. Si debería estarlo, pide al operador que la active y vuelve a intentar." [Reintentar] · "No se pudieron cargar los módulos" [Reintentar] · "No se pudo abrir el módulo" [Recargar] · "Correo o contraseña incorrectos." · "Demasiados intentos, espera … e intenta de nuevo." | Entra al marco de la consola |
-| Consola: Empresas (spec 017, T9, T14) | Esqueleto de la tabla · "Creando empresa…" | "Aún no hay empresas. Crea la primera." [Nueva empresa] · Sin resultados: "No hay empresas con ese nombre" [Limpiar filtros] · Filtro de estado sin filas: "No hay empresas activas/desactivadas" [Ver todas] | "No se pudieron cargar las empresas" [Reintentar] · Alta: "Empresa creada; el logo no se pudo subir" [Editar empresa] [Volver a empresas] · "Esta empresa ya se había creado" | "Empresa lista" · toast "<empresa> desactivada/reactivada" · "Cambios guardados en <nombre>" · "Logo de <empresa> reemplazado/subido" |
+| Consola: Empresas (spec 017, T9, T14) | Esqueleto de la tabla · "Creando empresa…" | "Aún no hay empresas. Crea la primera." ("Cada empresa se crea con su primer admin.") [Nueva empresa] · Sin resultados: "No hay empresas con ese nombre" [Limpiar filtros] · Filtro de estado sin filas: "No hay empresas activas/desactivadas" [Ver todas] | "No se pudieron cargar las empresas" [Reintentar] · Alta: "Empresa creada; el logo no se pudo subir" [Editar empresa] [Volver a empresas] · "Esta empresa ya se había creado" | "Empresa lista" · toast "<empresa> desactivada/reactivada" · "Cambios guardados en <nombre>" · "Logo de <empresa> reemplazado/subido" |
 | Consola: Usuarios (spec 017, T10, T15, T16) | "Cargando usuarios" · "Guardando…" · "Definiendo…" | Sin empresa elegida: "Elige una empresa" · Sin empresas: "Aún no hay empresas" [Ir a Empresas] · "Esta empresa aún no tiene usuarios" · "No encontramos esa empresa" | "No se pudieron cargar los usuarios" [Reintentar] · último admin, empresa desactivada, usuario que ya no aparece, `429` con la espera, `503`/sin conexión [Reintentar] (en Restablecer contraseña, sin reintento automático) | toast con el cambio · "Contraseña temporal definida" |
 | Consola: Actividad (spec 017, T10) | "Cargando la actividad" | "Aún no hay actividad" · Con filtros: "No hay actividad con estos filtros" [Limpiar filtros] | "No se pudo cargar la actividad" [Reintentar] · Al cargar más: "No se pudieron cargar más registros" [Reintentar], sin perder lo cargado | "N registros · no hay más" |
 
@@ -659,13 +741,15 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 - El resultado de guardar (creado, «No se guardó», foto) se avisa con el `toast` de sonner (`Notificaciones` del kit), en la pantalla «Activo creado» y en segundo plano. Las altas ya no muestran el `Aviso` en línea «No se guardó».
 - En el teléfono los avisos de `/app/**` van **arriba al centro**, como en `/contar/**`; en escritorio, los de `/app/**` siguen abajo a la derecha. A 375 px se ven enteros y no tapan «Guardar activo» de forma permanente.
 - Un error con «Reintentar» o una foto fallida no se cierran solos; un error sin «Reintentar» dura 8 s; los de éxito, 4 s (por defecto de sonner). Cada intento abre un aviso propio y cierra el del intento anterior.
+- **«Reintentar» reenvía el intento** (spec 022, T10, req. 24–28): tras un fallo de red o 5xx, «Reintentar» del aviso manda el mismo cuerpo con el mismo `id`, las opciones con que se envió («Guardar activo», «Guardar y registrar otro» o «Varias unidades iguales») y la foto de ese momento, sin leer el formulario; un doble toque hace un solo envío. Si el usuario cambia el formulario después del fallo (un campo del cuerpo, «coincide con el sticker», «Varias unidades iguales» o la foto), el aviso con «Reintentar» se cierra y el siguiente «Guardar» envía lo nuevo con el mismo `id`. Cambiar el foco o desplazarse no lo cierra.
+- **Advertencia «Ya se había guardado tu primer intento»** (req. 26 y 27): si ese siguiente envío descubre que el primer intento sí se guardó y lo nuevo difiere, la pantalla sigue como un éxito con lo **guardado** y muestra un `toast` de advertencia que no se cierra solo: «Ya se había guardado tu primer intento: <nombre> · <código>. No se guardaron tus cambios en: <campos>.», con los rótulos («Nombre», «Precio», «Categoría», «Ubicación», «Marca», «Modelo», «Serial», «Subtipo», «Fecha de compra», «Código») y ningún valor; el precio se nombra sin cifra para los dos roles. Si cambió el código, añade «El código de un activo no se puede cambiar.». Su acción, «Ver activo», abre la ficha del activo guardado para corregirlo con «Editar». Puede nombrar de más (unión de diferencias de varios intentos fallidos): se prefiere a perder un cambio en silencio. Como todo aviso persistente, en el teléfono tapa la cabecera de `/app` hasta cerrarlo (deuda T6 (c)).
 - Un mismo resultado no se anuncia dos veces: solo anuncia la región de sonner («Avisos», con el botón «Cerrar aviso»); `AvisoRegistrado`, «Activo creado», el estado de la foto y «Ese código ya está registrado» se ven sin anunciarse. «Subiendo la foto…» sí se anuncia. `Aviso` y `EstadoFoto` aceptan `anunciar={false}`.
 
 **Ir al primer error** (spec 022, D5; pieza del kit `primerError.ts`, `useIrAlPrimerError`):
 
 - Al intentar guardar con un obligatorio vacío o inválido, o con un error de un campo devuelto por el servidor, la pantalla va al **primer** campo con error en el orden visual: lo desplaza sin que lo tapen la cabecera ni la barra fija (los campos inválidos llevan `scroll-margin` de 5rem arriba y 11rem abajo), pone el foco al terminar el desplazamiento (`scrollend`, o 700 ms si el navegador no lo emite) y abre «Más datos» si estaba plegado (`Panel` con `montarCerrado`). Con `prefers-reduced-motion`, el desplazamiento es inmediato.
 - Mientras se escribe el foco no salta; un `focusin` o `pointerdown` dentro del formulario cancela el foco pendiente.
-- Vale para las dos altas, los formularios de la clínica y de acceso (Editar activo, Mover, Dar de baja, Reactivar, Abrir sesión, Empresa, Nueva y Cambiar contraseña), «Escribir el código» del conteo (`routes/contar/Escribir.tsx`) y los de la consola `/plataforma` (Nueva y Editar empresa, Editar usuario, Restablecer contraseña). Los que validan los vacíos con el navegador (`required` sin `noValidate`: Login, Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar, Entrar de la consola) ya cumplen; los errores de campo del servidor, donde los hay, usan la pieza.
+- Vale para las dos altas, los formularios de la empresa y de acceso (Editar activo, Mover, Dar de baja, Reactivar, Abrir sesión, Empresa, Nueva y Cambiar contraseña), «Escribir el código» del conteo (`routes/contar/Escribir.tsx`), «Confirmar» de Verificar sin sala (`routes/contar/Verificar.tsx`, lleva al selector «¿Dónde estás contando?»; spec 022, T12) y los de la consola `/plataforma` (Nueva y Editar empresa, Editar usuario, Restablecer contraseña). Los que validan los vacíos con el navegador (`required` sin `noValidate`: Login, Categorías, Ubicaciones, Invitar, Aceptar invitación, Recuperar, Entrar de la consola) ya cumplen; los errores de campo del servidor, donde los hay, usan la pieza.
 - En Dar de baja y Reactivar, el aviso «Con «Otro», escribe una nota» sale bajo la Nota.
 
 ## 9. Accesibilidad y móvil
@@ -673,7 +757,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 - **Foco**: anillo visible (`--ring`, 2 px) en todo control; en las pestañas, contorno cobalto de 2 px por dentro para que el carril desplazable no lo recorte (3.4, spec 020); orden de tabulación = orden visual; tras confirmar una verificación el foco vuelve al visor o a "Escanear otro". En admin, la barra lateral y el buscador son operables con teclado.
 - **Toque**: ≥ 44 × 44 px en `/contar/**` y en `/admin/**` por debajo de `md`, ≥ 8 px entre objetivos; acción principal a ancho completo. Sin gestos como única vía.
 - **Una mano**: acciones principales y sheets en el tercio inferior; navegación superior solo de retroceso.
-- **Poca luz**: "Linterna" si el navegador lo permite; "Poca luz" tras ~3 s sin lectura `[PENDIENTE: umbral]`; siempre queda "Escribir código".
+- **Poca luz**: "Linterna" si el navegador lo permite; "Poca luz" cuando la luminancia media de la región leída queda bajo 55/255 durante 1 s (spec 023, valor inicial a ajustar en la prueba con teléfonos reales; ver 7.1), y el botón de linterna se destaca sin encenderse solo; siempre queda "Escribir código".
 - **Sol directo**: texto principal en `--foreground` casi negro, 16 px o más, sin gris claro para datos críticos; la acción principal es un botón sólido, no de contorno.
 - **Color no es el único canal**: ícono + texto en éxito, error y aviso.
 - **Lectores de pantalla**: resultados de verificación en `aria-live="polite"`; errores con `aria-describedby`; botones de ícono con `aria-label`; tablas con encabezados reales y orden anunciado (`aria-sort`).
@@ -708,7 +792,7 @@ Tono: breve, directo, sin tecnicismos ni culpa al usuario. Tuteo.
 12. Rutas definitivas (sección 6) y `inputmode` del campo de código (P9).
 13. Nombre y logo del producto (T9); hasta entonces, texto "AssetControl". El lienzo trae un logo provisional de barras, no aprobado como marca.
 14. ~~Contador: ¿ve discrepancias de su conteo? (CU-DIS-01), ¿sesiones pasadas? (CU-HIS-02), ¿qué ve en su Inicio? (P25)~~: resuelta (2026-11-25): ve sesiones y discrepancias en solo lectura y sin cifras de valor (P37); su Inicio, en P25 y P38. ~~¿Puede editar el precio al duplicar sin verlo? (CU-CAT-03, P13)~~: resuelta (spec 022, 2026-11-29): «Copiar de un parecido» ya no copia el precio; el contador lo escribe, como el admin, y después no lo ve.
-15. Vista previa "no definitiva" del informe con sesión abierta; "buscado y no hallado" frente a "sin verificar" (P16); umbral de "Poca luz".
+15. Vista previa "no definitiva" del informe con sesión abierta; "buscado y no hallado" frente a "sin verificar" (P16); umbral de "Poca luz" (valor inicial fijado en la spec 023: media < 55/255 durante 1 s; se calibra en la prueba con teléfonos reales, A9).
 16. ~~Nombre y número de la spec de sistema de diseño y app shell~~: `specs/001b-sistema-de-diseno/` (decisión del humano, 2026-11-13), implementada el 2026-11-14.
 17. Inicio de admin: fuente por defecto de las gráficas por categoría y ubicación (P23), cuántos conteos muestra la evolución (P22) y base del % encontrado (P24).
 18. ~~`/contar/**` en computador~~: columna de 480 px (D5). Pendiente: tamaño de íconos de admin por debajo de `md` (la spec 001b usa 16 px dentro de objetivos de 44 px).

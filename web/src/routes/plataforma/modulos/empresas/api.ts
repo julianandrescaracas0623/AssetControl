@@ -104,7 +104,7 @@ export const CAMPOS_FICHA: readonly {
 export const MENSAJES_ALTA: Record<CampoAlta, string> = {
   ...MENSAJES_FICHA,
   'admin.nombre': 'Escribe el nombre del primer admin (máximo 120 caracteres).',
-  'admin.email': 'Escribe un correo válido para el primer admin, como nombre@clinica.com.',
+  'admin.email': 'Escribe un correo válido para el primer admin, como nombre@empresa.com.',
   'admin.password': 'La contraseña debe tener entre 10 y 128 caracteres.',
   'admin.password_confirmacion': 'Las contraseñas no coinciden. Escribe la misma en los dos campos.',
 }

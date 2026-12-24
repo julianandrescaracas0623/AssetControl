@@ -256,7 +256,7 @@ export default function RegistrarActivo() {
                     autoComplete="off"
                     enterKeyHint={pistaEnter('precio', recorrido)}
                   />
-                  <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la clínica." />
+                  <CampoCategoria alta={alta} categorias={categorias.data ?? []} cargando={categorias.isPending} ayuda="Lista cerrada de la empresa." />
                   <MarcoCampo
                     id="ubicacion"
                     etiqueta="Ubicación"

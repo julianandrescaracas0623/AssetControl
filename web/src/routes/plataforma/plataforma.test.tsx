@@ -432,7 +432,7 @@ describe('cerrar sesión de plataforma', () => {
 })
 
 describe('separación de la sesión del tenant', () => {
-  it('la consola no toca la sesión ni el token de la clínica', async () => {
+  it('la consola no toca la sesión ni el token de la empresa', async () => {
     const { f } = abrir('/plataforma/prueba')
     await h1('Módulo de prueba')
     expect(llamadas(f, '/api/auth/refresh')).toHaveLength(0)
@@ -443,7 +443,7 @@ describe('separación de la sesión del tenant', () => {
     }
   })
 
-  it('la app de la clínica no toca la sesión de plataforma', async () => {
+  it('la app de la empresa no toca la sesión de plataforma', async () => {
     const f = simular()
     const router = createMemoryRouter(routes, { initialEntries: ['/admin/usuarios'] })
     render(<RouterProvider router={router} />)

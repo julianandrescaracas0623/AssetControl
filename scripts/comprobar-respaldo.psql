@@ -28,16 +28,15 @@ SET LOCAL DateStyle = 'ISO, YMD';
 
 \echo '== Conexión (estas líneas pueden diferir entre origen y destino)'
 SELECT current_user AS rol, current_database() AS base,
-       (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) AS ve_todas_las_filas,
-       split_part(version(), ' ', 2) AS postgres
-\gset chk_
-SELECT :'chk_rol' AS rol, :'chk_base' AS base, :'chk_postgres' AS version_postgres;
-\if :chk_ve_todas_las_filas
-\else
-  \echo 'ERROR: este rol no tiene BYPASSRLS: el RLS esconde filas. Conéctate con el rol migrador.'
-  ROLLBACK;
-  \quit
-\endif
+       split_part(version(), ' ', 2) AS version_postgres;
+-- Con el rol de la aplicación el RLS escondería filas. El error sale por stderr y, con
+-- ON_ERROR_STOP, psql termina con código distinto de 0.
+DO $$
+BEGIN
+  IF NOT coalesce((SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user), false) THEN
+    RAISE EXCEPTION 'este rol no tiene BYPASSRLS: el RLS esconde filas. Conéctate con el rol migrador.';
+  END IF;
+END $$;
 
 \echo '== Revisión de Alembic'
 SELECT version_num FROM public.alembic_version;
@@ -96,11 +95,31 @@ ORDER BY 1;
 
 \echo '== Riesgo para restaurar con pg_restore --data-only (activo_invalido debe ser 0)'
 -- Activos cuya ubicación no existe, es una sede o está desactivada: el disparador
--- activo_ubicacion_valida rechazaría su INSERT al restaurar (docs/09 §8.3).
-SELECT count(*) AS activo_invalido
+-- activo_ubicacion_valida rechazaría su INSERT al restaurar (docs/09 §8.3). Por causa:
+--   baja_en_ubicacion_inactiva: dado_de_baja en una ubicación desactivada (legítimo,
+--     spec 004 D2: desactivar una ubicación no mueve los activos dados de baja).
+--   vigente_en_ubicacion_inactiva: activo o en_reparacion en una ubicación desactivada
+--     (posible al reactivar un activo dado de baja, backend/app/activos/cambios.py).
+--   en_sede: la ubicación es una sede (no debería pasar: parar y preguntar).
+--   ubicacion_inexistente: no hay ubicación con ese id (no debería pasar: parar y preguntar).
+SELECT count(*) AS activo_invalido,
+       count(*) FILTER (WHERE u.id IS NOT NULL AND u.tipo <> 'sede' AND NOT u.activa
+                          AND a.estado = 'dado_de_baja') AS baja_en_ubicacion_inactiva,
+       count(*) FILTER (WHERE u.id IS NOT NULL AND u.tipo <> 'sede' AND NOT u.activa
+                          AND a.estado <> 'dado_de_baja') AS vigente_en_ubicacion_inactiva,
+       count(*) FILTER (WHERE u.tipo = 'sede') AS en_sede,
+       count(*) FILTER (WHERE u.id IS NULL) AS ubicacion_inexistente
 FROM public.activo a
 LEFT JOIN public.ubicacion u ON u.tenant_id = a.tenant_id AND u.id = a.ubicacion_id
 WHERE u.id IS NULL OR u.tipo = 'sede' OR NOT u.activa;
+
+\echo '== Políticas RLS de public (huella igual en origen y destino)'
+SELECT count(*) AS politicas,
+       md5(coalesce(string_agg(
+           ROW(tablename, policyname, permissive, roles, cmd, qual, with_check)::text,
+           chr(10) ORDER BY tablename COLLATE "C", policyname COLLATE "C"), '')) AS huella_politicas
+FROM pg_policies
+WHERE schemaname = 'public';
 
 \echo '== Restricciones y disparadores de public (iguales en origen y destino; apagados = 0)'
 SELECT
@@ -113,12 +132,50 @@ SELECT
   (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     WHERE c.relnamespace = 'public'::regnamespace AND t.tgenabled <> 'O') AS disparadores_apagados;
 
-\echo '== Rol de la aplicación (todo en f) e inmutabilidad de verificacion (puede_* en f)'
-SELECT r.rolname AS rol_app, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
+\echo '== Rol de la aplicación (existe = t; demás atributos en f) e inmutabilidad de verificacion (puede_* en f)'
+-- Siempre devuelve una fila: si el rol no existe, existe = f y el resto vacío.
+SELECT v.rol AS rol_app, r.oid IS NOT NULL AS existe,
+       r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
        has_table_privilege(r.oid, 'public.verificacion', 'UPDATE')
          OR has_any_column_privilege(r.oid, 'public.verificacion', 'UPDATE') AS puede_update_verificacion,
-       has_table_privilege(r.oid, 'public.verificacion', 'DELETE') AS puede_delete_verificacion
-FROM pg_roles r
-WHERE r.rolname = :'app_user';
+       has_table_privilege(r.oid, 'public.verificacion', 'DELETE') AS puede_delete_verificacion,
+       has_table_privilege(r.oid, 'public.verificacion', 'TRUNCATE') AS puede_truncate_verificacion
+FROM (VALUES (:'app_user'::name)) AS v(rol)
+LEFT JOIN pg_roles r ON r.rolname = v.rol;
+
+\echo '== Atributos del rol de la aplicación y de los dueños de preparar-roles (existe = t; super, bypassrls, createrole, createdb en f)'
+SELECT v.orden, v.rol, v.papel, r.oid IS NOT NULL AS existe,
+       r.rolsuper AS super, r.rolbypassrls AS bypassrls, r.rolcreaterole AS createrole,
+       r.rolcreatedb AS createdb, r.rolinherit AS inherit, r.rolcanlogin AS login
+FROM (VALUES (1, :'app_user'::name, 'aplicación'),
+             (2, 'auth_owner'::name, 'dueño de las funciones de acceso'),
+             (3, 'plataforma_owner'::name, 'dueño de las funciones de plataforma')) AS v(orden, rol, papel)
+LEFT JOIN pg_roles r ON r.rolname = v.rol
+ORDER BY v.orden;
+
+\echo '== Roles de los que es miembro el rol de la aplicación (debe salir vacío)'
+SELECT g.rolname AS miembro_de, a.admin_option, a.inherit_option, a.set_option
+FROM pg_auth_members a
+JOIN pg_roles g ON g.oid = a.roleid
+JOIN pg_roles m ON m.oid = a.member
+WHERE m.rolname = :'app_user'
+ORDER BY g.rolname COLLATE "C";
+
+\echo '== Permisos del rol de la aplicación en public (huella igual en origen y destino)'
+SELECT (SELECT count(*) FROM information_schema.role_table_grants
+         WHERE grantee = :'app_user' AND table_schema = 'public') AS permisos_tabla,
+       (SELECT md5(coalesce(string_agg(
+                 ROW(table_name, privilege_type, is_grantable, grantor)::text,
+                 chr(10) ORDER BY table_name COLLATE "C", privilege_type COLLATE "C", grantor COLLATE "C"), ''))
+          FROM information_schema.role_table_grants
+         WHERE grantee = :'app_user' AND table_schema = 'public') AS huella_permisos_tabla,
+       (SELECT count(*) FROM information_schema.column_privileges
+         WHERE grantee = :'app_user' AND table_schema = 'public') AS permisos_columna,
+       (SELECT md5(coalesce(string_agg(
+                 ROW(table_name, column_name, privilege_type, is_grantable, grantor)::text,
+                 chr(10) ORDER BY table_name COLLATE "C", column_name COLLATE "C",
+                                  privilege_type COLLATE "C", grantor COLLATE "C"), ''))
+          FROM information_schema.column_privileges
+         WHERE grantee = :'app_user' AND table_schema = 'public') AS huella_permisos_columna;
 
 ROLLBACK;

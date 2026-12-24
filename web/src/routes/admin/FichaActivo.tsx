@@ -289,7 +289,7 @@ export default function FichaActivo() {
         titulo="No encontramos ese código"
         descripcion={
           <>
-            El código <span className="font-mono">{codigo}</span> no existe en esta clínica.
+            El código <span className="font-mono">{codigo}</span> no existe en esta empresa.
           </>
         }
         acciones={

@@ -1,5 +1,5 @@
 // Depreciación de referencia (spec 028). El cálculo es del servidor; aquí solo se lee lo
-// que escribe la persona y se arma el texto. Es un valor para la clínica, no la contabilidad.
+// que escribe la persona y se arma el texto. Es un valor para la empresa, no la contabilidad.
 
 export const MAX_ANIOS = 50
 export const ERROR_VIDA_UTIL = `Escribe los años completos, de 1 a ${MAX_ANIOS}, o déjala vacía`

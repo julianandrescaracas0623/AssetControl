@@ -357,3 +357,82 @@ Todo lo anotado en las notas de T1–T10, consolidado. «Decisión» = la toma e
 - **D24:** la prueba «cierra en el servidor con CSRF» de `plataforma.test.tsx` se rompe si `olvidar` pone `null` antes de `clear`.
 - **Pruebas manuales que faltan en el punto 7:** ratón real con doble clic en las filas; encabezado fijo de TODOS los diálogos de `/admin` y `/contar` a 375 px.
 - **Pendiente del humano:** aplicar a docs/08 también las secciones T14, T15, T15b y T16 de `cambios-docs08.md` (además de las del punto 2). — hecho por un agente el 2026-11-30 (ver cambios-docs08.md)
+
+## Cierre de la spec (2026-12-06)
+
+Preparado por el `planner` leyendo spec, plan, tasks, el código y el registro de commits (`.git/logs/HEAD`); sin ejecutar pruebas (las cifras son las de cada tarea). No se cierra la spec aquí: la cierra el humano o el `coordinator` con las respuestas de abajo.
+
+### 0. Lo que ya está resuelto y no hay que pedir al humano
+
+- **Commits 7a05407 y 84857aa:** existen y son los esperados: 7a05407 = backend T2–T16 y C1 (consola, empresas, usuarios, actividad, logo, edición, cambio obligatorio de contraseña); 84857aa = web de la consola; 5472a9c = docs de plataforma; 814e868 = T17/D48; b409851 = T1. El punto 8 de «Pendiente del humano» (commit de la 017, árbol mezclado con la 016) está hecho: queda como «confirmado», sin acción. `git status` está limpio.
+- **docs/08 (puntos 2 y complemento):** aplicado (commits `docs(diseno): pasar a docs/08 …` y `botón principal cobalto y marca «AssetControl Dev»`).
+- **R1 / punto 3 (spec de despliegue):** cubierto por la spec 018 (T1 cabeceras `no-referrer`/`no-store`, T2 `worker_exit` con `Correo.esperar`, docs/09 §5.2, proxy con `Path=/api/plataforma/auth`); en producción `/plataforma` está apagada (018 T8: `/plataforma` y `/api/plataforma/auth/login` responden `404`). Lo que falte de despliegue se cierra en la 018, no aquí.
+- **Punto 6 (`plataforma_owner` en Supabase):** docs/09 línea 220 registra que `preparar-roles` y las migraciones se ejecutaron en los dos proyectos de Supabase (018 T5 y T8). Solo queda comprobar que producción esté en el `head` actual (acción A3 abajo).
+- **D49:** ninguna migración posterior a `0032` crea funciones `acceso.plataforma_*`: `0033_usuarios_cambiar_membresia` y `0034_membresia_auditoria` son de la consola de la empresa (`acceso.cambiar_membresia`, `PUT /usuarios/{id}`) y vacían solo las GUC `app.auth_*`. La prueba de catálogo ya lleva la lista de 20 (`OWNER_GUCS_0032`, `backend/tests/test_plataforma_catalogo.py:923`). D49 queda como regla para la próxima función de plataforma, sin trabajo pendiente.
+- **D50:** aceptado (toast transitorio); se revisa solo si molesta en el piloto.
+- **D3, D32, D33, Q-E1 a Q-E4, Q-P1 a Q-P3, P28–P35, N1:** ya decididas (humano o autónomo) en la tabla de decisiones de `spec.md`.
+- **D39 (N4: JWT vivo 15 min tras `logout`) y D42 (axe):** pertenecen a las specs 002 y 015; se remiten allí, no bloquean la 017.
+
+### 1. Criterios de aceptación cumplidos (con evidencia)
+
+| Criterio | Evidencia |
+|---|---|
+| A1–A3, A6, A12, A13, A20: login de desarrollador, flag, token y cookie propios, `401` cruzados | T1 b409851, T2–T3 en 7a05407; `tests/test_plataforma_auth.py`, `test_plataforma_aislamiento.py` |
+| A4, A5, A15, A17, A18, A19, A21: funciones `acceso.plataforma_*` y catálogo cerrado, RLS, auditoría, logo, edición | 7a05407 (migraciones `0017`, `0018`, `0023`–`0032`); `test_plataforma_catalogo.py`, `test_plataforma_funciones.py`, `test_plataforma_usuarios.py`, `test_plataforma_actividad.py`, `test_plataforma_logo.py` |
+| A7–A11: Empresas, `tenant.activo` en login, token, refresh e invitación | 7a05407; `test_plataforma_empresas.py`, `test_tenant_inactivo.py` |
+| A16: cambio obligatorio de contraseña con recorrido de `url_map` | 7a05407 (`test_cambio_password.py`) |
+| A14 y e2e: shell, Empresas, Usuarios, Actividad, alta con logo, edición y contraseña temporal | 84857aa; web 92 archivos / 1294 pruebas, lint/typecheck/build limpios, e2e 5/5 (validación final 017/C1) |
+| A22–A29 (C1, C1b): editar ficha, logo, rol de usuario, contraseña temporal | 7a05407 y 84857aa; backend 3376 pasan, 1 fallo TLS preexistente |
+| D48 / T17: carrera login vs restablecimiento | 814e868; `tests/test_auth_login_carrera.py` (28), `reviewer` y `security-reviewer` aprobaron |
+| A30–A31 (C1d / T18): aviso por correo | Código presente en el árbol (`backend/app/plataforma/modulos/usuarios/aviso.py`, `tests/test_plataforma_usuario_aviso.py`); **sin aprobación registrada de `reviewer` y `security-reviewer` ni prueba a mano con Resend** (ver tareas de agente y acción A2) |
+| Docs 01, 02, 03, 08, 09 al día | Commits `docs(plataforma …)` y `docs(diseno): …` |
+
+### 2. Decisiones del humano
+
+**Decisiones que sí condicionan el cierre (4)**
+
+1. **ADR-005** «Identidad de plataforma y acceso multi-tenant por funciones acotadas» (`docs/adr/` solo con decisión humana; debe mencionar edición de ficha, logo, rol y contraseña temporal de un usuario). Pregunta: ¿lo escribes tú, o apruebas un borrador que preparamos fuera de `docs/adr/`? Recomendación: aprobar el borrador de la tarea C17-A2 y copiarlo tú a `docs/adr/`.
+2. **Residual de T17 / D48 (punto 00).** Pregunta: ¿se acepta para el piloto que el refresh de un login en milisegundos de ventana sobreviva a un cambio propio o recuperación 014 que aún no confirmó? Opciones: (a) aceptarlo (clase N4, ya aceptada, JWT hasta 15 min); (b) cerrar con candado exclusivo en el cambio propio y una migración para la 014 (spec nueva o `/sdd-change` de la 002). Recomendación: (a); anotar (b) como endurecimiento.
+3. **TOTP (P30, RC7).** Pregunta: ¿se exige TOTP antes de poder habilitar `PLATAFORMA_HABILITADA` en producción? Opciones: (a) la 017 se cierra sin TOTP y la consola **sigue apagada en producción** hasta una spec de TOTP (la 018 ya la lista como «specs aparte», P4); (b) TOTP ahora (spec nueva, dependencia nueva de cliente). Recomendación: (a): coincide con 018 y no inventa alcance.
+4. **Exposición de `/plataforma` por red** (`PLATAFORMA_REDES_PERMITIDAS`). Pregunta: si algún día se habilita en producción, ¿restringida por IP en el proxy? Recomendación: sí, obligatorio junto con TOTP; se decide cuando se abra esa habilitación, no ahora.
+
+**Filas «Decisión» de la tabla de deuda (responder «aceptar recomendaciones» las cierra todas; 1 línea cada una)**
+
+| Fila | Pregunta | Recomendación |
+|---|---|---|
+| D1 (R29 fecha de alta; arrastra D5) | ¿Retirar R29 o añadir columna `membresia.creada_en` (migración, `/sdd-change`)? | Retirar R29: no hay dato ni lo pide el piloto; `subido_por` queda por `activa` y menor `usuario_id`. |
+| D2 («Operador») | ¿`por_operador` en la respuesta o prohibir ese nombre en `crear-desarrollador`? | Prohibir el nombre (sin cambio de contrato). |
+| D4 (`logos_no_disponibles` vs `fotos_no_disponibles`) | ¿Unificar o aceptar los dos? | Aceptar los dos (unificar rompe el contrato de la 013). |
+| D6 (reactivar con otra membresía activa) | ¿Bloquear al reactivar? | Mantener permitido; el login falla cerrado hasta resolver H-2 (fijado por prueba). |
+| D7 (`autocomplete="new-password"`) | ¿Mantener o `off`? | Mantener y documentar el gestor de contraseñas. |
+| D11 (recuperación 014 frente a tenant inactivo) | ¿Alinearla con el login? | Aceptar la asimetría hasta que haya empresas desactivadas en producción. |
+| D26 (`objeto_id` en Actividad) | ¿Mostrarlo? | No, hasta que soporte lo pida. |
+| D27 (aviso de «último admin») | ¿Prevenirlo en la UI? | Dejarlo al servidor (`409`). |
+| D30 («No disponible») | ¿Distinguir módulo desconocido de no habilitado? | Mantener. |
+| D31 («Rechazado» en Actividad) | ¿Auditar rechazos? | No (más escrituras, sin necesidad). |
+| D34 (portada y cierre de sesión fallido) | ¿Confirmar el comportamiento actual? | Confirmar. |
+| D36 (días de Actividad en UTC−5) | ¿Confirmar hora de Colombia? | Confirmar. |
+| D47 (`413` antes que `401` en el logo) | ¿Mantener? | Mantener (igual que `/auth`). |
+
+### 3. Acciones del humano
+
+- **A1.** Borrar el archivo accidental: `Remove-Item specs\017-consola-plataforma\spec-cierre-tmp.txt` (contiene una `x`; el agente no tiene herramienta de borrado). Confirmar en `git status`.
+- **A2.** Solo si se va a habilitar la consola: pruebas manuales del punto 7 (cambio obligatorio de contraseña con un admin real de prueba; logo con carpeta y S3 y visto por `GET /empresa`; Chrome real con gestor de contraseñas; `429` con `Retry-After`; recargar `/plataforma` con la cookie real) y la de T18 con Resend en dev (`CORREO_MODO` activo): definir una temporal, recibir el aviso, abrir el enlace, elegir contraseña y entrar a `/admin` sin que pida cambiarla. Con la consola apagada en producción, no bloquean el cierre.
+- **A3.** Comprobar en producción que la base está en el `head` del repositorio (`0034_membresia_auditoria`) con `alembic current` (como migrador, desde la ventana de `migrar.yml`) y que `/plataforma` responde `404` (`curl -sI https://app.<dominio>/plataforma`). Si el `head` es anterior, correr `migrar.yml`.
+- **A4.** Responder las decisiones de la sección 2.
+
+### 4. Tareas que un agente puede resolver ahora (caben en la spec aprobada)
+
+- **C17-A1 (reviewer + security-reviewer, sin código):** revisar T18 (aviso por correo: enlace fuera de los contadores, logs sin correo ni token, contenido del correo, `after_this_request` solo con `204`) y registrar el resultado bajo T18. Terminado: «APROBADO» o hallazgos corregidos; suite de T18 verde (`tests/test_plataforma_usuario_aviso.py`, `tests/test_correo.py`, `tests/test_plataforma_usuario_password.py`).
+- **C17-A2 (planner, docs):** borrador de ADR-005 en `specs/017-consola-plataforma/adr-005-borrador.md` (no en `docs/adr/`), sin inventar decisiones: solo las ya recogidas en la spec (P28–P35, C1, C1b, C1d). Terminado: el humano lo copia o lo corrige.
+- **C17-A3 (planner, docs):** tras las respuestas, marcar cada fila de la tabla de deuda como «Decidido (humano, fecha)», actualizar `spec.md` («Cierre»: el «Estado» dice que T2–T11 están sin commit y que siguiente es `0030`; hoy hay commits y el `head` es `0034`), quitar los puntos 00 y 3–9 resueltos de «Pendiente del humano» y retirar la referencia obsoleta de MEMORY (la lista «siguientes desde 0033» en MEMORY.md es del coordinator).
+- **C17-A4 (implementer, ≤ 0,5 día, solo web y pruebas; solo si siguen abiertas):** D28 (texto propio para `404` de `/plataforma/modulos` con sesión), D29 (prueba del `429` sin `Retry-After` en el login), D25 (documentar la dependencia serial de los casos e2e). Archivos: `web/src/routes/plataforma/`, `plataforma.test.tsx`, `web/e2e/plataforma.spec.ts`. Terminado: `npm test`, `lint`, `typecheck` verdes.
+- **Fuera de la 017 (no bloquean el cierre; spec de endurecimiento aparte si el humano lo pide):** D8 (B2, conexiones en el cambio de contraseña), D9 (guía B4), D10 (O3, migración), D12, D14, D15 (tope de píxeles), D16 (quitar `SELECT` de `plataforma_auditoria`; `/sdd-change`), D35 (kit de la 016), D37, D38, D41, D44 y D45 (límites de cuerpo del tenant), D46. Los que exigen migración o tocan el tenant necesitan `/sdd-change` o spec propia.
+
+### 5. Condición exacta para marcar la 017 «cerrada»
+
+(i) El humano responde las 4 decisiones de la sección 2 y las filas de la tabla (o «aceptar recomendaciones»); (ii) ADR-005 aprobado por el humano y copiado a `docs/adr/` (o el humano declara que se difiere); (iii) C17-A1 aprobada (T18 revisada) y C17-A3 hechas; (iv) A1 y A3 hechas; (v) A2 hecha **o** el humano confirma que la consola permanece apagada en producción hasta una spec de TOTP; (vi) `spec.md` y esta lista dicen «cerrada» con fecha. Si responde (b) en el residual de T17 o en TOTP, la 017 se cierra igualmente y esos trabajos pasan a spec nueva.
+
+### 6. Hallazgo para el coordinator (posible contradicción de proceso, no de contenido)
+
+`backend/migrations/versions/0033_usuarios_cambiar_membresia.py` y `0034_membresia_auditoria.py`, `backend/app/usuarios/` (`PUT /usuarios/{id}`, `acceso.cambiar_membresia`, tabla de auditoría de membresía) existen y están en `develop`, pero **ninguna spec los describe** (grep en `specs/`), `docs/03` no menciona la tabla de auditoría ni `docs/05` ni `MEMORY.md` (que sigue diciendo que el `head` es `0032`). Son cambios de auth, roles y esquema que, según `AGENTS.md`, solo van dentro de una spec aprobada. No afectan a los criterios de la 017 ni de la 020, pero conviene que el humano decida si se regulariza con una spec o un `/sdd-change` retroactivo.

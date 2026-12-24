@@ -28,6 +28,7 @@ describe('galería de componentes', () => {
     const all = screen.getAllByRole('textbox')
     expect(all.length).toBeGreaterThan(0)
     expect(screen.getAllByRole('textbox', { name: /\S/ })).toHaveLength(all.length)
+    expect(screen.getByText('Lista cerrada de la empresa.')).toBeTruthy() // spec 025, T2 (req. 1)
   })
 
   // Spec 016, T1 (A7): paleta, escala tipográfica y las dos densidades.

@@ -100,7 +100,7 @@ function Lista() {
 
   let vacio
   if (empresas.data && empresas.data.length === 0) {
-    vacio = { titulo: 'Aún no hay empresas. Crea la primera.', descripcion: 'Cada empresa es una clínica con su primer admin.', accion: nueva, icono: <Building2 /> }
+    vacio = { titulo: 'Aún no hay empresas. Crea la primera.', descripcion: 'Cada empresa se crea con su primer admin.', accion: nueva, icono: <Building2 /> }
   } else if (busqueda.trim() !== '') {
     vacio = {
       titulo: 'No hay empresas con ese nombre',
@@ -155,7 +155,7 @@ function Lista() {
     <div className="flex flex-col gap-6">
       <EncabezadoPagina
         titulo="Empresas"
-        descripcion="Las clínicas que usan AssetControl. Aquí ves su estado y cuántos usuarios tienen; nunca sus datos de negocio."
+        descripcion="Las empresas que usan AssetControl. Aquí ves su estado y cuántos usuarios tienen; nunca sus datos de negocio."
         acciones={nueva}
         claseAcciones="max-sm:w-full max-sm:[&_[data-slot=button]]:w-full"
       />

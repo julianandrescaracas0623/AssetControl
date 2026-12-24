@@ -58,6 +58,50 @@ uv run python -c "import secrets; print(secrets.token_urlsafe(32))"   # APP_DB_P
 - **Pausa por inactividad:** tras 7 días sin uso el proyecto se pausa y la app responde error de base. **Antes de cada conteo**, entra al panel de Supabase y reactívalo; comprueba `https://<tu-dominio>/api/ready`.
 - **Sin copias garantizadas:** el respaldo manual de la sección 8 es **obligatorio** antes y después de cada conteo.
 
+### 3.1 Límites del plan Supabase Free
+
+Producción usa Supabase Free solo como PostgreSQL y Storage (bucket privado `fotos`), con **datos reales de la clínica desde el 2026-11-29**. Datos tomados de la documentación oficial el **2026-11-30**; Supabase puede cambiarlos: vuelve a mirar las fuentes antes de decidir.
+
+| Tema | Límite en Free | Fuente |
+|---|---|---|
+| Tamaño de la base | Cuota de 500 MB por proyecto, a efectos de facturación (uso justo medido por el tamaño medio diario de la organización). Si se supera de forma continua, tras un periodo de gracia puede responder 402, pasar a solo lectura o pausarse. | [database-size](https://supabase.com/docs/guides/platform/database-size), [pricing](https://supabase.com/pricing), [billing-faq](https://supabase.com/docs/guides/platform/billing-faq) |
+| Disco | 2 GB fijos, sin autoescalado. Al 95 % la base pasa a **solo lectura** (SQLSTATE `25006`) y vuelve al bajar; si el disco se llena, Postgres se apaga hasta pasar a Pro. El WAL también ocupa disco. | [database-size](https://supabase.com/docs/guides/platform/database-size) |
+| Storage | 1 GB incluido; 50 MB máximo por archivo (en Free no se puede ampliar); sin transformación de imágenes. | [pricing](https://supabase.com/pricing), [file-limits](https://supabase.com/docs/guides/storage/uploads/file-limits) |
+| Egreso | 5 GB sin caché + 5 GB en caché, cuota de la **organización** compartida entre base y Storage. | [pricing](https://supabase.com/pricing) |
+| Respaldos | **Sin respaldos automáticos ni PITR.** Supabase recomienda exportar periódicamente y guardar copias fuera del proveedor. Sus respaldos no incluyen los objetos de Storage. | [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing) |
+| Pausa | Un proyecto Free se pausa tras **1 semana de inactividad**; los de pago no se pausan. **Sin confirmar:** la documentación leída no define qué cuenta como actividad ni si una pausa larga arriesga los datos. | [pricing](https://supabase.com/pricing), [billing-on-supabase](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Proyectos | 2 proyectos Free activos por organización (los pausados no cuentan; se cuentan en todas las organizaciones donde el usuario es Owner o Admin). Un solo plan por organización. | [billing-on-supabase](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Cómputo (Nano) | Hasta 0,5 GB de RAM, CPU compartida, 60 conexiones directas; pooler (Supavisor) de 200 clientes con *pool* por defecto de 15. «Sujeto a cambios». | [compute-and-disk](https://supabase.com/docs/guides/platform/compute-and-disk) |
+| Otros | Sin SLA; soporte solo comunitario; logs con 1 día de retención. | [pricing](https://supabase.com/pricing) |
+
+**Qué significa para AssetControl:**
+
+- **Sin respaldos automáticos:** el respaldo manual de la sección 8 es el **único** respaldo que existe. Se hace **antes y después de cada conteo**, con las fotos y logos (8.5), y la copia se guarda fuera de Supabase. Si nadie lo hace, un fallo del proyecto pierde los datos de la clínica.
+- **Pausa por inactividad:** riesgo real para producción. Si la clínica no usa la app durante 7 días, el proyecto se pausa y la app responde error de base hasta que alguien lo reactive desde el panel. Como no está confirmado qué cuenta como actividad, no hay que suponer que el uso normal de la app la evita.
+- **Disco de 2 GB y solo lectura al 95 %:** si se llega, el conteo deja de poder guardar verificaciones (la base rechaza escrituras con `25006`) en mitad de una jornada. El WAL suma al disco aunque la base sea pequeña: hay que mirar el reparto base/WAL/sistema, no solo el tamaño de la base.
+- **Fotos y logos:** cuentan contra 1 GB de Storage (unas 3.000 fotos, sección 3, punto 4) y cada descarga de una foto o un logo, incluida la descarga del bucket para el respaldo (8.5), cuenta contra el egreso de 5 GB del mes, compartido con la base.
+- **Conexiones frente a gunicorn:** `backend/gunicorn.conf.py:18-20` fija `workers = 2` y `threads = 4` (`gthread`). `create_engine` en `backend/app/db.py:278-286` no fija `pool_size` ni `max_overflow`, así que usa los valores por defecto de SQLAlchemy (`QueuePool`: 5 + 10), con un engine por proceso (`preload_app = False`, `backend/gunicorn.conf.py:26`) y `pool_recycle` de 30 min (`backend/app/db.py:101`). Cálculo:
+  - Con 4 hilos por proceso, lo normal es **hasta 8 conexiones a la vez** (2 × 4), y el *pool* conserva abiertas las que se usaron, como mucho 5 por proceso: **normalmente hasta 8 en reposo, 10 como máximo**.
+  - Techo teórico de SQLAlchemy: 2 × (5 + 10) = **30**, solo si un proceso abriera más conexiones que hilos.
+  - Durante un despliegue en Coolify pueden convivir el contenedor viejo y el nuevo (hasta **20 en reposo**); un respaldo o una migración desde la PC suma una o dos más.
+  - Frente a los límites: muy por debajo de los 200 clientes del pooler y de las 60 conexiones directas, pero **del mismo orden que el *pool* por defecto de 15** del pooler. **Sin confirmar:** si ese 15 se aplica por usuario y base en modo sesión, y qué pasa al superarlo (esperar o rechazar). Hoy no se cambia nada; si aparecen esperas o errores de conexión, primero medir (access log de gunicorn) y después decidir.
+
+**Lista de comprobación en el panel** (el humano, antes de cada conteo y al menos una vez al mes):
+
+- [ ] **Tamaño de la base:** *Observability → Database reports*. Lejos de 500 MB.
+- [ ] **Disco y WAL:** *Project Settings → Database* y *Project Settings → Infrastructure* (reparto base/WAL/sistema). Lejos del 95 % de 2 GB.
+- [ ] **Storage usado:** *Storage → Usage* y uso de la organización. Lejos de 1 GB. Límite de archivo en *Storage → Settings*.
+- [ ] **Egreso del mes:** uso de la organización ([dashboard/org/_/usage](https://supabase.com/dashboard/org/_/usage)). Lejos de 5 GB + 5 GB.
+- [ ] **Proyectos activos:** como mucho 2 en todas las organizaciones donde eres Owner o Admin (hoy «pruebas» y producción).
+- [ ] **Última actividad y pausa:** producción activa y sin aviso de pausa; `https://<tu-dominio>/api/ready` responde `{"status": "ok"}`. Anota la fecha de la última actividad.
+- [ ] **Facturación:** plan y avisos de cuota en [dashboard/org/_/billing](https://supabase.com/dashboard/org/_/billing).
+
+**Decisiones pendientes del humano:**
+
+- (a) **Plan:** seguir en Free con datos reales de la clínica o pasar a un plan de pago (los de pago no se pausan). Lo que incluye cada plan y los precios se consultan en [pricing](https://supabase.com/pricing) al decidir; este documento no los fija.
+- (b) **Pausa por inactividad:** cómo evitarla mientras se siga en Free. Es una decisión: no hay nada implementado para ello.
+- (c) **Dónde ensayar la restauración** con datos reales: pausar «pruebas» mientras dura un tercer proyecto, o un PostgreSQL local desechable (8.4, punto 4).
+
 ## 4. Preparar la base (una vez, desde tu PC)
 
 En una ventana de PowerShell nueva (las variables viven solo en esa ventana):
@@ -243,25 +287,25 @@ Como «pruebas» se despliega automáticamente en cada push a `develop` (P10, de
 
 **Ensayado en local el 2026-11-30** (spec 018, T9) con PostgreSQL 17.11, en una base preparada como Supabase (igual que el trabajo `c8` de la CI: migrador `postgres` sin superusuario y con `BYPASSRLS`, conexión con `sslmode=require`) y con los comandos de esta sección tal cual, cambiando solo host, puerto, base y contraseñas. Tres restauraciones encadenadas a partir de la base local de desarrollo (la última con el script de comprobación final): filas, huellas, totales congelados, secuencias, RLS y permisos idénticos en las 24 tablas. **Falta repetirlo en Supabase** (8.4).
 
-**Qué entra en el respaldo:** solo los **datos** del esquema `public` (30 tablas desde `0039_reportes` y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
+**Qué entra en el respaldo:** solo los **datos** del esquema `public` (31 tablas desde `0040_tavo_nota` y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
 
 **Qué hace falta:** Docker Desktop. Los comandos usan la imagen `postgres:17` para `pg_dump`, `pg_restore` y `psql`; no hay que instalar las herramientas cliente. Su versión mayor debe ser igual o mayor que la de Supabase (la comprobación la muestra en `version_postgres`); si Supabase usa una más nueva, cambia `postgres:17` por esa.
 
 **Con qué rol:** el migrador (`postgres.<ref>` en el pooler). Es dueño de las tablas y tiene `BYPASSRLS`: ve las filas de todos los tenants sin ser superusuario. El rol de la aplicación no sirve: `pg_dump` falla con `permission denied` y la comprobación se niega a seguir (si el RLS le escondiera filas, los conteos saldrían en cero). Ambas cosas están comprobadas.
 
-**Comprobación:** [`scripts/comprobar-respaldo.psql`](../scripts/comprobar-respaldo.psql), de solo lectura (transacción `READ ONLY` que termina en `ROLLBACK`). Muestra la revisión de Alembic, filas y huella md5 por tabla, totales congelados de las sesiones cerradas, secuencias, tablas sin RLS, el riesgo `activo_invalido` (8.3), restricciones y disparadores, y los atributos del rol de la aplicación. Se corre en el origen y en el destino y las dos salidas deben coincidir salvo las líneas de «Conexión».
+**Comprobación:** [`scripts/comprobar-respaldo.psql`](../scripts/comprobar-respaldo.psql), de solo lectura (transacción `READ ONLY` que termina en `ROLLBACK`). Muestra la revisión de Alembic, filas y huella md5 por tabla, totales congelados de las sesiones cerradas, secuencias, tablas sin RLS, el riesgo `activo_invalido` por causa (8.3), huella de las políticas RLS, restricciones y disparadores, atributos del rol de la aplicación y de `auth_owner` y `plataforma_owner`, sus pertenencias a otros roles, sus permisos sobre `verificacion` (incluido `TRUNCATE`) y la huella de sus `GRANT` en `public`. Se invoca siempre con `-v ON_ERROR_STOP=1`: si el rol no tiene `BYPASSRLS`, termina con error (código distinto de `0`). Se corre en el origen y en el destino y las dos salidas deben coincidir salvo las líneas de «Conexión».
 
 ### 8.1 Respaldo
 
 **Antes y después de cada conteo** (y antes de una migración que borre datos), con la app sin uso. En una ventana nueva de PowerShell:
 
 ```powershell
-$repo = "C:\Users\VICTUS16\Proyectos\AssetControl"
+$repo = "<ruta del repo>"
 $dir = "C:\Respaldos\AssetControl"
 New-Item -ItemType Directory -Force $dir | Out-Null
 $nombre = "assetcontrol-$(Get-Date -Format yyyy-MM-dd-HHmm)"
 $origen = "host=<pooler> port=5432 dbname=postgres user=postgres.<ref> sslmode=require"
-$env:PGPASSWORD = "<contraseña de postgres>"
+$env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres' -AsSecureString)).Password
 
 docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
   psql -X -v ON_ERROR_STOP=1 -f /scripts/comprobar-respaldo.psql "$origen" |
@@ -269,6 +313,10 @@ docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
 docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
   pg_dump --format=custom --data-only --schema=public --no-owner --no-privileges `
   --file "/respaldo/$nombre.dump" "$origen"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$dir\$nombre.dump") -or (Get-Item "$dir\$nombre.dump").Length -eq 0) {
+  Remove-Item Env:PGPASSWORD
+  throw "pg_dump falló o el .dump está vacío: no sigas."
+}
 docker run --rm -e PGPASSWORD -v "${repo}\scripts:/scripts:ro" postgres:17 `
   psql -X -v ON_ERROR_STOP=1 -f /scripts/comprobar-respaldo.psql "$origen" |
   Set-Content -Encoding utf8 "$dir\$nombre-despues.txt"
@@ -277,11 +325,14 @@ Remove-Item Env:PGPASSWORD
 Compare-Object (Get-Content "$dir\$nombre-antes.txt") (Get-Content "$dir\$nombre-despues.txt")
 ```
 
-- `-e PGPASSWORD` sin valor pasa la variable de la ventana al contenedor: la contraseña no queda en la línea de comandos de Docker. Al terminar (incluida la comprobación de fotos de 8.5), cierra la ventana.
+- `Read-Host -AsSecureString` pide la contraseña sin mostrarla ni dejarla en el historial de PowerShell. `-e PGPASSWORD` sin valor pasa la variable de la ventana al contenedor: la contraseña no queda en la línea de comandos de Docker. Al terminar (incluida la comprobación de fotos de 8.5), cierra la ventana.
 - `pg_dump` avisa `there are circular foreign-key constraints on this table: ubicacion`. Es esperado (una ubicación apunta a su padre) y no impide restaurar: la clave foránea se comprueba al final de cada `COPY`, no fila por fila. Se comprobó con ubicaciones padre guardadas después que sus hijas.
+- Si `pg_dump` sale con código distinto de `0` o el `.dump` pesa 0 bytes, el bloque se detiene con «pg_dump falló o el .dump está vacío»: no hay respaldo. Revisa el error y repite.
+- La comprobación corre con `-v ON_ERROR_STOP=1`: si el rol no tiene `BYPASSRLS`, se detiene con `ERROR:  este rol no tiene BYPASSRLS` (por stderr y con código distinto de `0`) y el `.txt` queda incompleto.
 - Si `Compare-Object` no muestra nada, nadie escribió durante el volcado y `-despues.txt` es la referencia del respaldo. Si muestra diferencias (alguien entró y cambiaron `refresh_token` o `limite_tasa`), repite los tres pasos.
-- En `-despues.txt`, revisa que `activo_invalido` sea `0`; si no, restaurar necesita el paso de 8.3.
-- Guarda el `.dump` y los `.txt` juntos, **fuera del repositorio** y en un lugar cifrado: son datos de la clínica (los `.txt` traen conteos, totales e identificadores de sesión).
+- En `-despues.txt`, revisa que `activo_invalido` sea `0`; si no, mira sus causas y 8.3 antes de restaurar.
+- **Archivos sensibles:** el `.dump`, los `.txt` de la comprobación (`-antes`, `-despues`, `-restaurado`: conteos, totales e identificadores de sesión), la `-lista.txt`, los `-claves.txt` de 8.5 (claves de fotos y logos) y la carpeta de fotos. Son datos de la clínica: siempre **fuera del repositorio**. Si un `COPY` falla, el error puede incluir la fila completa: no pegues esa salida en issues ni en chats.
+- **Cifrado:** en Configuración de Windows › Privacidad y seguridad › **Cifrado del dispositivo**, comprueba que está activado (Windows 11 Home no tiene BitLocker; trae solo esta opción, y no en todos los equipos). Si no aparece o no se puede activar, o si la copia sale del equipo (disco externo, nube), comprime el `.dump`, los `.txt` y las fotos en un `.7z` con **7-Zip** (hay que tenerlo instalado), cifrado **AES-256** con contraseña y «Cifrar nombres de archivo»; guarda esa contraseña en un gestor de contraseñas, nunca junto al archivo. Copia externa en `<ubicación de la copia externa>` (**decisión del humano**, pendiente).
 - Por qué solo datos (`--data-only`) y no un volcado completo: `pg_dump` ordena los datos de un volcado solo-datos según las claves foráneas (primero `ubicacion`, después `activo`, `sesion_conteo` antes que sus tablas congeladas). Un volcado completo los ordena por nombre, y al restaurarlo con `--data-only` sobre una base migrada falla (`ubicacion_invalida` al copiar `activo`; comprobado).
 
 ### 8.2 Restaurar
@@ -289,7 +340,7 @@ Compare-Object (Get-Content "$dir\$nombre-antes.txt") (Get-Content "$dir\$nombre
 Siempre en un **proyecto nuevo y vacío**: nunca en «pruebas» (sección 11) ni encima de la base de producción. En una ventana nueva de PowerShell:
 
 ```powershell
-$repo = "C:\Users\VICTUS16\Proyectos\AssetControl"
+$repo = "<ruta del repo>"
 $dir = "C:\Respaldos\AssetControl"
 $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
 ```
@@ -310,7 +361,7 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
    docker run --rm -v "${dir}:/respaldo" postgres:17 pg_restore --list "/respaldo/$nombre.dump" |
      Select-String -NotMatch ' alembic_version ' | ForEach-Object Line |
      Set-Content -Encoding ascii "$dir\$nombre-lista.txt"
-   $env:PGPASSWORD = "<contraseña de postgres del proyecto nuevo>"
+   $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres del proyecto nuevo' -AsSecureString)).Password
    docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
      pg_restore --data-only --no-owner --no-privileges --single-transaction --exit-on-error `
      --use-list="/respaldo/$nombre-lista.txt" --dbname "$destino" "/respaldo/$nombre.dump"
@@ -333,11 +384,16 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
    - [ ] Secuencias con `ok = t` (el siguiente `seq` no choca con el máximo guardado).
    - [ ] Tablas sin RLS activa y forzada: solo `alembic_version`.
    - [ ] `huella_restricciones` igual y `disparadores_apagados = 0`.
-   - [ ] Rol de la aplicación con todo en `f` (sin `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`; sin `UPDATE` ni `DELETE` sobre `verificacion`).
+   - [ ] `activo_invalido` y sus cuatro causas iguales a las del respaldo (lo normal es `0`; si no, ver 8.3).
+   - [ ] `politicas` y `huella_politicas` iguales (las políticas RLS no cambiaron: tabla, nombre, tipo, roles, orden y condiciones).
+   - [ ] `permisos_tabla`, `huella_permisos_tabla`, `permisos_columna` y `huella_permisos_columna` iguales (el rol de la aplicación tiene los mismos `GRANT`, ni más ni menos).
+   - [ ] Rol de la aplicación con `existe = t` y lo demás en `f` (sin `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` ni `CREATEDB`; sin `UPDATE`, `DELETE` ni `TRUNCATE` sobre `verificacion`). Si sale `existe = f`, el rol no existe con ese nombre: para (falta `preparar-roles` o se pasó otro `app_user`).
+   - [ ] Atributos: las tres filas (aplicación, `auth_owner`, `plataforma_owner`) con `existe = t` y `super`, `bypassrls`, `createrole` y `createdb` en `f`; `login` en `t` solo en la aplicación.
+   - [ ] «Roles de los que es miembro el rol de la aplicación» vacío (si es miembro de otro rol, heredaría sus permisos).
    - [ ] Un `UPDATE` de una verificación con el rol de la aplicación se rechaza (dentro de una transacción que se deshace):
 
      ```powershell
-     $env:PGPASSWORD = "<APP_DB_PASSWORD del proyecto nuevo>"
+     $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de assetcontrol_app del proyecto nuevo' -AsSecureString)).Password
      "BEGIN; UPDATE public.verificacion SET nota = 'ensayo'; ROLLBACK;" |
        docker run --rm -i -e PGPASSWORD postgres:17 psql -X `
        "host=<pooler> port=5432 dbname=postgres user=assetcontrol_app.<ref-nuevo> sslmode=require"
@@ -348,13 +404,18 @@ $nombre = "assetcontrol-<fecha>"   # el respaldo que se restaura, sin .dump
 
 ### 8.3 Si la restauración falla
 
-- **`ubicacion_invalida` al copiar `activo`:** `activo_invalido` del respaldo es mayor que `0` (activos en una ubicación desactivada o que es una sede). El disparador `activo_ubicacion_valida` rechaza esas filas. El dueño de la tabla (el migrador, sin superusuario) puede apagar **solo ese disparador** dentro de la misma transacción de la restauración; si algo falla, el disparador sigue encendido:
+- **`ubicacion_invalida` al copiar `activo`:** `activo_invalido` del respaldo es mayor que `0`. El disparador `activo_ubicacion_valida` rechaza esas filas. La comprobación separa las causas:
+  - `baja_en_ubicacion_inactiva`: activos dados de baja en una ubicación desactivada. Es legítimo (desactivar una ubicación no mueve los activos dados de baja, spec 004 D2).
+  - `vigente_en_ubicacion_inactiva`: activos `activo` o `en_reparacion` en una ubicación desactivada. Puede pasar al reactivar un activo dado de baja que estaba en ella (`backend/app/activos/cambios.py`, `cambiar_estado`).
+  - `en_sede` y `ubicacion_inexistente`: no deberían existir.
+
+  **El paso alternativo de abajo solo se usa si `en_sede = 0` y `ubicacion_inexistente = 0`** (todo `activo_invalido` viene de `baja_en_ubicacion_inactiva` o `vigente_en_ubicacion_inactiva`). Si hay activos en una sede o con una ubicación inexistente, **para y pregunta**: no restaures apagando el disparador. El dueño de la tabla (el migrador, sin superusuario) puede apagar **solo ese disparador** dentro de la misma transacción de la restauración; si algo falla, el disparador sigue encendido:
 
   ```powershell
   docker run --rm -v "${dir}:/respaldo" postgres:17 `
     pg_restore --data-only --no-owner --no-privileges --use-list="/respaldo/$nombre-lista.txt" `
     --file="/respaldo/$nombre-datos.sql" "/respaldo/$nombre.dump"
-  $env:PGPASSWORD = "<contraseña de postgres del proyecto nuevo>"
+  $env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres del proyecto nuevo' -AsSecureString)).Password
   docker run --rm -e PGPASSWORD -v "${dir}:/respaldo" postgres:17 `
     psql -X -q -v ON_ERROR_STOP=1 --single-transaction `
     -c "ALTER TABLE public.activo DISABLE TRIGGER activo_ubicacion_valida" `
@@ -377,8 +438,12 @@ Lo anterior se ensayó en local. En Supabase cambian la conexión (`<pooler>`, p
 1. **Versión:** `version_postgres` en `-antes.txt`. Si es mayor que 17, cambia la imagen `postgres:17` por esa versión.
 2. **`BYPASSRLS` del migrador:** la comprobación corre hasta el final (si no, se detiene con «este rol no tiene BYPASSRLS»). Hoy Supabase le da `BYPASSRLS` a `postgres`; si algún día no, para y pregunta.
 3. **Solo datos de AssetControl:** `pg_restore --list` del respaldo muestra solo `TABLE DATA public …` (25 tablas) y dos `SEQUENCE SET` (`activo_evento_seq_seq`, `verificacion_seq_seq`), nada de `auth` ni `storage`.
-4. **Dónde restaurar:** el plan Free admite **dos proyectos activos** y ya están «pruebas» y producción. Para el ensayo con datos reales, el humano decide entre pausar «pruebas» mientras dura un tercer proyecto (y borrarlo al terminar: tiene datos de la clínica), o restaurar en un PostgreSQL local desechable (Docker) y borrarlo al terminar. Nunca restaurar en «pruebas».
-5. **Resultado:** la lista del paso 4 de 8.2 completa y `Compare-Object` solo con las líneas de «Conexión». Anota aquí la fecha y la revisión ensayadas (sin datos).
+4. **Dónde restaurar:** el plan Free admite **dos proyectos activos** y ya están «pruebas» y producción. Para el ensayo con datos reales, el humano decide entre pausar «pruebas» mientras dura un tercer proyecto (y borrarlo al terminar: tiene datos de la clínica), o restaurar en un PostgreSQL local desechable (Docker) y borrarlo al terminar. Nunca restaurar en «pruebas». El PostgreSQL desechable se prepara como Supabase igual que el trabajo `c8` de la CI (`.github/workflows/ci-backend.yml`: superusuario del proveedor aparte; migrador `postgres` sin superusuario y con `BYPASSRLS`; después `preparar-roles` y `alembic upgrade`). Borrarlo incluye su volumen: `docker rm -f -v <contenedor>` (o `docker volume rm <volumen>` si se creó con un volumen con nombre); si no, los datos de la clínica quedan en el disco.
+5. **Certificado:** confirma `sslmode=verify-full` con el certificado CA del proyecto (se descarga del panel de Supabase): móntalo en el contenedor con `-v "<carpeta del certificado>:/certs:ro"` y usa en la conexión `sslmode=verify-full sslrootcert=/certs/<ca>.crt`. Si el pooler no lo admite, anótalo aquí y sigue con `require`.
+6. **No desplegar la app contra el proyecto de ensayo:** solo sirve para restaurar y comprobar, y se borra al terminar.
+7. **Resultado:** la lista del paso 4 de 8.2 completa y `Compare-Object` solo con las líneas de «Conexión». Anota aquí la fecha y la revisión ensayadas (sin datos).
+
+> En una recuperación tras un incidente de seguridad, decidir si se revocan todos los refresh tokens, invitaciones pendientes y recuperaciones de contraseña (pendiente de decisión del humano).
 
 ### 8.5 Fotos y logos
 
@@ -388,7 +453,7 @@ El respaldo de la base no incluye las imágenes. Para guardarlas, descarga el bu
 
 ```powershell
 $fotos = "C:\Respaldos\AssetControl\fotos-<fecha>"
-$env:PGPASSWORD = "<contraseña de postgres>"
+$env:PGPASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de postgres' -AsSecureString)).Password
 "SELECT clave FROM public.foto WHERE retirada_en IS NULL UNION ALL SELECT replace(clave, '.jpg', '_mini.jpg') FROM public.foto WHERE retirada_en IS NULL UNION ALL SELECT clave FROM public.empresa_logo ORDER BY 1;" |
   docker run --rm -i -e PGPASSWORD postgres:17 psql -X -tA -v ON_ERROR_STOP=1 "$origen" |
   Set-Content -Encoding ascii "$dir\$nombre-claves.txt"
@@ -419,6 +484,17 @@ Además del respaldo de 8.1, la aplicación guarda sola una copia diaria de cada
 5. Cada persona entra con «Olvidé mi contraseña». Las cuentas de la consola de plataforma no van en la copia: créalas con `crear-desarrollador`.
 
 Ensayado en las pruebas automáticas contra PostgreSQL local. **Falta ensayarlo en Supabase.**
+
+### 8.7 Asistente con IA (spec 033, opcional)
+
+Es una segunda aplicación en Coolify, construida con `agente/Dockerfile` y contexto `agente/`. **Todavía no se ha desplegado:** estos pasos están por ensayar.
+
+1. Dominio: el mismo de la web con la ruta `/agente` (`https://<dominio>/agente`), puerto `5100`. El servicio espera recibir la ruta completa: **desactiva la opción de quitar el prefijo**.
+2. Variables: `ASSETCONTROL_API=https://<dominio>/api`, `MODELO` y, como secreto, `XAI_API_KEY`. Las demás están en `agente/.env.example`.
+3. Pon un límite de gasto en la consola del proveedor: los topes del servicio vuelven a cero al reiniciarse.
+4. Comprueba que `https://<dominio>/agente/estado` responda `{"disponible":true}`.
+
+Para apagarlo, borra `XAI_API_KEY` y vuelve a desplegar: el botón desaparece. Antes de encenderlo en producción, la empresa debe aprobar que las preguntas y los datos de sus activos pasen por el proveedor.
 
 ## 9. Rotación de secretos
 

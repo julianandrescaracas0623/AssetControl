@@ -50,17 +50,31 @@ export function Mensaje({
   )
 }
 
-/** «No encontramos ese código»: no es un error, es un sticker que aún no está registrado. */
-export function CodigoNoEncontrado({ icono, children }: { icono: ReactNode; children: ReactNode }) {
+/**
+ * «No encontramos ese código»: no es un error, es un sticker que aún no está registrado.
+ * Con códigos parecidos (spec 022, T14) el título pasa a ser la pregunta «¿Es alguno de estos?».
+ */
+export function CodigoNoEncontrado({
+  icono,
+  titulo = 'No encontramos ese código',
+  children,
+}: {
+  /** Sin ícono, el título va arriba y deja el sitio a lo que sigue (la lista de parecidos). */
+  icono?: ReactNode
+  titulo?: string
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col items-start gap-3 pt-2">
-      <span
-        className="flex size-11 items-center justify-center rounded-lg border bg-card text-muted-foreground shadow-xs [&_svg:not([class*=size-])]:size-5"
-        aria-hidden="true"
-      >
-        {icono}
-      </span>
-      <h1 className="text-titulo-pagina">No encontramos ese código</h1>
+      {icono && (
+        <span
+          className="flex size-11 items-center justify-center rounded-lg border bg-card text-muted-foreground shadow-xs [&_svg:not([class*=size-])]:size-5"
+          aria-hidden="true"
+        >
+          {icono}
+        </span>
+      )}
+      <h1 className="text-titulo-pagina">{titulo}</h1>
       <p className="text-cuerpo text-muted-foreground">{children}</p>
     </div>
   )
