@@ -46,8 +46,8 @@ TABLAS = (
     "reporte",
     "tavo_nota",
 )
-# Sesiones, enlaces de un solo uso y las propias copias: no son datos de la empresa y las
-# dos primeras son credenciales.
+# Sesiones, enlaces de un solo uso, las propias copias y los números de WhatsApp: no son datos
+# de la empresa y casi todos son credenciales.
 EXCLUIDAS = frozenset(
     {
         "refresh_token",
@@ -55,6 +55,8 @@ EXCLUIDAS = frozenset(
         "invitacion",
         "copia_config",
         "copia_seguridad",
+        # Spec 035: restaurar no debe revivir un número desvinculado.
+        "whatsapp_vinculo",
     }
 )
 # Tope de lo que se descomprime al restaurar (una copia real pesa pocos MB).

@@ -326,15 +326,26 @@ def access_issued_at(user: CurrentUser) -> datetime:
     return max(issued, cut.replace(microsecond=0))
 
 
-def emitir_acceso(user: CurrentUser) -> str:
-    """JWT de acceso de ``user``; punto único del login, el refresh y el cambio (M1)."""
+def emitir_acceso(user: CurrentUser, ttl: timedelta | None = None) -> str:
+    """JWT de acceso de ``user``; punto único del login, el refresh, el cambio (M1) y el
+    acceso corto de Tavo por WhatsApp (spec 035, ``ttl``)."""
     return encode_access_token(
         current_app.config["SECRET_KEY"],
         sub=user.usuario_id,
         tenant=user.tenant_id,
         rol=user.rol,
         now=access_issued_at(user),
+        **({"ttl": ttl} if ttl is not None else {}),
     )
+
+
+def usuario_vigente(session, usuario_id: uuid.UUID, tenant_id: uuid.UUID) -> CurrentUser | None:
+    """La persona si su membresía, su cuenta y la empresa siguen activas (spec 035).
+
+    Para quien no trae JWT (el servicio de Tavo por WhatsApp): misma lectura que cada
+    petición, sin el corte por ``iat`` porque el acceso se emite ahora."""
+    loaded = _load_current_user(session, usuario_id, tenant_id)
+    return None if loaded is None else loaded[1]
 
 
 # --- Refresh y logout (T7; R8, Q2, Q15) --------------------------------------------

@@ -22,6 +22,7 @@ from app.fotos.almacen import (
     AlmacenNoValido,
 )
 from app.plataforma.config import PlataformaConfig, load_plataforma
+from app.whatsapp.config import WhatsappConfig, load_whatsapp
 
 if TYPE_CHECKING:
     from flask import Flask
@@ -208,6 +209,8 @@ class Config:
     correo: CorreoConfig | None = None
     # Spec 017 (R1): consola de plataforma; apagada por defecto.
     plataforma: PlataformaConfig = field(default_factory=PlataformaConfig)
+    # Spec 035: Tavo por WhatsApp; ``None`` = canal apagado (404).
+    whatsapp: WhatsappConfig | None = None
 
     def __post_init__(self) -> None:
         if self.environment not in ALLOWED_ENVIRONMENTS:
@@ -415,4 +418,5 @@ def load_config(environ: Mapping[str, str] | None = None) -> Config:
         copias_automaticas=source["ENVIRONMENT"].strip() != TEST_ENVIRONMENT,
         correo=load_correo(source, source["ENVIRONMENT"].strip()),
         plataforma=load_plataforma(source),
+        whatsapp=load_whatsapp(source),
     )

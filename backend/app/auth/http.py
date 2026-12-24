@@ -34,6 +34,9 @@ SMALL_BODY_PATH_PREFIXES: tuple[str, ...] = (
     "/copias",
     "/reportes",
     "/tavo",
+    # Spec 035.
+    "/whatsapp",
+    "/canales",
 )
 AUTH_MAX_BODY_BYTES = 4096
 # Spec 012: las subidas de fotos (multipart) admiten la imagen de 10 MB y el formulario.

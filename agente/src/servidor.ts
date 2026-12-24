@@ -1,10 +1,14 @@
 import Fastify, { type FastifyInstance, type FastifyReply, LogController } from 'fastify'
 import { z } from 'zod'
 
+import { timingSafeEqual } from 'node:crypto'
+
 import { conversar } from './agente.ts'
 import { Api, ErrorDeApi } from './api.ts'
 import type { Topes } from './limites.ts'
 import { ErrorDeModelo, type Modelo } from './modelo.ts'
+import type { CanalWhatsapp, MensajeMeta } from './whatsapp/canal.ts'
+import { firmaValida } from './whatsapp/meta.ts'
 
 // El servicio HTTP. En producción cuelga del mismo dominio que la web (`/agente`), así que no
 // hay CORS. Los errores tienen la misma forma que los de Flask para que la web los lea igual.
@@ -30,9 +34,28 @@ const MENSAJES = {
 
 const fallar = (reply: FastifyReply, code: keyof typeof MENSAJES) => reply.code(MENSAJES[code][0]).send({ error: { code, message: MENSAJES[code][1], request_id: String(reply.request.id) } })
 
-export type Dependencias = { modelo: Modelo | null; api: string; topes: Topes; fetch?: typeof fetch; registro?: boolean | object }
+export type Whatsapp = { canal: CanalWhatsapp; numeroId: string; secretoApp: string; tokenVerificacion: string }
+export type Dependencias = { modelo: Modelo | null; api: string; topes: Topes; fetch?: typeof fetch; registro?: boolean | object; whatsapp?: Whatsapp | null }
 
-export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = false }: Dependencias): FastifyInstance {
+const iguales = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+
+/** Los mensajes de un webhook de Meta que son para este número. */
+function mensajesDe(cuerpo: unknown, numeroId: string): MensajeMeta[] {
+  type Webhook = { entry?: { changes?: { field?: string; value?: { metadata?: { phone_number_id?: string }; messages?: unknown[] } }[] }[] }
+  const mensajes: MensajeMeta[] = []
+  for (const entrada of (cuerpo as Webhook)?.entry ?? []) {
+    for (const cambio of entrada?.changes ?? []) {
+      if (cambio?.field !== 'messages' || cambio.value?.metadata?.phone_number_id !== numeroId) continue
+      for (const m of cambio.value.messages ?? []) {
+        const { id, from, type } = (m ?? {}) as Partial<MensajeMeta>
+        if (typeof id === 'string' && typeof from === 'string' && /^[0-9]{8,15}$/.test(from) && typeof type === 'string') mensajes.push(m as MensajeMeta)
+      }
+    }
+  }
+  return mensajes
+}
+
+export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = false, whatsapp = null }: Dependencias): FastifyInstance {
   // Sin registro por petición: abajo se anota una línea por turno, sin lo que se escribió.
   const app = Fastify({ logger: registro, logController: new LogController({ disableRequestLogging: true }), bodyLimit: 128 * 1024 })
   app.addHook('onSend', async (_, reply) => {
@@ -45,6 +68,33 @@ export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = 
   })
 
   app.get('/agente/estado', () => ({ disponible: modelo !== null }))
+
+  // Spec 035: Tavo por WhatsApp. Sin sus variables, estas rutas no existen (404).
+  if (whatsapp) {
+    // Meta comprueba la dirección con el token que se le dio al configurar el webhook.
+    app.get('/agente/whatsapp', (request, reply) => {
+      const q = request.query as Record<string, string | undefined>
+      if (q['hub.mode'] !== 'subscribe' || !iguales(q['hub.verify_token'] ?? '', whatsapp.tokenVerificacion)) return reply.code(403).send()
+      return reply.type('text/plain').send(q['hub.challenge'] ?? '')
+    })
+    void app.register(async (sub) => {
+      // La firma se calcula sobre el cuerpo tal cual llegó: se lee como bytes.
+      sub.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_, cuerpo, listo) => listo(null, cuerpo))
+      sub.post('/agente/whatsapp', (request, reply) => {
+        const crudo = request.body as Buffer
+        if (!firmaValida(crudo, request.headers['x-hub-signature-256'] as string | undefined, whatsapp.secretoApp)) return reply.code(401).send()
+        let cuerpo: unknown
+        try {
+          cuerpo = JSON.parse(crudo.toString('utf8'))
+        } catch {
+          return reply.code(400).send()
+        }
+        // Meta reintenta si tarda: se responde ya y se atiende aparte.
+        for (const m of mensajesDe(cuerpo, whatsapp.numeroId)) whatsapp.canal.atender(m)
+        return reply.code(200).send({})
+      })
+    })
+  }
 
   app.post('/agente/mensajes', async (request, reply) => {
     if (!modelo) return fallar(reply, 'asistente_no_disponible')

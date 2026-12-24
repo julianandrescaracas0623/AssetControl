@@ -65,6 +65,7 @@ from app.mantenimientos import models as mantenimientos_models  # noqa: F401 - r
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
 from app.reportes import models as reportes_models  # noqa: F401 - registra reporte
 from app.tavo import models as tavo_models  # noqa: F401 - registra tavo_nota
+from app.whatsapp import models as whatsapp_models  # noqa: F401 - registra whatsapp_vinculo
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -141,6 +142,7 @@ TENANT_TABLES = frozenset(
         "mantenimiento_activo",
         "reporte",
         "tavo_nota",
+        "whatsapp_vinculo",
     }
 )
 
@@ -293,6 +295,13 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
     ),
     ("tavo_nota", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("whatsapp_vinculo", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
         "{app}",
@@ -537,8 +546,15 @@ REPORTE_INSERT = {"id", "tenant_id", "activo_id", "descripcion", "canal", "cread
 REPORTE_UPDATE = {"estado", "respuesta", "atendido_por", "atendido_en", "foto_clave"}
 
 NOTA_INSERT = {"id", "tenant_id", "alcance", "texto", "creada_por"}
+VINCULO_INSERT = {"id", "tenant_id", "usuario_id", "codigo_hash", "codigo_expira_en"}
+VINCULO_UPDATE = {"telefono_hmac", "telefono_final", "vinculado_en", "revocado_en"}
 
 EXPECTED_APP_COLUMNS = {
+    "whatsapp_vinculo": {
+        "SELECT": {*VINCULO_INSERT, *VINCULO_UPDATE, "creado_en"},
+        "INSERT": VINCULO_INSERT,
+        "UPDATE": VINCULO_UPDATE,
+    },
     "tavo_nota": {
         "SELECT": {*NOTA_INSERT, "creada_en", "retirada_en"},
         "INSERT": NOTA_INSERT,
@@ -717,6 +733,7 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "whatsapp_vinculo": {"SELECT"},
     "tavo_nota": {"SELECT"},
     "reporte": {"SELECT"},
     "mantenimiento_plan": {"SELECT"},
@@ -1181,6 +1198,7 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "whatsapp_vinculo": {},
     "tavo_nota": {},
     "reporte": {},
     "mantenimiento_plan": {},
@@ -1702,10 +1720,13 @@ def test_app_can_read_only_the_allowed_hash_columns(conn, catalog):
     }
     # Spec 017, T1 (0017): plataforma_refresh_token.token_hash, por la misma razón que
     # refresh_token (rotación con WHERE token_hash; lo guardado es sha256 de la clave).
+    # Spec 035 (0041): whatsapp_vinculo.codigo_hash, también por el WHERE al vincular. Es un
+    # HMAC con clave derivada de SECRET_KEY de un código de un solo uso que vence en 10 min.
     assert readable == {
         ("refresh_token", "token_hash"),
         ("limite_tasa", "clave_hash"),
         ("plataforma_refresh_token", "token_hash"),
+        ("whatsapp_vinculo", "codigo_hash"),
     }
 
 

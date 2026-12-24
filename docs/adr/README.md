@@ -7,6 +7,7 @@
 | [ADR-003](ADR-003-verificacion-con-snapshot.md) | Verificación con copia de precio y totales congelados al cierre | Propuesta |
 | [ADR-004](ADR-004-arnes-local-y-autoria-humana.md) | Arnés local y autoría humana | Propuesta |
 | [ADR-005](ADR-005-asistente-en-node.md) | Asistente con IA en un servicio de Node.js aparte | Propuesta |
+| [ADR-006](ADR-006-tavo-por-whatsapp.md) | Tavo por WhatsApp con acceso delegado de corta duración | Propuesta |
 
 ## Plantilla
 

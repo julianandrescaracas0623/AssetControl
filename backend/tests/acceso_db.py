@@ -38,6 +38,7 @@ from app.auth.credentials import (
 )
 from app.config import Config, RateLimits
 from app.plataforma.config import PlataformaConfig
+from app.whatsapp.config import WhatsappConfig
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -173,6 +174,7 @@ def make_app(
     db: AccesoDb,
     rate_limits: RateLimits | None = None,
     plataforma: PlataformaConfig | None = None,
+    whatsapp: WhatsappConfig | None = None,
 ) -> Flask:
     """App de prueba; ``rate_limits`` solo para módulos que repiten muchas peticiones
     desde la misma IP sin probar los límites (T10; esos los prueba test_rate_limits).
@@ -184,6 +186,7 @@ def make_app(
             environment="test",
             rate_limits=rate_limits or RateLimits(),
             plataforma=plataforma or PlataformaConfig(),
+            whatsapp=whatsapp,
         )
     )
 

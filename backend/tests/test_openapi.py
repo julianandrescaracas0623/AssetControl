@@ -26,10 +26,12 @@ import pytest
 import yaml
 from acceso_db import (
     ADMIN_A,
+    ADMIN_B,
     CONTADOR_A,
     CONTADOR_B,
     PASSWORD,
     TENANT_A,
+    TENANT_B,
     AccesoDb,
     bearer,
     dispose,
@@ -78,12 +80,15 @@ from app.plataforma.modulos.usuarios import service as plataforma_usuarios_servi
 from app.reportes import service as reportes_service
 from app.tavo import service as tavo_service
 from app.usuarios import routes as usuarios_routes
+from app.whatsapp import routes as whatsapp_routes
+from app.whatsapp.config import WhatsappConfig
 
 CONTRACT_FILE = Path(__file__).resolve().parent.parent / "openapi.yaml"
 CSRF = {CSRF_HEADER: CSRF_HEADER_VALUE}
 LINK_PREFIX = "/invitacion#"
 NEW_PASSWORD = "Clave-Nueva-002b-segura"
 OTHER_PASSWORD = "Clave-Recuperada-014-segura"
+WHATSAPP_SECRETO = "secreto-compartido-con-tavo-de-mas-de-32-bytes"
 
 # Estados declarados que estas pruebas no provocan, con su motivo.
 NOT_EXERCISED = {
@@ -293,6 +298,8 @@ def contrato_app(contrato_db, tmp_path_factory) -> Iterator[Flask]:
         RateLimits(login_account=1000, login_ip=1000, validate_ip=1000, accept_ip=1000),
         # Spec 017: la consola de plataforma habilitada para que sus rutas estén en el mapa.
         plataforma=PlataformaConfig(habilitada=True),
+        # Spec 035: Tavo por WhatsApp en la empresa A.
+        whatsapp=WhatsappConfig(TENANT_A, "573001112233", WHATSAPP_SECRETO),
     )
     # Spec 012: fotos en una carpeta temporal.
     flask_app.extensions[ALMACEN_KEY] = CarpetaLocal(tmp_path_factory.mktemp("almacen"))
@@ -2296,6 +2303,44 @@ def test_rate_limited_responses(client, monkeypatch, method, path, body, headers
     check(method, path, client.open(path, method=method, json=body, headers=headers))
 
 
+def test_whatsapp_responses(client):
+    """Spec 035: Tavo por WhatsApp."""
+    admin, otro = bearer(ADMIN_A, TENANT_A), bearer(ADMIN_B, TENANT_B)
+    agente = {"X-Agente-Secreto": WHATSAPP_SECRETO}
+    ruta = "/whatsapp/vinculo"
+    for headers in (admin, {}):
+        check("get", ruta, client.get(ruta, headers=headers))
+    for headers in (otro, {}):
+        check("post", ruta, client.post(ruta, headers=headers))
+    codigo = check("post", ruta, client.post(ruta, headers=admin))["codigo"]
+    telefono = "573104445566"
+    vincular = "/canales/whatsapp/vincular"
+    for cuerpo, headers in (
+        ({"telefono": telefono, "codigo": codigo}, {}),
+        ({"telefono": "1"}, agente),
+        ({"telefono": telefono, "codigo": "TAVO-2222-2222"}, agente),
+        ({"telefono": telefono, "codigo": codigo}, agente),
+    ):
+        check("post", vincular, client.post(vincular, json=cuerpo, headers=headers))
+    check("get", ruta, client.get(ruta, headers=admin))
+    acceso, quitar = "/canales/whatsapp/acceso", "/canales/whatsapp/desvincular"
+    for cuerpo, headers in (
+        ({"telefono": telefono}, {}),
+        ({"telefono": "x"}, agente),
+        ({"telefono": telefono}, agente),
+        ({"telefono": "573000000000"}, agente),
+    ):
+        check("post", acceso, client.post(acceso, json=cuerpo, headers=headers))
+    for cuerpo, headers in (
+        ({"telefono": telefono}, {}),
+        ({}, agente),
+        ({"telefono": telefono}, agente),
+    ):
+        check("post", quitar, client.post(quitar, json=cuerpo, headers=headers))
+    for headers in (otro, {}, admin):
+        check("delete", ruta, client.delete(ruta, headers=headers))
+
+
 def test_every_declared_response_is_exercised(request):
     """Va al final del módulo: usa lo que marcaron las pruebas anteriores."""
     module = request.node.module.__name__
@@ -2363,6 +2408,7 @@ def backend_error_codes() -> set[str]:
     codes |= {code for _, code, _ in mantenimientos_service.ERRORES}
     codes |= {code for _, code, _ in reportes_service.ERRORES}
     codes |= {code for _, code, _ in tavo_service.ERRORES}
+    codes |= {code for _, code, _ in whatsapp_routes.ERRORES}
     codes.add(cupo.SubidasExcedidas.code)
     codes |= {error.code for error in plataforma_empresas_service.ERRORES}
     codes |= {error.code for error in plataforma_usuarios_service.ERRORES}

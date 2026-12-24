@@ -6,6 +6,7 @@ import { DatosFicticios } from '@/components/app/DatosFicticios'
 import { Asistente } from '@/components/app/Asistente'
 import { GlobalSearch } from '@/components/app/GlobalSearch'
 import { Logo } from '@/components/app/Logo'
+import { useWhatsappTavo } from '@/components/app/useWhatsappTavo'
 import { entradaDeRuta, migasDeRuta, navDeRol } from '@/components/app/app-nav'
 import { Boton, ID_CONTENIDO, Notificaciones, SaltarContenido } from '@/components/kit'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -293,41 +294,51 @@ function MenuUsuario() {
   const { sesion } = useSesion()
   const cerrarSesion = useCerrarSesion()
   const escritorio = useEsEscritorio()
+  const whatsapp = useWhatsappTavo()
   if (!sesion) return null
   const atajoContar = !escritorio && sesion.rol === 'admin'
   const { nombre, email } = sesion.usuario
   const rol = etiquetaRol(sesion.rol)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Boton variante="fantasma" className="gap-2 px-1.5 md:pr-2">
-          <span className="sr-only">{`Menú de usuario: ${nombre}, ${rol}`}</span>
-          <Avatar className="size-8 md:size-7" aria-hidden="true">
-            <AvatarFallback className="bg-brand-soft text-xs font-semibold text-brand-strong">{iniciales(nombre)}</AvatarFallback>
-          </Avatar>
-          <span className="hidden max-w-32 truncate text-sm font-medium md:inline" aria-hidden="true">{nombre.trim().split(/\s+/)[0]}</span>
-        </Boton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64 p-1.5">
-        <DropdownMenuLabel className="flex flex-col gap-0.5 px-2.5 py-2.5 font-normal">
-          <span className="truncate text-sm font-medium text-foreground">{nombre}</span>
-          <span className="truncate text-etiqueta text-muted-foreground">{email}</span>
-          <span className="mt-1 truncate text-etiqueta text-muted-foreground">{rol}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {atajoContar && (
-          <>
-            <DropdownMenuItem asChild className="min-h-control px-2.5">
-              <Link to="/contar">Ir a contar</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem className="min-h-control px-2.5" onSelect={cerrarSesion}>
-          Cerrar sesión
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Boton variante="fantasma" className="gap-2 px-1.5 md:pr-2">
+            <span className="sr-only">{`Menú de usuario: ${nombre}, ${rol}`}</span>
+            <Avatar className="size-8 md:size-7" aria-hidden="true">
+              <AvatarFallback className="bg-brand-soft text-xs font-semibold text-brand-strong">{iniciales(nombre)}</AvatarFallback>
+            </Avatar>
+            <span className="hidden max-w-32 truncate text-sm font-medium md:inline" aria-hidden="true">{nombre.trim().split(/\s+/)[0]}</span>
+          </Boton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64 p-1.5">
+          <DropdownMenuLabel className="flex flex-col gap-0.5 px-2.5 py-2.5 font-normal">
+            <span className="truncate text-sm font-medium text-foreground">{nombre}</span>
+            <span className="truncate text-etiqueta text-muted-foreground">{email}</span>
+            <span className="mt-1 truncate text-etiqueta text-muted-foreground">{rol}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {atajoContar && (
+            <>
+              <DropdownMenuItem asChild className="min-h-control px-2.5">
+                <Link to="/contar">Ir a contar</Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {whatsapp.item && (
+            <>
+              {whatsapp.item}
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem className="min-h-control px-2.5" onSelect={cerrarSesion}>
+            Cerrar sesión
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {whatsapp.dialogo}
+    </>
   )
 }
 
