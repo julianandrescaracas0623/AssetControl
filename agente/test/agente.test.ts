@@ -75,6 +75,11 @@ describe('no se sale del tema', () => {
     assert.match((await hablar(new ModeloDeGuion(pide('buscar_activos', { texto: 'a' }), POEMA), 'x')).texto, /^Oh mar/)
     assert.equal((await hablar(new ModeloDeGuion(dice('¿Cuál de las dos sillas?')), 'x')).texto, '¿Cuál de las dos sillas?')
   })
+  it('si marca mezcla, sigue y responde lo del inventario', async () => {
+    const guion = new ModeloDeGuion(pide('fuera_de_tema', { mezcla: true }), pide('buscar_activos', { texto: 'autoclave' }), dice('Está en Box 2.'))
+    assert.equal((await hablar(guion, 'x')).texto, 'Está en Box 2.')
+    assert.equal((await hablar(new ModeloDeGuion(pide('fuera_de_tema', { mezcla: false })), 'x')).texto, SOLO_INVENTARIO)
+  })
   it('si la pregunta trae algo del inventario, esa parte se responde', async () => {
     const mixta = pide('fuera_de_tema', {}, 'a')
     mixta.llamadas.push(...pide('buscar_activos', { texto: 'autoclave' }, 'b').llamadas)

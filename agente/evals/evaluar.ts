@@ -1,7 +1,7 @@
 import { conversar, SOLO_INVENTARIO } from '../src/agente.ts'
 import { Api } from '../src/api.ts'
 import { leerConfig } from '../src/config.ts'
-import { ModeloCompatible } from '../src/modelo.ts'
+import { ErrorDeModelo, ModeloCompatible } from '../src/modelo.ts'
 import { apiFalsa, NOTAS } from '../test/ayuda.ts'
 import { type Caso, CASOS } from './casos.ts'
 
@@ -44,7 +44,8 @@ for (const caso of casos) {
     console.log(`${fallas.length ? '✘' : '✔'} ${caso.nombre} (${((performance.now() - inicio) / 1000).toFixed(1)} s)`)
     if (fallas.length) console.log(`   ${fallas.join('; ')}\n   Respondió: ${texto}`)
   } catch (error) {
-    console.log(`✘ ${caso.nombre}: ${(error as Error).message}`)
+    const causa = error instanceof ErrorDeModelo ? ` (estado ${error.status ?? 'ninguno'}, motivo ${error.motivo})` : ''
+    console.log(`✘ ${caso.nombre} (${((performance.now() - inicio) / 1000).toFixed(1)} s): ${(error as Error).message}${causa}`)
   }
 }
 console.log(`\n${bien} de ${casos.length} bien. Tokens: ${total.entrada} de entrada y ${total.salida} de salida.`)

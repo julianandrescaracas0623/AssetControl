@@ -73,7 +73,7 @@ export function crearServidor({ modelo, api, topes, fetch: conFetch, registro = 
       return salida
     } catch (error) {
       const status = error instanceof ErrorDeApi || error instanceof ErrorDeModelo ? error.status : undefined
-      request.log.warn({ tipo: (error as Error).name, origen: error instanceof ErrorDeModelo ? 'modelo' : 'api', status, ms: Math.round(performance.now() - inicio) }, 'turno fallido')
+      request.log.warn({ tipo: (error as Error).name, origen: error instanceof ErrorDeModelo ? 'modelo' : 'api', status, motivo: error instanceof ErrorDeModelo ? error.motivo : undefined, ms: Math.round(performance.now() - inicio) }, 'turno fallido')
       if (error instanceof ErrorDeApi && status === 401) return fallar(reply, 'no_autenticado')
       if (error instanceof ErrorDeApi && status === 403) return fallar(reply, 'prohibido')
       return fallar(reply, 'asistente_sin_respuesta')
