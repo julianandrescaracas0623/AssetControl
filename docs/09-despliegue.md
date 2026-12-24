@@ -487,12 +487,30 @@ Ensayado en las pruebas automáticas contra PostgreSQL local. **Falta ensayarlo 
 
 ### 8.7 Asistente con IA (spec 033, opcional)
 
-Es una segunda aplicación en Coolify, construida con `agente/Dockerfile` y contexto `agente/`. **Todavía no se ha desplegado:** estos pasos están por ensayar.
+Es una segunda aplicación en Coolify, construida con `agente/Dockerfile` y contexto `agente/`. Se despliega primero en «pruebas».
 
-1. Dominio: el mismo de la web con la ruta `/agente` (`https://<dominio>/agente`), puerto `5100`. El servicio espera recibir la ruta completa: **desactiva la opción de quitar el prefijo**.
-2. Variables: `ASSETCONTROL_API=https://<dominio>/api`, `MODELO` y, como secreto, `XAI_API_KEY`. Las demás están en `agente/.env.example`.
-3. Pon un límite de gasto en la consola del proveedor: los topes del servicio vuelven a cero al reiniciarse.
-4. Comprueba que `https://<dominio>/agente/estado` responda `{"disponible":true}`.
+**Ensayado en local el 2026-12-23:** los pasos de la imagen (`npm ci --omit=dev` y Node 24) arrancan el servicio, que escucha en todas las interfaces y responde `GET /agente/estado`, lo mismo que usa el `HEALTHCHECK`. La imagen no se construyó con Docker, porque el entorno no llega a Docker Hub. Falta el despliegue real.
+
+1. **Nueva aplicación** en el proyecto de «pruebas»: el mismo repositorio, rama `develop`, tipo de construcción **Dockerfile**, directorio base `/agente` y Dockerfile `/Dockerfile`. Puerto expuesto: `5100`.
+2. **Dominio:** el de la web de ese entorno, con la ruta, por ejemplo `https://pruebas.<dominio>/agente`. El servicio espera la ruta completa (`/agente/estado`, `/agente/mensajes`): si aparece la opción de quitar el prefijo (*Strip prefix*), **desactívala**. Traefik da prioridad a la regla con ruta, así que `/agente` va al asistente y el resto sigue yendo a la web.
+3. **Variables:**
+
+   | Variable | Valor en «pruebas» |
+   |---|---|
+   | `ASSETCONTROL_API` | `https://pruebas.<dominio>/api` |
+   | `MODELO` | `grok-4.3` |
+   | `MODELO_URL` | `https://api.grok.com/v1` |
+   | `MAX_DIARIO_PERSONA` | `60` |
+   | `MAX_DIARIO_TOTAL` | `200` |
+   | `XAI_API_KEY` | la llave de console.x.ai, marcada como **secreta**; la pone el humano |
+
+   El asistente consulta la API con el token de la persona que pregunta: no necesita ninguna credencial de la base ni de Flask.
+4. **Despliegue automático** en cada push a `develop`, igual que la web de «pruebas».
+5. **Límite de gasto** en console.x.ai: los topes del servicio viven en memoria y vuelven a cero al reiniciarse.
+6. **Comprobar:**
+   - `https://pruebas.<dominio>/agente/estado` responde `{"disponible":true}`. Si dice `false`, falta la llave.
+   - Al recargar la web aparece el botón de Tavo arriba. Usa solo datos ficticios: «pruebas» no tiene datos de la clínica.
+   - En los registros del servicio salen las herramientas usadas, los tokens y los milisegundos de cada respuesta, nunca el texto.
 
 Para apagarlo, borra `XAI_API_KEY` y vuelve a desplegar: el botón desaparece. Antes de encenderlo en producción, la empresa debe aprobar que las preguntas y los datos de sus activos pasen por el proveedor.
 
