@@ -214,7 +214,7 @@ export default function Categorias() {
       />
 
       {consulta.isPending ? (
-        <Estado.Cargando etiqueta="Cargando categorías" className="max-w-2xl">
+        <Estado.Cargando etiqueta="Cargando categorías">
           <Esqueleto className="h-48 rounded-xl" />
         </Estado.Cargando>
       ) : consulta.isError ? (
@@ -243,7 +243,7 @@ export default function Categorias() {
       ) : (
         <TablaDatos
           etiqueta="Categorías"
-          className="max-w-2xl"
+         
           columnas={COLUMNAS}
           filas={visibles}
           claveFila={(c) => c.id}

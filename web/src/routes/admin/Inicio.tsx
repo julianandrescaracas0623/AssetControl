@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { ActividadReciente } from '@/components/app/ActividadReciente'
 import { Barras } from '@/components/app/Barras'
 import { LiveValueCard, ThreeFiguresCard } from '@/components/app/FigureCards'
-import { Boton, Campo, Cifra, EncabezadoPagina, Esqueleto, Estado, Insignia, Progreso } from '@/components/kit'
+import { Boton, Cifra, EncabezadoPagina, Esqueleto, Estado, Filtro, Insignia, Progreso } from '@/components/kit'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { formatCOP, formatEntero, formatUnidades } from '@/lib/format'
 import { useValorActual } from '@/lib/informe'
@@ -17,7 +17,7 @@ import { rutaActivo, rutaApp, rutaInforme, rutaSesion } from '@/lib/rutas'
 // consulta aparte y falla sola (R7). Las cifras llegan del servidor; el valor actual
 // (vivo) y el último informe (congelado) nunca comparten tarjeta (R7 de docs/03).
 // Spec 016, T7: Cifra (indicadores y valor en vivo), CifrasCongeladas (último informe),
-// Progreso con su valor accesible, Campo para elegir la evolución y estados del kit.
+// Progreso con su valor accesible, Filtro para elegir la evolución y estados del kit.
 
 const hora = new Intl.DateTimeFormat('es-CO', { timeStyle: 'short' })
 
@@ -60,7 +60,8 @@ function TarjetaAvance({ sesion }: { sesion: Indicadores['sesion_abierta'] }) {
 function Tarjetas({ datos }: { datos: Indicadores }) {
   const { activos_hoy, valor_actual, discrepancias, danados, mantenimientos, reportes_abiertos } = datos
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    // De a dos en el teléfono y de a cuatro en el computador: sin una tarjeta huérfana al final.
+    <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
       <Cifra
         rotulo="Activos hoy"
         valor={formatEntero(activos_hoy.unidades)}
@@ -68,16 +69,20 @@ function Tarjetas({ datos }: { datos: Indicadores }) {
         href={rutaApp('activos')}
       />
       {valor_actual && (
-        <LiveValueCard
-          valor={{
-            fuente: 'valor_actual',
-            valor: valor_actual.total,
-            activos: valor_actual.unidades,
-            consultadoA: `a las ${hora.format(new Date(valor_actual.calculado_en))}`,
-          }}
-        />
+        <div className="col-span-2 grid">
+          <LiveValueCard
+            valor={{
+              fuente: 'valor_actual',
+              valor: valor_actual.total,
+              activos: valor_actual.unidades,
+              consultadoA: `a las ${hora.format(new Date(valor_actual.calculado_en))}`,
+            }}
+          />
+        </div>
       )}
-      <TarjetaAvance sesion={datos.sesion_abierta} />
+      <div className="col-span-2 grid xl:col-span-1">
+        <TarjetaAvance sesion={datos.sesion_abierta} />
+      </div>
       {discrepancias !== undefined && (
         <Cifra
           rotulo="Discrepancias por resolver"
@@ -92,7 +97,7 @@ function Tarjetas({ datos }: { datos: Indicadores }) {
           rotulo="Dañados o en reparación"
           valor={formatEntero(danados.total)}
           contexto={`${formatEntero(danados.en_reparacion)} en reparación (estado vigente) · ${
-            danados.sesion ? `${formatEntero(danados.danados)} dañados en ${danados.sesion.nombre}` : 'sin sesiones de conteo'
+            danados.sesion ? `${formatEntero(danados.danados)} ${danados.danados === 1 ? 'dañado' : 'dañados'} en ${danados.sesion.nombre}` : 'sin sesiones de conteo'
           }`}
           href={`${rutaApp('activos')}?estado=en_reparacion`}
         />
@@ -104,7 +109,7 @@ function Tarjetas({ datos }: { datos: Indicadores }) {
         <Cifra
           rotulo="Mantenimientos vencidos"
           valor={formatEntero(mantenimientos.vencidos)}
-          contexto={mantenimientos.proximos === 0 ? 'Ninguno en los próximos 30 días' : `${formatEntero(mantenimientos.proximos)} en los próximos 30 días`}
+          contexto={mantenimientos.proximos === 0 ? 'Ninguno más vence en 30 días' : `${formatEntero(mantenimientos.proximos)} en los próximos 30 días`}
           href={rutaApp('mantenimientos')}
           tono={mantenimientos.vencidos > 0 ? 'aviso' : 'normal'}
         />
@@ -267,13 +272,13 @@ function EvolucionConteos() {
       }
       filas={filasEvolucion(datos, categoria)}
       acciones={
-        <Campo
-          tipo="seleccion"
-          id="evolucion-categoria"
+        // Un filtro de la gráfica, no un campo de formulario: un botón en la línea del título.
+        <Filtro
           etiqueta="Ver"
-          className="w-full sm:w-60"
-          valor={categoria}
-          onValorChange={setCategoria}
+          unica
+          sinLimpiar
+          seleccion={[categoria]}
+          onSeleccionChange={([valor]) => setCategoria(valor ?? TODAS)}
           opciones={[
             { valor: TODAS, etiqueta: 'Total de cada conteo' },
             ...datos.por_categoria.map((c) => ({ valor: c.categoria_id, etiqueta: c.etiqueta })),

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, House, ScanBarcode, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, House, ScanBarcode, Search } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, type NavigationType } from 'react-router'
 
@@ -9,6 +9,7 @@ import { Logo } from '@/components/app/Logo'
 import { entradaDeRuta, migasDeRuta, navDeRol } from '@/components/app/app-nav'
 import { Boton, ID_CONTENIDO, Notificaciones, SaltarContenido } from '@/components/kit'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -64,11 +65,40 @@ import { etiquetaRol, iniciales, useCerrarSesion, useRol, useSesion } from '@/li
 /** Receta del ítem de la barra: altura de control y estado activo de D8. */
 const ITEM_NAV = cn(
   'relative h-control gap-2.5 px-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground',
-  'data-active:bg-brand-soft data-active:text-brand-strong data-active:font-semibold',
-  'data-active:hover:bg-brand-soft data-active:hover:text-brand-strong',
+  'data-active:bg-brand-selected data-active:text-brand-strong data-active:font-semibold',
+  'data-active:hover:bg-brand-selected data-active:hover:text-brand-strong',
   "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:content-['']",
   'data-active:before:bg-primary group-data-[collapsible=icon]:before:hidden',
 )
+
+/** Secciones del menú que la persona cerró. Se recuerdan en este navegador (no es un dato sensible). */
+const CLAVE_CERRADAS = 'assetcontrol.menu.cerradas'
+
+function leerCerradas(): Set<string> {
+  try {
+    const guardado: unknown = JSON.parse(localStorage.getItem(CLAVE_CERRADAS) ?? '[]')
+    return new Set(Array.isArray(guardado) ? guardado.filter((t): t is string => typeof t === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function useSeccionesCerradas() {
+  const [cerradas, setCerradas] = useState(leerCerradas)
+  const alternar = (titulo: string, abierta: boolean) =>
+    setCerradas((antes) => {
+      const despues = new Set(antes)
+      if (abierta) despues.delete(titulo)
+      else despues.add(titulo)
+      try {
+        localStorage.setItem(CLAVE_CERRADAS, JSON.stringify([...despues]))
+      } catch {
+        // Sin almacenamiento (modo privado estricto): se recuerda solo mientras la página siga abierta.
+      }
+      return despues
+    })
+  return { cerradas, alternar }
+}
 
 function barraAbierta(): boolean {
   return !document.cookie.split('; ').includes('sidebar_state=false')
@@ -99,7 +129,7 @@ function BarraLateral() {
   const activa = entradaDeRuta(pathname)?.item.ruta
   const clinica = useSesion().sesion?.tenant.nombre ?? ''
   // En el teléfono el menú es un panel encima de la pantalla: al elegir, se cierra.
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, state } = useSidebar()
   // Spec 015, T9 (R10; Q8 = A): en escritorio no hay atajo suelto a contar; se entra
   // desde la sesión abierta. En teléfono y tableta táctil se conserva.
   const escritorio = useEsEscritorio()
@@ -109,6 +139,9 @@ function BarraLateral() {
   const alElegir = () => {
     if (isMobile) setOpenMobile(false)
   }
+  const { cerradas, alternar } = useSeccionesCerradas()
+  // Con la barra reducida a iconos no hay títulos que pulsar: todas las secciones se ven.
+  const soloIconos = !isMobile && state === 'collapsed'
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -125,30 +158,50 @@ function BarraLateral() {
       </SidebarHeader>
       <SidebarContent>
         <nav aria-label="Navegación principal">
-          {navDeRol(rol).map((grupo) => (
-            <SidebarGroup key={grupo.titulo}>
-              <SidebarGroupLabel className="text-etiqueta font-medium text-muted-foreground">{grupo.titulo}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0.5">
-                  {grupo.items.map((item) => (
-                    <SidebarMenuItem key={item.ruta}>
-                      <SidebarMenuButton
-                        asChild
-                        isActive={activa === item.ruta}
-                        tooltip={item.titulo}
-                        className={ITEM_NAV}
-                      >
-                        <NavLink to={item.ruta} end onClick={alElegir}>
-                          <item.icono />
-                          <span>{item.titulo}</span>
-                        </NavLink>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+          {navDeRol(rol).map((grupo) => {
+            const aqui = grupo.items.some((item) => item.ruta === activa)
+            return (
+              <Collapsible
+                key={grupo.titulo}
+                open={soloIconos || !cerradas.has(grupo.titulo)}
+                onOpenChange={(abierta) => alternar(grupo.titulo, abierta)}
+                asChild
+              >
+                <SidebarGroup data-aqui={aqui || undefined}>
+                  <SidebarGroupLabel asChild className="text-etiqueta font-medium text-muted-foreground data-[aqui]:text-brand-strong">
+                    <CollapsibleTrigger
+                      data-aqui={aqui || undefined}
+                      className="group/seccion w-full cursor-pointer justify-between gap-2 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        {grupo.titulo}
+                        {aqui && cerradas.has(grupo.titulo) && (
+                          <span className="size-1.5 rounded-full bg-primary" aria-label="Estás en esta sección" role="img" />
+                        )}
+                      </span>
+                      <ChevronDown aria-hidden="true" className="transition-transform duration-200 group-data-[state=closed]/seccion:-rotate-90 motion-reduce:transition-none" />
+                    </CollapsibleTrigger>
+                  </SidebarGroupLabel>
+                  <CollapsibleContent>
+                    <SidebarGroupContent>
+                      <SidebarMenu className="gap-0.5">
+                        {grupo.items.map((item) => (
+                          <SidebarMenuItem key={item.ruta}>
+                            <SidebarMenuButton asChild isActive={activa === item.ruta} tooltip={item.titulo} className={ITEM_NAV}>
+                              <NavLink to={item.ruta} end onClick={alElegir}>
+                                <item.icono />
+                                <span>{item.titulo}</span>
+                              </NavLink>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        ))}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </CollapsibleContent>
+                </SidebarGroup>
+              </Collapsible>
+            )
+          })}
         </nav>
       </SidebarContent>
       <SidebarFooter>

@@ -1,7 +1,6 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, FilterX, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, FilterX } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -9,6 +8,7 @@ import { formatEntero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { Boton } from './Boton'
+import { Buscador } from './Buscador'
 import { EstadoCargando, EstadoError, EstadoVacio, type EstadoErrorProps, type EstadoVacioProps } from './Estado'
 import { ListaDatos } from './ListaDatos'
 
@@ -280,19 +280,7 @@ function Barra({ barra }: { barra: BarraTabla }) {
   return (
     <div className="flex flex-col gap-separacion border-b p-3 md:flex-row md:flex-wrap md:items-center md:px-4">
       {busqueda && (
-        <div className="relative min-w-0 md:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label={busqueda.etiqueta}
-            placeholder={busqueda.placeholder}
-            value={busqueda.valor}
-            maxLength={busqueda.maxLength ?? 120}
-            autoComplete="off"
-            onChange={(e) => busqueda.onCambio(e.target.value)}
-            className="h-control bg-card pl-9"
-          />
-        </div>
+        <Buscador etiqueta={busqueda.etiqueta} placeholder={busqueda.placeholder} valor={busqueda.valor} maxLength={busqueda.maxLength} onCambio={busqueda.onCambio} />
       )}
       {(filtros || (hayFiltros && onLimpiar)) && (
         <div className="flex flex-wrap items-center gap-separacion">
@@ -331,7 +319,7 @@ function Encabezado<T>({ columna, orden, onOrdenChange, fija }: { columna: Colum
             type="button"
             onClick={() => onOrdenChange({ columna: columna.id, direccion: direccion === 'asc' ? 'desc' : 'asc' })}
             className={cn(
-              'inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
+              '-mx-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
               columna.tipo === 'cifra' && 'ml-auto justify-end',
               activa && 'text-foreground',
             )}
@@ -403,7 +391,7 @@ function Tabla<T>({
             <Encabezado key={c.id} columna={c} orden={orden} onOrdenChange={onOrdenChange} fija={primeraFija && i === 0} />
           ))}
           {accionesFila && (
-            <TableHead className="w-12 pr-4">
+            <TableHead className="w-px pr-4">
               <span className="sr-only">Acciones</span>
             </TableHead>
           )}
@@ -463,7 +451,7 @@ function Tabla<T>({
                 {c.celda(fila)}
               </TableCell>
             ))}
-            {accionesFila && <TableCell className="pr-4 text-right">{accionesFila(fila)}</TableCell>}
+            {accionesFila && <TableCell className="w-px pr-4 text-right">{accionesFila(fila)}</TableCell>}
           </TableRow>
         ))}
       </TableBody>
@@ -561,7 +549,7 @@ function Tarjetas<T>({
               </div>
               <ListaDatos
                 disposicion="columnas"
-                className="mt-1 grid-cols-2 gap-x-4 gap-y-2 [&_dd]:text-etiqueta [&_dd]:font-normal [&_dt]:text-xs"
+                className="mt-1 grid-cols-2 gap-x-4 gap-y-2 [&_dd]:text-etiqueta [&_dd]:font-normal [&_dt]:text-etiqueta [&_dt]:font-normal"
                 datos={resto.map((c) => ({ rotulo: c.encabezado, valor: c.celda(fila), tipo: c.tipo }))}
               />
             </div>

@@ -107,7 +107,7 @@ function Volver() {
 export default function Valor() {
   const consulta = useValorActual()
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <Volver />
       <EncabezadoPagina
         titulo="Valor actual"

@@ -92,7 +92,7 @@ export function Filtro({ etiqueta, opciones, seleccion, onSeleccionChange, unica
             data-activo={n > 0 ? 'true' : undefined}
             aria-label={nombre}
             className={cn(
-              'inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
+              '-mx-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none',
               n > 0 && 'text-foreground',
               className,
             )}
@@ -111,7 +111,7 @@ export function Filtro({ etiqueta, opciones, seleccion, onSeleccionChange, unica
             <span className="truncate">{etiqueta}</span>
             {n > 0 &&
               (unica && elegida ? (
-                <span className="max-w-32 truncate font-normal text-muted-foreground">· {elegida.etiqueta}</span>
+                <span className="max-w-32 truncate sm:max-w-56 font-normal text-muted-foreground">· {elegida.etiqueta}</span>
               ) : (
                 <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs leading-none font-semibold text-primary-foreground tabular-nums">
                   {formatEntero(n)}

@@ -211,11 +211,12 @@ function ListaPersonas() {
     )
   }
 
-  function acciones(persona: UsuarioEmpresa) {
+  /** Los botones de cambio de rol y de estado, sin contenedor: la tabla y la tarjeta los acomodan. */
+  function botones(persona: UsuarioEmpresa) {
     if (persona.id === miId) return null
     const otroRol: Rol = persona.rol === 'admin' ? 'contador' : 'admin'
     return (
-      <div className="flex flex-wrap justify-end gap-2">
+      <>
         <Boton
           variante="secundario"
           icono={persona.rol === 'admin' ? <Users /> : <ShieldCheck />}
@@ -233,8 +234,14 @@ function ListaPersonas() {
             Reactivar
           </Boton>
         )}
-      </div>
+      </>
     )
+  }
+
+  // En la tabla, en una sola fila: apilados se veían de distinto ancho y desalineados.
+  function acciones(persona: UsuarioEmpresa) {
+    if (persona.id === miId) return null
+    return <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">{botones(persona)}</div>
   }
 
   function tarjeta(persona: UsuarioEmpresa) {
@@ -251,10 +258,13 @@ function ListaPersonas() {
           <RolPersona persona={persona} />
           <EstadoPersona persona={persona} />
         </div>
-        <Boton variante="secundario" className="self-start" aria-label={`Ver a ${persona.nombre}`} onClick={() => setFichaId(persona.id)}>
-          Ver
-        </Boton>
-        {acciones(persona)}
+        {/* «Ver» y las acciones en la misma fila y del mismo ancho. */}
+        <div className="flex flex-wrap gap-2 [&>*]:flex-1">
+          <Boton variante="secundario" aria-label={`Ver a ${persona.nombre}`} onClick={() => setFichaId(persona.id)}>
+            Ver
+          </Boton>
+          {botones(persona)}
+        </div>
       </div>
     )
   }

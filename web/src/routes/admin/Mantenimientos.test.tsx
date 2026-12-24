@@ -121,7 +121,7 @@ describe('/app/mantenimientos', () => {
   it('busca dentro de la lista', async () => {
     abrir()
     await screen.findByRole('link', { name: 'Autoclave' })
-    escribir(/^Buscar en esta lista/, 'calibr')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en esta lista' }), { target: { value: 'calibr' } })
     expect(screen.queryByRole('link', { name: 'Autoclave' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Compresor' })).toBeTruthy()
   })

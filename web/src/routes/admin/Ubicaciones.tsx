@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, EllipsisVertical, MapPin, Plus, SquareDashed } from 'lucide-react'
+import { Building2, DoorOpen, MapPin, MoreHorizontal, Plus, SquareDashed } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -157,7 +157,7 @@ function Fila({
         <Menu
           rotulo={ubicacion.nombre}
           opciones={opciones}
-          disparador={<Boton variante="fantasma" soloIcono aria-label={`Acciones de ${ubicacion.nombre}`} icono={<EllipsisVertical />} className="shrink-0" />}
+          disparador={<Boton variante="fantasma" soloIcono aria-label={`Acciones de ${ubicacion.nombre}`} icono={<MoreHorizontal />} className="shrink-0" />}
         />
       </div>
       {hijas.length > 0 && (
@@ -242,7 +242,7 @@ export default function Ubicaciones() {
           }
         />
       ) : (
-        <ul className="flex max-w-4xl flex-col gap-4">
+        <ul className="flex flex-col gap-4">
           {arbol.map((sede) => (
             <Fila
               key={sede.ubicacion.id}

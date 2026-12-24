@@ -222,7 +222,7 @@ function DialogoRegistrarAbierto({ activos, tipo: tipoInicial, abierto, onAbiert
     <Dialogo
       abierto={abierto}
       onAbiertoChange={(v) => !enviando && onAbierto(v)}
-      titulo="Registrar uno hecho"
+      titulo="Registrar una visita hecha"
       descripcion={deQuien(activos)}
       pie={
         <Pie formulario={formulario} enviando={enviando} onCancelar={() => onAbierto(false)}>

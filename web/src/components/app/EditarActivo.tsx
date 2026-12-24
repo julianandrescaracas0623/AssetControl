@@ -140,7 +140,7 @@ function Edicion({
       }
       pie={
         <>
-          <Boton variante="fantasma" onClick={cerrar}>
+          <Boton variante="secundario" onClick={cerrar}>
             Cancelar
           </Boton>
           <Boton type="submit" form={FORMULARIO} cargando={edicion.guardando} textoCargando="Guardando…">

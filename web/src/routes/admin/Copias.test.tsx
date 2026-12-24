@@ -42,7 +42,7 @@ function abrir(inicial: Partial<Copias> = {}, { rol = 'admin' as Rol, fallo = fa
 describe('/app/copias', () => {
   it('muestra las copias, qué llevan y que conviene descargar una', async () => {
     abrir()
-    expect(await screen.findByText('Automática · 214 activos · 47,1 KB')).toBeTruthy()
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Automática · 214 activos · 47,1 KB')).toBeTruthy()
     expect(screen.getByText('Descarga una de vez en cuando')).toBeTruthy()
     expect(screen.queryByText('Las copias automáticas no están saliendo')).toBeNull()
     expect(screen.queryByText('Datos ficticios', { exact: false })).toBeNull()
@@ -51,7 +51,7 @@ describe('/app/copias', () => {
   it('hace una a mano y queda en la lista', async () => {
     abrir()
     fireEvent.click(await screen.findByRole('button', { name: 'Hacer una copia ahora' }))
-    expect(await screen.findByText('A mano, Ana · 1 activo · 47,1 KB')).toBeTruthy()
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'A mano, Ana · 1 activo · 47,1 KB')).toBeTruthy()
   })
 
   it('descarga con el nombre del servidor', async () => {

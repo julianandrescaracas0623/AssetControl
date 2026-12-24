@@ -17,6 +17,7 @@ function renderAt(path: string, rol: Rol = 'admin') {
 
 beforeEach(() => {
   document.cookie = 'sidebar_state=; path=/; max-age=0'
+  localStorage.clear()
 })
 afterEach(cleanup)
 
@@ -121,6 +122,54 @@ describe('AdminShell en computador', () => {
     renderAt('/admin')
     await screen.findByRole('heading', { level: 1, name: 'Resumen' })
     expect(document.querySelector('[data-slot="sidebar"]')?.getAttribute('data-state')).toBe('collapsed')
+  })
+
+  it('cada sección se abre y se cierra, y queda igual al recargar', async () => {
+    renderAt('/admin')
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    const inventario = within(nav).getByRole('button', { name: /^Inventario/ })
+    expect(inventario.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(inventario)
+    expect(inventario.getAttribute('aria-expanded')).toBe('false')
+    expect(within(nav).queryByRole('link', { name: 'Ubicaciones' })).toBeNull()
+    // Las demás siguen abiertas.
+    expect(within(nav).getByRole('link', { name: 'Sesiones' })).toBeTruthy()
+    cleanup()
+    renderAt('/admin')
+    const otra = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    expect(within(otra).getByRole('button', { name: /^Inventario/ }).getAttribute('aria-expanded')).toBe('false')
+    expect(within(otra).queryByRole('link', { name: 'Ubicaciones' })).toBeNull()
+    fireEvent.click(within(otra).getByRole('button', { name: /^Inventario/ }))
+    cleanup()
+    renderAt('/admin')
+    const tercera = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    expect(within(tercera).getByRole('link', { name: 'Ubicaciones' })).toBeTruthy()
+  })
+
+  it('marca la sección donde estás, también cerrada', async () => {
+    renderAt('/admin/ubicaciones')
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    const inventario = within(nav).getByRole('button', { name: /^Inventario/ })
+    expect(inventario.hasAttribute('data-aqui')).toBe(true)
+    expect(within(nav).getByRole('button', { name: /^Conteo/ }).hasAttribute('data-aqui')).toBe(false)
+    expect(within(nav).getByRole('link', { name: 'Ubicaciones' }).getAttribute('aria-current')).toBe('page')
+    fireEvent.click(inventario)
+    expect(within(inventario).getByRole('img', { name: 'Estás en esta sección' })).toBeTruthy()
+  })
+
+  it('con la barra reducida a iconos se ven todas las entradas aunque haya secciones cerradas', async () => {
+    localStorage.setItem('assetcontrol.menu.cerradas', JSON.stringify(['Inventario']))
+    document.cookie = 'sidebar_state=false; path=/'
+    renderAt('/admin')
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    expect(within(nav).getByRole('link', { name: 'Ubicaciones' })).toBeTruthy()
+  })
+
+  it('un valor guardado roto no rompe el menú', async () => {
+    localStorage.setItem('assetcontrol.menu.cerradas', '{no es json')
+    renderAt('/admin')
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    expect(within(nav).getByRole('link', { name: 'Ubicaciones' })).toBeTruthy()
   })
 
   it('tiene menú de usuario con cerrar sesión, sin iconos', async () => {
@@ -239,13 +288,13 @@ describe('AdminShell: densidad y lienzo (spec 016, T1)', () => {
 describe('AdminShell: navegación y encabezado (spec 016, T4)', () => {
   beforeEach(() => simularAncho({ movil: false }))
 
-  it('el ítem activo lleva fondo --brand-soft, texto cobalto fuerte y barra de acento', async () => {
+  it('el ítem activo lleva fondo --brand-selected (más oscuro que --brand-soft), texto cobalto fuerte y barra de acento', async () => {
     renderAt('/admin/activos')
     const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
     const activo = within(nav).getByRole('link', { name: 'Activos' })
     expect(activo.getAttribute('data-active')).toBe('true')
     for (const clase of [
-      'data-active:bg-brand-soft',
+      'data-active:bg-brand-selected',
       'data-active:text-brand-strong',
       'data-active:font-semibold',
       'data-active:before:bg-primary',

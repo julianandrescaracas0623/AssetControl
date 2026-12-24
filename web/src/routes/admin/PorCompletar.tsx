@@ -4,14 +4,15 @@ import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { FotoConteo } from '@/components/app/FichaConteo'
-import { Boton, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
+import { Boton, Buscador, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { useEditarActivo, vigenteDe } from '@/lib/cambiosActivo'
 import { normalizarBusqueda } from '@/lib/catalogo'
 import { formatEntero, NO_APLICA } from '@/lib/format'
 import { nombreVisible } from '@/lib/lugar'
-import { admiteNoAplica, AYUDA, type Escribible, type Falta, FALTAS, leer, ROTULO, usePorCompletar } from '@/lib/porCompletar'
+import { hoyEnColombia } from '@/lib/mantenimientos'
+import { admiteNoAplica, AYUDA, CAMPO, type Escribible, type Falta, FALTAS, leer, ROTULO, usePorCompletar } from '@/lib/porCompletar'
 import { rutaActivo } from '@/lib/rutas'
 import { cn } from '@/lib/utils'
 
@@ -58,41 +59,46 @@ function Fila({
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex-nowrap">
+    // En el teléfono, rejilla: lo de la derecha baja alineado con el nombre (última columna).
+    <li
+      className={cn(
+        'grid items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex md:flex-nowrap',
+        falta === 'foto' ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_auto_minmax(0,1fr)]',
+      )}
+    >
       {falta !== 'foto' && <Casilla etiqueta={`Elegir ${nombre} ${activo.codigo}`} marcada={elegido} deshabilitada={guardado} onMarcadaChange={onElegir} />}
-      <FotoConteo fotoId={activo.foto?.id ?? null} className="size-14 rounded-lg" />
-      <div className="min-w-0 flex-1 basis-40">
+      <FotoConteo fotoId={activo.foto?.id ?? null} className="size-10 rounded-lg md:size-14" />
+      <div className="min-w-0 md:flex-1 md:basis-40">
         <Link to={rutaActivo(activo.codigo)} className="block text-cuerpo font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-ring">
           {nombre}
         </Link>
-        <p className="truncate text-etiqueta font-normal text-muted-foreground">
+        <p className="text-etiqueta font-normal break-words text-muted-foreground md:truncate">
           <span className="font-mono text-foreground">{activo.codigo}</span> · {activo.ubicacion.ruta} · {activo.categoria.nombre}
         </p>
       </div>
       {falta === 'foto' ? (
-        <Boton asChild variante="secundario">
+        <Boton asChild variante="secundario" className="col-[-2/-1] justify-self-start md:col-auto">
           <Link to={rutaActivo(activo.codigo)}>Abrir ficha</Link>
         </Boton>
       ) : guardado ? (
-        <p className="flex min-h-control items-center gap-1.5 text-cuerpo font-medium text-success tabular-nums">
+        <p className="col-[-2/-1] flex min-h-control items-center gap-1.5 text-cuerpo font-medium text-success tabular-nums md:col-auto">
           <Check className="size-4" aria-hidden="true" />
           {avance.texto}
         </p>
       ) : (
-        <div className="flex w-full items-start gap-separacion md:w-auto">
+        <div className="col-[-2/-1] flex flex-wrap items-start gap-separacion md:col-auto md:w-auto md:flex-nowrap [&>[data-slot=button]]:flex-1 md:[&>[data-slot=button]]:flex-none">
           {admiteNoAplica(falta) && (
-            <Boton variante="fantasma" className="shrink-0 px-2.5" disabled={avance?.tipo === 'guardando'} onClick={() => onGuardar(NO_APLICA)}>
+            <Boton variante="fantasma" className="shrink-0 px-2.5 md:w-36" disabled={avance?.tipo === 'guardando'} onClick={() => onGuardar(NO_APLICA)}>
               {NO_APLICA}
             </Boton>
           )}
-          <div data-celda="" className="min-w-0 flex-1 md:w-52 md:flex-none">
+          <div data-celda="" className="order-first min-w-0 basis-full md:order-none md:w-52 md:basis-auto">
             <Campo
-              // La etiqueta es solo para el lector: sin este margen el campo baja 6 px.
-              className="-mt-1.5"
+              etiquetaOculta
               id={`dato-${activo.id}`}
-              etiqueta={<span className="sr-only">{`${ROTULO[falta]} de ${nombre} ${activo.codigo}`}</span>}
-              tipo={falta === 'precio' ? 'dinero' : 'texto'}
-              placeholder={falta === 'fecha' ? 'Año o fecha' : undefined}
+              etiqueta={`${ROTULO[falta]} de ${nombre} ${activo.codigo}`}
+              {...CAMPO[falta as Escribible]}
+              max={falta === 'fecha' ? hoyEnColombia() : undefined}
               value={escrito}
               maxLength={120}
               autoComplete="off"
@@ -102,7 +108,7 @@ function Fila({
               onKeyDown={alTeclear}
             />
           </div>
-          <Boton variante="secundario" className="shrink-0" disabled={!escrito.trim()} cargando={avance?.tipo === 'guardando'} onClick={() => onGuardar(escrito)}>
+          <Boton variante="secundario" className="shrink-0 md:w-32" disabled={!escrito.trim()} cargando={avance?.tipo === 'guardando'} onClick={() => onGuardar(escrito)}>
             Guardar
           </Boton>
         </div>
@@ -180,8 +186,8 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
   return (
     <div className="flex flex-col gap-3">
       <p className="max-w-3xl text-cuerpo text-muted-foreground">{AYUDA[falta]}</p>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Campo id="filtro-completar" etiqueta="Buscar en esta lista" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Silla, Box 1…" autoComplete="off" className="w-full md:w-72" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Buscador etiqueta="Buscar en esta lista" valor={filtro} onCambio={setFiltro} placeholder="Silla, Box 1…" className="w-full" />
         {hechos > 0 && (
           <Boton variante="secundario" icono={<RefreshCw />} cargando={actualizando} onClick={onActualizar}>
             {hechos === 1 ? 'Quitar el guardado' : `Quitar los ${formatEntero(hechos)} guardados`}
@@ -201,22 +207,23 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
             />
             {marcados.length > 0 && (
               <form
-                className="flex flex-1 items-start justify-end gap-separacion"
+                className="flex flex-1 basis-full flex-wrap items-start justify-end gap-separacion md:basis-auto md:flex-nowrap [&>[data-slot=button]]:flex-1 md:[&>[data-slot=button]]:flex-none"
                 onSubmit={(e) => {
                   e.preventDefault()
                   void aplicar(comun)
                 }}
               >
                 {admiteNoAplica(falta) && (
-                  <Boton variante="fantasma" className="shrink-0 px-2.5" disabled={aplicando} onClick={() => void aplicar(NO_APLICA)}>
+                  <Boton variante="fantasma" className="shrink-0 px-2.5 md:w-36" disabled={aplicando} onClick={() => void aplicar(NO_APLICA)}>
                     {NO_APLICA} a todos
                   </Boton>
                 )}
                 <Campo
                   id="valor-comun"
-                  etiqueta={<span className="sr-only">{`${ROTULO[falta]} para los elegidos`}</span>}
-                  tipo={falta === 'precio' ? 'dinero' : 'texto'}
-                  placeholder={falta === 'fecha' ? 'Año o fecha' : undefined}
+                  etiquetaOculta
+                  etiqueta={`${ROTULO[falta]} para los elegidos`}
+                  {...CAMPO[falta as Escribible]}
+                  max={falta === 'fecha' ? hoyEnColombia() : undefined}
                   value={comun}
                   maxLength={120}
                   autoComplete="off"
@@ -225,9 +232,9 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
                     setComun(e.target.value)
                     setErrorComun('')
                   }}
-                  className="-mt-1.5 md:w-52"
+                  className="order-first min-w-0 basis-full md:order-none md:w-52 md:basis-auto"
                 />
-                <Boton type="submit" cargando={aplicando} textoCargando="Guardando…" disabled={!comun.trim()} className="shrink-0">
+                <Boton type="submit" cargando={aplicando} textoCargando="Guardando…" disabled={!comun.trim()} className="shrink-0 md:w-32">
                   Poner a {formatEntero(marcados.length)}
                 </Boton>
               </form>

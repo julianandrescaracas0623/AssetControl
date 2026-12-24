@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { FotoConteo } from '@/components/app/FichaConteo'
 import { DialogoProgramar, DialogoRegistrar, Vence } from '@/components/app/Mantenimientos'
-import { Boton, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
+import { Boton, Buscador, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { normalizarBusqueda } from '@/lib/catalogo'
@@ -77,7 +77,7 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Campo id="filtro-mantenimientos" etiqueta="Buscar en esta lista" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Autoclave, Box 1…" autoComplete="off" className="w-full md:w-72" />
+      <Buscador etiqueta="Buscar en esta lista" valor={filtro} onCambio={setFiltro} placeholder="Autoclave, Box 1…" className="w-full md:w-72" />
       <Panel relleno={false} className="overflow-visible">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-separacion border-b py-2 pr-4 pl-2 md:sticky md:top-14 md:z-10 md:rounded-t-xl md:bg-card">
           <Casilla
@@ -97,19 +97,19 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
               const { activo, plan } = fila
               const nombre = nombreVisible(activo)
               return (
-                <li key={fila.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex-nowrap">
+                <li key={fila.id} className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex md:flex-nowrap">
                   <Casilla etiqueta={`Elegir ${nombre} ${activo.codigo}`} marcada={elegidos.has(fila.id)} onMarcadaChange={(v) => elegir(fila.id, v)} />
-                  <FotoConteo fotoId={activo.foto?.id ?? null} className="size-14 rounded-lg" />
-                  <div className="min-w-0 flex-1 basis-40">
+                  <FotoConteo fotoId={activo.foto?.id ?? null} className="size-10 rounded-lg md:size-14" />
+                  <div className="min-w-0 md:flex-1 md:basis-40">
                     <Link to={rutaActivo(activo.codigo)} className="block text-cuerpo font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                       {nombre}
                     </Link>
-                    <p className="truncate text-etiqueta font-normal text-muted-foreground">
+                    <p className="text-etiqueta font-normal break-words text-muted-foreground md:truncate">
                       <span className="font-mono text-foreground">{activo.codigo}</span> · {activo.ubicacion.ruta} · {activo.categoria.nombre}
                     </p>
                   </div>
                   {plan ? (
-                    <div className="flex w-full items-center justify-between gap-3 md:w-auto">
+                    <div className="col-[-2/-1] flex items-center justify-between gap-3 md:col-auto md:w-auto">
                       <div className="flex min-w-0 flex-col items-start gap-1 md:items-end">
                         <Vence dias={plan.dias} />
                         <span className="text-etiqueta font-normal text-muted-foreground">
@@ -121,7 +121,7 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
                       </Boton>
                     </div>
                   ) : (
-                    <Boton variante="secundario" className="shrink-0" aria-label={`Programar ${nombre} ${activo.codigo}`} onClick={() => setProgramando([fila])}>
+                    <Boton variante="secundario" className="col-[-2/-1] shrink-0 justify-self-start md:col-auto" aria-label={`Programar ${nombre} ${activo.codigo}`} onClick={() => setProgramando([fila])}>
                       Programar
                     </Boton>
                   )}
