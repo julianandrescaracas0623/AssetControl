@@ -322,6 +322,7 @@ def encode_access_token(
     tenant: uuid.UUID,
     rol: str | None,
     now: datetime | None = None,
+    ttl: timedelta = ACCESS_TOKEN_TTL,
 ) -> str:
     issued = now or datetime.now(UTC)
     claims: dict[str, object] = {
@@ -329,7 +330,7 @@ def encode_access_token(
         "tenant": str(tenant),
         "iss": JWT_ISSUER,
         "iat": int(issued.timestamp()),
-        "exp": int((issued + ACCESS_TOKEN_TTL).timestamp()),
+        "exp": int((issued + ttl).timestamp()),
     }
     if rol is not None:
         claims["rol"] = rol

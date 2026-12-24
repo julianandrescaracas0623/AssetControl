@@ -34,6 +34,7 @@ tags:
   - name: mantenimientos
   - name: reportes
   - name: tavo
+  - name: whatsapp
   - name: plataforma
 
 paths:
@@ -2595,6 +2596,128 @@ paths:
         "404":
           $ref: "#/components/responses/NoEncontrado"
 
+  /whatsapp/vinculo:
+    get:
+      tags: [whatsapp]
+      operationId: verVinculoWhatsapp
+      summary: El WhatsApp vinculado de quien pregunta (spec 035)
+      description: Sin el canal configurado para esta empresa, solo `disponible` en falso.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Estado del vínculo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VinculoWhatsapp" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+    post:
+      tags: [whatsapp]
+      operationId: pedirCodigoWhatsapp
+      summary: Pedir un código para vincular un número (10 minutos, un solo uso)
+      description: El pendiente anterior deja de valer; el número vinculado sigue hasta que otro lo reemplace.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Código y enlace que abre el chat con el mensaje escrito.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CodigoWhatsapp" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+    delete:
+      tags: [whatsapp]
+      operationId: desvincularWhatsapp
+      summary: Desvincular el número de quien pregunta
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Desvinculado (también si no había ninguno).
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /canales/whatsapp/vincular:
+    post:
+      tags: [whatsapp]
+      operationId: canalVincularWhatsapp
+      summary: Vincular el número que envió el código (solo el servicio de Tavo)
+      security:
+        - agenteSecreto: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VincularWhatsappBody" }
+      responses:
+        "204":
+          description: Vinculado. El número deja a quien lo tuviera.
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          description: El código no es válido, ya se usó o venció (o el canal no existe).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [codigo_invalido, no_encontrado]
+
+  /canales/whatsapp/acceso:
+    post:
+      tags: [whatsapp]
+      operationId: canalAccesoWhatsapp
+      summary: Acceso de 5 minutos de la persona dueña del número (solo el servicio de Tavo)
+      security:
+        - agenteSecreto: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelefonoWhatsappBody" }
+      responses:
+        "200":
+          description: JWT de acceso como el del login, de 5 minutos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccesoWhatsapp" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          description: El número no está vinculado o su persona ya no está activa (o el canal no existe).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [no_vinculado, no_encontrado]
+
+  /canales/whatsapp/desvincular:
+    post:
+      tags: [whatsapp]
+      operationId: canalDesvincularWhatsapp
+      summary: Desvincular el número que lo pidió por WhatsApp (solo el servicio de Tavo)
+      security:
+        - agenteSecreto: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelefonoWhatsappBody" }
+      responses:
+        "204":
+          description: Desvinculado (también si no lo estaba).
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+
   /valor-actual:
     get:
       tags: [activos]
@@ -3363,6 +3486,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Token de acceso (15 minutos). Guárdalo solo en memoria.
+    agenteSecreto:
+      type: apiKey
+      in: header
+      name: X-Agente-Secreto
+      description: Secreto compartido entre Flask y el servicio de Tavo (spec 035). Nunca va a la web.
     plataformaAuth:
       type: http
       scheme: bearer
@@ -3659,6 +3787,7 @@ components:
         - demasiadas_subidas
         - reporte_cerrado
         - memoria_llena
+        - no_vinculado
         - soportes_no_disponibles
         - copia_en_curso
         - copia_danada
@@ -4501,6 +4630,51 @@ components:
       additionalProperties: false
       properties:
         nota: { $ref: "#/components/schemas/NotaTavo" }
+    VinculoWhatsapp:
+      type: object
+      required: [disponible]
+      additionalProperties: false
+      properties:
+        disponible: { type: boolean, description: Si esta empresa tiene a Tavo en WhatsApp. }
+        numero: { type: string, description: "El número de Tavo, solo dígitos con indicativo." }
+        vinculado:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [telefono_final, desde]
+              additionalProperties: false
+              properties:
+                telefono_final: { type: string, description: Los cuatro últimos dígitos. }
+                desde: { type: string, format: date-time }
+        pendiente: { type: boolean, description: Hay un código sin usar y vigente. }
+    CodigoWhatsapp:
+      type: object
+      required: [codigo, expira_en, enlace]
+      additionalProperties: false
+      properties:
+        codigo: { type: string, description: "TAVO-XXXX-XXXX. Se muestra una sola vez." }
+        expira_en: { type: string, format: date-time }
+        enlace: { type: string, description: "https://wa.me/… con el mensaje escrito." }
+    TelefonoWhatsappBody:
+      type: object
+      required: [telefono]
+      additionalProperties: false
+      properties:
+        telefono: { type: string, description: "Solo dígitos con indicativo, como lo envía WhatsApp." }
+    VincularWhatsappBody:
+      type: object
+      required: [telefono, codigo]
+      additionalProperties: false
+      properties:
+        telefono: { type: string }
+        codigo: { type: string, description: Con o sin TAVO y guiones; sin distinguir mayúsculas. }
+    AccesoWhatsapp:
+      type: object
+      required: [access_token, rol]
+      additionalProperties: false
+      properties:
+        access_token: { type: string }
+        rol: { type: string, enum: [admin, contador] }
     NotasTavo:
       type: object
       required: [notas]

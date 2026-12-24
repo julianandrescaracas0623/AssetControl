@@ -514,9 +514,44 @@ Es una segunda aplicación en Coolify, construida con `agente/Dockerfile` y cont
 
 Para apagarlo, borra `XAI_API_KEY` y vuelve a desplegar: el botón desaparece. Antes de encenderlo en producción, la empresa debe aprobar que las preguntas y los datos de sus activos pasen por el proveedor.
 
+### 8.8 Tavo por WhatsApp (spec 035, opcional)
+
+Usa el mismo servicio de Tavo de 8.7. Se prueba primero en «pruebas», con el número de prueba que da Meta. **Falta ensayarlo con una app de Meta real.**
+
+**Lo hace el humano en Meta** (las cuentas y los secretos no pasan por el asistente):
+
+1. En [Meta for Developers](https://developers.facebook.com/), crea una app de tipo «Empresa» y agrégale el producto **WhatsApp**. Meta crea o pide una cuenta de WhatsApp Business.
+2. En WhatsApp › **Configuración de la API** quedan el número de prueba y su **identificador** (`WHATSAPP_PHONE_NUMBER_ID`). Agrega ahí los teléfonos que van a probar: el número de prueba solo escribe a esos.
+3. Crea un **usuario del sistema** en la configuración del negocio, dale acceso a la app y a la cuenta de WhatsApp, y genera un **token permanente** con los permisos `whatsapp_business_messaging` y `whatsapp_business_management` (`WHATSAPP_TOKEN`). El token temporal de la página de la API vence en un día.
+4. En Configuración de la app › Básica copia la **clave secreta de la app** (`WHATSAPP_APP_SECRET`).
+5. Inventa un texto largo para `WHATSAPP_VERIFY_TOKEN` y otro de 32 caracteres o más para `AGENTE_SECRETO` (por ejemplo con `openssl rand -hex 32`).
+
+**Variables en Coolify:**
+
+| Aplicación | Variable | Valor |
+|---|---|---|
+| Web/API (Flask) | `WHATSAPP_EMPRESA` | el id de la empresa (consola de plataforma › Empresas) |
+| Web/API (Flask) | `WHATSAPP_NUMERO` | el número de Tavo, solo dígitos con indicativo |
+| Web/API (Flask) | `AGENTE_SECRETO` | **secreta**; la misma en las dos aplicaciones |
+| Tavo | `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET` | **secretas** |
+| Tavo | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | las del paso 2 y 5 |
+| Tavo | `AGENTE_SECRETO` | **secreta**; la misma de Flask |
+
+Vuelve a desplegar las dos. Antes, aplica la migración `0041_whatsapp_vinculo` en esa base.
+
+**Webhook:** en WhatsApp › Configuración, **URL de devolución de llamada** `https://pruebas.<dominio>/agente/whatsapp` y **token de verificación** el de `WHATSAPP_VERIFY_TOKEN`. Al guardar, Meta llama a la URL y debe aceptarla. Luego suscribe el campo **messages**.
+
+**Comprobar:**
+- En la web, el menú de tu cuenta muestra «Tavo en WhatsApp». «Vincular mi WhatsApp» da un código y «Abrir WhatsApp» abre el chat con el mensaje escrito; al enviarlo, Tavo responde que quedó vinculado y la ventana lo muestra.
+- Pregúntale algo, pídele «genera un reporte en Excel» y pulsa «Descargar»: llega el archivo. Pídele un cambio y pulsa «Confirmar»: el cambio se ve en la web.
+- En los registros del servicio salen los turnos con `canal: whatsapp`, nunca el número ni el texto.
+
+Para producción, Meta exige un número propio verificado y la verificación del negocio. Antes, la empresa debe aprobar que los mensajes pasen por Meta y por el proveedor del modelo.
+
 ## 9. Rotación de secretos
 
-- **`SECRET_KEY`:** cámbiala en la plataforma y vuelve a desplegar. Todas las sesiones se cierran y cada persona vuelve a entrar.
+- **`SECRET_KEY`:** cámbiala en la plataforma y vuelve a desplegar. Todas las sesiones se cierran y cada persona vuelve a entrar. Los WhatsApp vinculados con Tavo (spec 035) dejan de reconocerse: cada persona los vuelve a vincular.
+- **`AGENTE_SECRETO`:** cámbialo a la vez en Flask y en Tavo y despliega los dos.
 - **Contraseña de la app:** genera una nueva, ejecuta `uv run flask --app app preparar-roles` con la nueva `APP_DB_PASSWORD` (sección 4), actualiza `DATABASE_URL` en la plataforma y vuelve a desplegar.
 - **Contraseña de `postgres`:** cámbiala en cada proyecto de Supabase y actualiza el secreto `MIGRATION_DATABASE_URL` del entorno `production` en GitHub (`migrar.yml`) y tu gestor de contraseñas. Nunca en el VPS ni en Coolify.
 

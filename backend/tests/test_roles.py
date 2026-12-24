@@ -438,11 +438,20 @@ PUBLIC_ENDPOINTS = frozenset(
         # aislamiento (A11) está en test_recuperacion_endpoints.py.
         "auth.recuperar",
         "auth.restablecer",
+        # Spec 035: solo el servicio de Tavo, con X-Agente-Secreto; sin el canal, 404. Su
+        # secreto, el 404 y el aislamiento por empresa están en test_whatsapp.py.
+        "canal_whatsapp.vincular",
+        "canal_whatsapp.acceso",
+        "canal_whatsapp.desvincular_numero",
     }
 )
 # Todo endpoint protegido, con sus roles. Añadir uno exige su prueba de rol (401/403)
 # y de aislamiento (A12) en este archivo o en el de su recurso.
 PROTECTED_ENDPOINTS = {
+    # Spec 035: cada quien su vínculo; roles y aislamiento en test_whatsapp.py.
+    "whatsapp.ver_vinculo": frozenset({"admin", "contador"}),
+    "whatsapp.pedir_codigo": frozenset({"admin", "contador"}),
+    "whatsapp.desvincular": frozenset({"admin", "contador"}),
     "auth.me": frozenset({"admin", "contador"}),  # test_auth_me_*, test_tenant_a_with_*
     # Spec 017, T4: roles, lista blanca del bloqueo y aislamiento en test_cambio_password.py.
     "auth.cambiar_contrasena": frozenset({"admin", "contador"}),

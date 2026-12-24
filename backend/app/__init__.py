@@ -36,6 +36,8 @@ from app.reportes.routes import bp as reportes_bp
 from app.tavo.routes import bp as tavo_bp
 from app.usuarios.routes import bp as usuarios_bp
 from app.version import __version__
+from app.whatsapp.routes import bp as whatsapp_bp
+from app.whatsapp.routes import bp_canal as canal_whatsapp_bp
 
 __all__ = ["__version__", "create_app"]
 
@@ -104,6 +106,9 @@ def create_app(config: Config | None = None) -> Flask:
     app.register_blueprint(mantenimientos_bp)
     app.register_blueprint(reportes_bp)
     app.register_blueprint(tavo_bp)
+    # Spec 035: sin WHATSAPP_* responden 404.
+    app.register_blueprint(whatsapp_bp)
+    app.register_blueprint(canal_whatsapp_bp)
     # Spec 017 (R1): consola de plataforma; sin PLATAFORMA_HABILITADA=true no registra nada.
     register_plataforma(app)
     register_cli(app)

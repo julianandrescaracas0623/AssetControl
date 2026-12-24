@@ -488,6 +488,10 @@ export const api = {
   notasTavo: (token: string) => pedir('get', '/tavo/notas', { token }),
   guardarNotaTavo: (token: string, cuerpo: Esquemas['GuardarNotaTavoBody']) => pedir('post', '/tavo/notas', { token, cuerpo }),
   quitarNotaTavo: (token: string, id: string) => enviarMultipart<never>('DELETE', `/tavo/notas/${enRuta(id)}`, token),
+  // Spec 035: Tavo por WhatsApp (cada quien su número).
+  vinculoWhatsapp: (token: string) => pedir('get', '/whatsapp/vinculo', { token }),
+  pedirCodigoWhatsapp: (token: string) => pedir('post', '/whatsapp/vinculo', { token }),
+  desvincularWhatsapp: (token: string) => enviarMultipart<never>('DELETE', '/whatsapp/vinculo', token),
   // Spec 032: reportes de daño (avisar, los dos roles; la bandeja, solo admin).
   reportes: (token: string, estado: 'abiertos' | 'cerrados') => pedir('get', '/reportes', { token, consulta: { estado } }),
   reportesDeActivo: (token: string, id: string) => pedir('get', '/reportes/activos/{id}', { token, parametros: { id } }),

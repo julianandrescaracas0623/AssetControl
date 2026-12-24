@@ -108,7 +108,10 @@ export function useAplicarCambio() {
   const cliente = useQueryClient()
   return useMutation({
     mutationFn: ({ peticion, idVisita }: { peticion: PeticionCambio; idVisita: string }) => conToken((t) => enviarCambio(t, peticion, idVisita)),
-    // El cambio se ve en todas las pantallas abiertas: se vuelve a pedir lo que esté en caché.
-    onSuccess: () => cliente.invalidateQueries(),
+    // El cambio se ve en todas las pantallas abiertas: se vuelve a pedir lo que esté en caché,
+    // sin esperar a que termine para mostrar «Hecho».
+    onSuccess: () => {
+      void cliente.invalidateQueries()
+    },
   })
 }

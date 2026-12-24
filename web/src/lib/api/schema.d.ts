@@ -1277,6 +1277,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/whatsapp/vinculo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El WhatsApp vinculado de quien pregunta (spec 035)
+         * @description Sin el canal configurado para esta empresa, solo `disponible` en falso.
+         */
+        get: operations["verVinculoWhatsapp"];
+        put?: never;
+        /**
+         * Pedir un código para vincular un número (10 minutos, un solo uso)
+         * @description El pendiente anterior deja de valer; el número vinculado sigue hasta que otro lo reemplace.
+         */
+        post: operations["pedirCodigoWhatsapp"];
+        /** Desvincular el número de quien pregunta */
+        delete: operations["desvincularWhatsapp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/canales/whatsapp/vincular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Vincular el número que envió el código (solo el servicio de Tavo) */
+        post: operations["canalVincularWhatsapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/canales/whatsapp/acceso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceso de 5 minutos de la persona dueña del número (solo el servicio de Tavo) */
+        post: operations["canalAccesoWhatsapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/canales/whatsapp/desvincular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desvincular el número que lo pidió por WhatsApp (solo el servicio de Tavo) */
+        post: operations["canalDesvincularWhatsapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/valor-actual": {
         parameters: {
             query?: never;
@@ -1562,7 +1638,7 @@ export interface components {
          * @description Código estable del error; el texto para la persona va en message.
          * @enum {string}
          */
-        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "reporte_cerrado" | "memoria_llena" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
+        ErrorCode: "solicitud_invalida" | "no_autenticado" | "prohibido" | "no_encontrado" | "metodo_no_permitido" | "cuerpo_demasiado_grande" | "tipo_no_soportado" | "error_http" | "error_interno" | "servicio_no_disponible" | "demasiadas_solicitudes" | "credenciales_invalidas" | "invitacion_invalida" | "enlace_invalido" | "contrasena_invalida" | "contrasena_corta" | "contrasena_larga" | "contrasena_comun" | "jerarquia_invalida" | "nombre_duplicado" | "tiene_hijas_activas" | "padre_inactivo" | "tiene_activos" | "codigo_invalido" | "precio_invalido" | "ubicacion_invalida" | "codigo_existente" | "falta_version" | "version_desactualizada" | "codigo_inmutable" | "activo_dado_de_baja" | "motivo_invalido" | "sesion_abierta_existente" | "sesion_cerrada" | "sesion_abierta" | "fotos_no_disponibles" | "sin_foto" | "foto_id_en_uso" | "empresa_sin_datos" | "sin_logo" | "logo_id_en_uso" | "foto_existente" | "imagen_demasiado_grande" | "tipo_no_admitido" | "imagen_invalida" | "exportacion_demasiado_grande" | "campo_invalido" | "contrasenas_distintas" | "empresa_existente" | "email_en_uso" | "cambio_password_requerido" | "contrasena_repetida" | "empresa_inactiva" | "ultimo_admin" | "cambio_propio_no_permitido" | "empresa_sin_admin" | "logos_no_disponibles" | "copias_no_disponibles" | "soporte_demasiado_grande" | "soporte_invalido" | "demasiadas_subidas" | "reporte_cerrado" | "memoria_llena" | "no_vinculado" | "soportes_no_disponibles" | "copia_en_curso" | "copia_danada" | "almacen_no_disponible";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -2165,6 +2241,42 @@ export interface components {
         };
         NotaTavoRespuesta: {
             nota: components["schemas"]["NotaTavo"];
+        };
+        VinculoWhatsapp: {
+            /** @description Si esta empresa tiene a Tavo en WhatsApp. */
+            disponible: boolean;
+            /** @description El número de Tavo, solo dígitos con indicativo. */
+            numero?: string;
+            vinculado?: null | {
+                /** @description Los cuatro últimos dígitos. */
+                telefono_final: string;
+                /** Format: date-time */
+                desde: string;
+            };
+            /** @description Hay un código sin usar y vigente. */
+            pendiente?: boolean;
+        };
+        CodigoWhatsapp: {
+            /** @description TAVO-XXXX-XXXX. Se muestra una sola vez. */
+            codigo: string;
+            /** Format: date-time */
+            expira_en: string;
+            /** @description https://wa.me/… con el mensaje escrito. */
+            enlace: string;
+        };
+        TelefonoWhatsappBody: {
+            /** @description Solo dígitos con indicativo, como lo envía WhatsApp. */
+            telefono: string;
+        };
+        VincularWhatsappBody: {
+            telefono: string;
+            /** @description Con o sin TAVO y guiones; sin distinguir mayúsculas. */
+            codigo: string;
+        };
+        AccesoWhatsapp: {
+            access_token: string;
+            /** @enum {string} */
+            rol: "admin" | "contador";
         };
         NotasTavo: {
             notas: components["schemas"]["NotaTavo"][];
@@ -5804,6 +5916,161 @@ export interface operations {
             401: components["responses"]["NoAutenticado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    verVinculoWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado del vínculo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VinculoWhatsapp"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+        };
+    };
+    pedirCodigoWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Código y enlace que abre el chat con el mensaje escrito. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoWhatsapp"];
+                };
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    desvincularWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desvinculado (también si no había ninguno). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["NoAutenticado"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    canalVincularWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VincularWhatsappBody"];
+            };
+        };
+        responses: {
+            /** @description Vinculado. El número deja a quien lo tuviera. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            /** @description El código no es válido, ya se usó o venció (o el canal no existe). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    canalAccesoWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelefonoWhatsappBody"];
+            };
+        };
+        responses: {
+            /** @description JWT de acceso como el del login, de 5 minutos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccesoWhatsapp"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
+            /** @description El número no está vinculado o su persona ya no está activa (o el canal no existe). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    canalDesvincularWhatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelefonoWhatsappBody"];
+            };
+        };
+        responses: {
+            /** @description Desvinculado (también si no lo estaba). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutenticado"];
         };
     };
     valorActual: {
