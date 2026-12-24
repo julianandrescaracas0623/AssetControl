@@ -25,7 +25,7 @@ export function EncabezadoPagina({ titulo, descripcion, insignia, acciones, miga
   return (
     <div data-kit="encabezado-pagina" className={cn('flex flex-col gap-2', className)}>
       {migas && migas.length > 0 && <Migas migas={migas} />}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 md:flex-nowrap">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-titulo-pagina break-words">{titulo}</h1>
@@ -34,7 +34,7 @@ export function EncabezadoPagina({ titulo, descripcion, insignia, acciones, miga
           {descripcion && <div className="text-cuerpo text-muted-foreground">{descripcion}</div>}
         </div>
         {acciones && (
-          <div className={cn('flex flex-wrap gap-separacion [&_[data-slot=button]]:min-h-control', claseAcciones)}>{acciones}</div>
+          <div className={cn('flex shrink-0 flex-wrap gap-separacion max-sm:w-full max-sm:[&>*]:flex-1 [&_[data-slot=button]]:min-h-control', claseAcciones)}>{acciones}</div>
         )}
       </div>
     </div>

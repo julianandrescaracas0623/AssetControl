@@ -57,10 +57,11 @@ const yaEnLaEncontrada = (d: Discrepancia) => d.ubicacion_actual.id === d.ubicac
 function Rutas({ d }: { d: Discrepancia }) {
   return (
     <span className="flex flex-col gap-0.5">
-      <span className="flex flex-wrap items-center gap-1.5">
-        <span className="text-muted-foreground">{d.ubicacion_esperada.ruta}</span>
+      {/* En dos líneas fijas: la flecha siempre acompaña al destino. */}
+      <span className="text-muted-foreground">{d.ubicacion_esperada.ruta}</span>
+      <span className="inline-flex items-center gap-1.5 font-medium">
         <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-label="se vio en" />
-        <span className="font-medium">{d.ubicacion_encontrada.ruta}</span>
+        {d.ubicacion_encontrada.ruta}
       </span>
       {d.estado === 'desfasada' && (
         <span className="flex items-center gap-1 text-etiqueta font-normal text-warning">

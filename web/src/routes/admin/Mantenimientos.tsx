@@ -97,19 +97,19 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
               const { activo, plan } = fila
               const nombre = nombreVisible(activo)
               return (
-                <li key={fila.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex-nowrap">
+                <li key={fila.id} className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex md:flex-nowrap">
                   <Casilla etiqueta={`Elegir ${nombre} ${activo.codigo}`} marcada={elegidos.has(fila.id)} onMarcadaChange={(v) => elegir(fila.id, v)} />
-                  <FotoConteo fotoId={activo.foto?.id ?? null} className="size-14 rounded-lg" />
-                  <div className="min-w-0 flex-1 basis-40">
+                  <FotoConteo fotoId={activo.foto?.id ?? null} className="size-10 rounded-lg md:size-14" />
+                  <div className="min-w-0 md:flex-1 md:basis-40">
                     <Link to={rutaActivo(activo.codigo)} className="block text-cuerpo font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                       {nombre}
                     </Link>
-                    <p className="truncate text-etiqueta font-normal text-muted-foreground">
+                    <p className="text-etiqueta font-normal break-words text-muted-foreground md:truncate">
                       <span className="font-mono text-foreground">{activo.codigo}</span> · {activo.ubicacion.ruta} · {activo.categoria.nombre}
                     </p>
                   </div>
                   {plan ? (
-                    <div className="flex w-full items-center justify-between gap-3 md:w-auto">
+                    <div className="col-[-2/-1] flex items-center justify-between gap-3 md:col-auto md:w-auto">
                       <div className="flex min-w-0 flex-col items-start gap-1 md:items-end">
                         <Vence dias={plan.dias} />
                         <span className="text-etiqueta font-normal text-muted-foreground">
@@ -121,7 +121,7 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
                       </Boton>
                     </div>
                   ) : (
-                    <Boton variante="secundario" className="shrink-0" aria-label={`Programar ${nombre} ${activo.codigo}`} onClick={() => setProgramando([fila])}>
+                    <Boton variante="secundario" className="col-[-2/-1] shrink-0 justify-self-start md:col-auto" aria-label={`Programar ${nombre} ${activo.codigo}`} onClick={() => setProgramando([fila])}>
                       Programar
                     </Boton>
                   )}

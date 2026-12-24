@@ -60,11 +60,11 @@ export function ActividadReciente({ enlace }: { enlace: (activo: EventoActividad
                         to={enlace(evento.activo)}
                         className="min-w-0 font-medium break-words underline-offset-4 outline-none after:absolute after:inset-0 after:content-[''] hover:underline"
                       >
-                        {evento.activo.nombre} <span className="font-mono text-xs text-muted-foreground">{evento.activo.codigo}</span>
+                        {evento.activo.nombre} <span className="font-mono text-etiqueta font-normal text-muted-foreground">{evento.activo.codigo}</span>
                       </Link>
                     </p>
                     {v.detalle && <p className="text-etiqueta font-normal break-words text-muted-foreground">{v.detalle}</p>}
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-etiqueta font-normal text-muted-foreground">
                       {evento.autor.nombre || 'Usuario'} ·{' '}
                       <time className="tabular-nums" dateTime={evento.ocurrido_en}>
                         {fechaHora.format(new Date(evento.ocurrido_en))}

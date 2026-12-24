@@ -186,7 +186,7 @@ export default function RegistrarActivo() {
   // En md o más, las acciones en el pie del panel (en el teléfono van en la BarraAccion).
   const pieEscritorio = (
     <>
-      <Boton asChild variante="fantasma">
+      <Boton asChild variante="secundario">
         {desdeConteo ? <Link to={RUTA_CONTEO}>Volver al conteo</Link> : <Link to={rutaApp('activos')}>Cancelar</Link>}
       </Boton>
       <div className="flex w-full flex-col-reverse gap-separacion sm:ml-auto sm:w-auto sm:flex-row">

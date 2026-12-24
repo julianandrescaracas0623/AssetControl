@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, ListFilter, MapPin } from 'lucide-react'
+import { Check, ChevronDown, ListFilter, MapPin } from 'lucide-react'
 import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -93,7 +93,7 @@ export function LocationPicker({
             <MapPin className="text-muted-foreground" aria-hidden="true" />
             <span className="truncate">{etiqueta}</span>
           </span>
-          <ChevronsUpDown className="text-muted-foreground" aria-hidden="true" />
+          <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
         </>
       )}
     </Button>

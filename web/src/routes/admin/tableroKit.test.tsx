@@ -219,11 +219,12 @@ describe('diseño del tablero (T7): piezas del kit', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' }).getAttribute('data-kit')).toBe('boton')
   })
 
-  it('Inicio: la evolución elige con un campo del kit', async () => {
+  it('Inicio: la evolución elige con el filtro del kit, en la línea del título', async () => {
     const catalogo = cerrado()
     abrir('/admin', catalogo)
     const figura = await screen.findByRole('figure', { name: 'Evolución entre conteos' })
-    expect(within(figura).getByRole('combobox', { name: 'Ver' }).closest('[data-kit=campo]')).toBeTruthy()
+    expect(within(figura).getByRole('button', { name: 'Ver, Total de cada conteo' })).toBeTruthy()
+    expect(within(figura).queryByRole('combobox')).toBeNull()
   })
 
   it('Actividad: el enlace de cada evento cubre toda la fila (objetivo táctil)', async () => {

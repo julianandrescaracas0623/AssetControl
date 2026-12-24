@@ -90,7 +90,7 @@ export function Dialogo({
 
   const cuerpo = (
     <>
-      <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 md:px-5 md:pt-5', !pie && 'pb-4 md:pb-5')}>
+      <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-5 md:px-5 md:pt-5 md:pb-6')}>
         {/* Encabezado fijo al desplazar (ajuste T15b): el contenido pasa por debajo y no
             por debajo de «Cerrar». */}
         <div data-dialogo="encabezado" className="sticky -top-4 z-10 -mx-4 -mt-4 -mb-2 flex flex-col gap-1 bg-popover px-4 pt-4 pr-14 pb-2 md:-top-5 md:-mx-5 md:-mt-5 md:px-5 md:pt-5 md:pr-15">

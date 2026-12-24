@@ -46,7 +46,7 @@ export function Barras({
       aria-labelledby={tituloId}
       className={cn('flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-xs md:p-5', className)}
     >
-      <figcaption className="flex flex-wrap items-start justify-between gap-3">
+      <figcaption className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
         <span className="flex min-w-0 flex-col gap-0.5">
           <span id={tituloId} className="text-titulo-seccion break-words">
             {titulo}
@@ -74,7 +74,7 @@ export function Barras({
                   style={{ width: `${proporcion(f.valor, maximo)}%` }}
                 />
               </span>
-              {f.detalle && <span className="text-xs text-muted-foreground tabular-nums">{f.detalle}</span>}
+              {f.detalle && <span className="text-etiqueta font-normal text-muted-foreground tabular-nums">{f.detalle}</span>}
             </li>
           ))}
         </ul>

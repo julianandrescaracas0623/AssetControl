@@ -58,28 +58,34 @@ function Fila({
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex-nowrap">
+    // En el teléfono, rejilla: lo de la derecha baja alineado con el nombre (última columna).
+    <li
+      className={cn(
+        'grid items-center gap-x-3 gap-y-2 py-2.5 pr-4 pl-2 md:flex md:flex-nowrap',
+        falta === 'foto' ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_auto_minmax(0,1fr)]',
+      )}
+    >
       {falta !== 'foto' && <Casilla etiqueta={`Elegir ${nombre} ${activo.codigo}`} marcada={elegido} deshabilitada={guardado} onMarcadaChange={onElegir} />}
-      <FotoConteo fotoId={activo.foto?.id ?? null} className="size-14 rounded-lg" />
-      <div className="min-w-0 flex-1 basis-40">
+      <FotoConteo fotoId={activo.foto?.id ?? null} className="size-10 rounded-lg md:size-14" />
+      <div className="min-w-0 md:flex-1 md:basis-40">
         <Link to={rutaActivo(activo.codigo)} className="block text-cuerpo font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-ring">
           {nombre}
         </Link>
-        <p className="truncate text-etiqueta font-normal text-muted-foreground">
+        <p className="text-etiqueta font-normal break-words text-muted-foreground md:truncate">
           <span className="font-mono text-foreground">{activo.codigo}</span> · {activo.ubicacion.ruta} · {activo.categoria.nombre}
         </p>
       </div>
       {falta === 'foto' ? (
-        <Boton asChild variante="secundario">
+        <Boton asChild variante="secundario" className="col-[-2/-1] justify-self-start md:col-auto">
           <Link to={rutaActivo(activo.codigo)}>Abrir ficha</Link>
         </Boton>
       ) : guardado ? (
-        <p className="flex min-h-control items-center gap-1.5 text-cuerpo font-medium text-success tabular-nums">
+        <p className="col-[-2/-1] flex min-h-control items-center gap-1.5 text-cuerpo font-medium text-success tabular-nums md:col-auto">
           <Check className="size-4" aria-hidden="true" />
           {avance.texto}
         </p>
       ) : (
-        <div className="flex w-full items-start gap-separacion md:w-auto">
+        <div className="col-[-2/-1] flex items-start gap-separacion md:col-auto md:w-auto">
           {admiteNoAplica(falta) && (
             <Boton variante="fantasma" className="shrink-0 px-2.5" disabled={avance?.tipo === 'guardando'} onClick={() => onGuardar(NO_APLICA)}>
               {NO_APLICA}

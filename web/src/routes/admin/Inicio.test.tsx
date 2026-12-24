@@ -69,7 +69,7 @@ describe('Inicio de administración (spec 010, T5)', () => {
     expect(dis.textContent).toContain('1')
     expect(dis.getAttribute('href')).toBe(`/app/discrepancias?sesion=${SESION}`)
     const danados = screen.getByRole('link', { name: /Dañados o en reparación/ })
-    expect(danados.textContent).toContain('1 en reparación (estado vigente) · 1 dañados en Conteo nov 2026')
+    expect(danados.textContent).toContain('1 en reparación (estado vigente) · 1 dañado en Conteo nov 2026')
     expect(danados.getAttribute('href')).toBe('/app/activos?estado=en_reparacion')
   })
 
@@ -131,8 +131,8 @@ describe('Gráficas y evolución (spec 010, T6)', () => {
     expect(nov).toMatch(/^Conteo nov 2026 · corte .+\$ 1\.779\.900,002 unidades · 50 % encontrado$/)
     expect(dic).toMatch(/^Conteo dic 2026 · corte .+\$ 389\.900,001 unidad · 0 % encontrado$/)
 
-    fireEvent.click(within(figura).getByRole('combobox', { name: 'Ver' }))
-    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Electrónica' }))
+    fireEvent.click(within(figura).getByRole('button', { name: 'Ver, Total de cada conteo' }))
+    fireEvent.click(within(await screen.findByRole('radiogroup')).getByRole('radio', { name: 'Electrónica' }))
     const porCategoria = await screen.findByRole('figure', { name: 'Evolución · Electrónica' })
     const [n2, d2] = textos(within(porCategoria).getByRole('list'))
     expect(n2).toMatch(/\$ 1\.390\.000,001 unidad$/)

@@ -443,7 +443,7 @@ export default function Activos() {
                 descripcion: 'Escanea un sticker para crear el primero.',
                 accion: (
                   <>
-                    <Boton asChild>
+                    <Boton asChild variante="secundario">
                       <Link to={rutaApp('activos/nuevo')}>Registrar activo</Link>
                     </Boton>
                     <Boton asChild variante="secundario">

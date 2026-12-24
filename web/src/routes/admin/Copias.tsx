@@ -83,7 +83,7 @@ function Fila({ copia }: { copia: Copia }) {
         <p className="text-cuerpo font-medium">{cuando}</p>
         <p className="text-etiqueta font-normal text-muted-foreground">
           {copia.origen === 'automatica' ? 'Automática' : `A mano${copia.creada_por ? `, ${copia.creada_por}` : ''}`} · {formatEntero(copia.activos)}{' '}
-          {copia.activos === 1 ? 'activo' : 'activos'} · {formatPeso(copia.bytes)}
+          {copia.activos === 1 ? 'activo' : 'activos'} · <span className="whitespace-nowrap">{formatPeso(copia.bytes)}</span>
         </p>
       </div>
       <Boton variante="secundario" icono={<Download />} cargando={descargar.isPending} aria-label={`Descargar la copia del ${cuando}`} onClick={() => void bajar()}>
