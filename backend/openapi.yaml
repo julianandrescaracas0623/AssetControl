@@ -30,6 +30,9 @@ tags:
   - name: catalogo
   - name: activos
   - name: empresa
+  - name: copias
+  - name: mantenimientos
+  - name: reportes
   - name: plataforma
 
 paths:
@@ -562,7 +565,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NombreBody" }
+            schema: { $ref: "#/components/schemas/CategoriaBody" }
       responses:
         "201":
           description: Creada.
@@ -584,7 +587,7 @@ paths:
     patch:
       tags: [catalogo]
       operationId: renombrarCategoria
-      summary: Renombrar una categoría (solo admin)
+      summary: Cambiar el nombre o la vida útil de una categoría (solo admin)
       security:
         - bearerAuth: []
       parameters:
@@ -593,7 +596,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NombreBody" }
+            schema: { $ref: "#/components/schemas/CategoriaBody" }
       responses:
         "200":
           description: Renombrada.
@@ -718,6 +721,34 @@ paths:
           x-codigos: [codigo_existente]
         "413":
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /activos/por-completar:
+    get:
+      tags: [activos]
+      operationId: activosPorCompletar
+      summary: Activos vigentes a los que les falta un dato (solo admin)
+      description: >-
+        Spec 029. Trae los primeros 100 por nombre, con su foto, y cuántos faltan de cada
+        dato. «fecha» incluye los que tienen como fecha de compra el día de su registro.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: falta
+          in: query
+          required: true
+          schema: { type: string, enum: [precio, fecha, serial, marca, foto] }
+      responses:
+        "200":
+          description: Los activos y los conteos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PorCompletar" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
 
   /activos/exportar:
     get:
@@ -1385,6 +1416,74 @@ paths:
         "413":
           $ref: "#/components/responses/CuerpoDemasiadoGrande"
 
+  /sesiones/{id}/verificaciones/lote:
+    post:
+      tags: [conteo]
+      operationId: verificarLote
+      summary: Guardar varios activos vistos en un lugar (ambos roles; idempotente por id)
+      description: >-
+        Las reglas de verificar un activo, con hasta 25 por petición. Un activo dado de
+        baja o inexistente sale en su resultado y no impide guardar los demás. El método
+        (lista o escaneo) queda en el evento de cada activo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerificarLoteBody" }
+      responses:
+        "200":
+          description: Un resultado por activo, en el orden pedido.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResultadosLote" }
+        "400":
+          description: Cuerpo no válido, algo repetido o la ubicación no es una sala o box activos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [solicitud_invalida, ubicacion_invalida]
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: La sesión no está abierta.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [sesion_cerrada]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /sesiones/{id}/lugares/{ubicacion_id}:
+    get:
+      tags: [conteo]
+      operationId: verLugar
+      summary: Los activos de un lugar y si ya se vieron en la sesión (ambos roles)
+      description: precio_compra solo llega al admin (P13).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: ubicacion_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: El lugar y sus activos, por código.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LugarConteo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
   /sesiones/{id}/discrepancias:
     get:
       tags: [conteo]
@@ -1834,6 +1933,585 @@ paths:
           $ref: "#/components/responses/SinLogo"
         "503":
           $ref: "#/components/responses/FotosNoDisponibles"
+
+  /copias:
+    get:
+      tags: [copias]
+      operationId: verCopias
+      summary: Copias de seguridad de la empresa (solo admin; spec 030)
+      description: >-
+        La configuración y las copias que se conservan, de la más nueva a la más vieja. Las
+        automáticas las hace el servidor cada noche o con el primer uso del día.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Configuración y copias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+    post:
+      tags: [copias]
+      operationId: crearCopia
+      summary: Hacer una copia ahora (solo admin)
+      description: Se conservan las 20 últimas hechas a mano.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: La lista, con la copia nueva.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "409":
+          description: Ya se está haciendo una copia de esta empresa.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [copia_en_curso]
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
+  /copias/configuracion:
+    put:
+      tags: [copias]
+      operationId: configurarCopias
+      summary: Frecuencia y cuántas copias automáticas se conservan (solo admin)
+      description: Al bajar cuántas se conservan, las sobrantes se borran con la siguiente copia.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfiguracionCopias" }
+      responses:
+        "200":
+          description: La configuración guardada y las copias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Copias" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
+  /copias/{id}/archivo:
+    get:
+      tags: [copias]
+      operationId: descargarCopia
+      summary: El ZIP de una copia (solo admin)
+      description: >-
+        Lleva los datos de la empresa en JSON, un Excel con la lista de activos y las huellas
+        para comprobarlo. No lleva contraseñas ni los archivos de las fotos.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: El archivo, comprobado contra su huella.
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          $ref: "#/components/responses/CopiasNoDisponibles"
+
+  /mantenimientos:
+    get:
+      tags: [mantenimientos]
+      operationId: verMantenimientos
+      summary: Planes de mantenimiento y activos sin programar (solo admin; spec 031)
+      description: >-
+        Los planes vigentes del más urgente al más lejano. Los activos dados de baja no salen.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Planes y activos sin plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mantenimientos" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+    post:
+      tags: [mantenimientos]
+      operationId: registrarMantenimiento
+      summary: Registrar una visita hecha a uno o varios activos (solo admin)
+      description: >-
+        Adelanta la próxima fecha de los planes de ese tipo; nunca la atrasa. Reintentar con el mismo id no duplica (200).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistrarMantenimientoBody" }
+      responses:
+        "200":
+          description: Ya estaba registrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "201":
+          description: Registrada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: Uno de los activos está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /mantenimientos/planes:
+    post:
+      tags: [mantenimientos]
+      operationId: programarMantenimiento
+      summary: Poner o cambiar el plan de uno o varios activos (solo admin)
+      description: >-
+        Todos o ninguno. Si un activo ya tenía plan de ese tipo, lo reemplaza.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProgramarMantenimientoBody" }
+      responses:
+        "200":
+          description: Cuántos quedaron programados.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Programados" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: Uno de los activos está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /mantenimientos/planes/{id}:
+    delete:
+      tags: [mantenimientos]
+      operationId: quitarPlanMantenimiento
+      summary: Dejar de programar (solo admin)
+      description: >-
+        Las visitas registradas se conservan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Quitado.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /mantenimientos/{id}:
+    delete:
+      tags: [mantenimientos]
+      operationId: anularMantenimiento
+      summary: Anular una visita registrada por error (solo admin)
+      description: >-
+        Deja de verse. La próxima fecha no cambia.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Anulada.
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /mantenimientos/{id}/soporte:
+    put:
+      tags: [mantenimientos]
+      operationId: subirSoporte
+      summary: Adjuntar o cambiar el soporte de una visita (solo admin)
+      description: >-
+        PDF, JPG o PNG de hasta 10 MB; el tipo se mira en el contenido.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SubirSoporteBody" }
+      responses:
+        "200":
+          description: La visita con su soporte.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitaRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "413":
+          description: El soporte pesa más de 10 MB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [cuerpo_demasiado_grande, soporte_demasiado_grande]
+        "415":
+          description: No es un PDF ni una foto JPG o PNG.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soporte_invalido]
+        "429":
+          description: Demasiadas subidas en poco tiempo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [demasiadas_subidas]
+        "503":
+          description: El almacenamiento no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soportes_no_disponibles]
+    get:
+      tags: [mantenimientos]
+      operationId: verSoporte
+      summary: Descargar el soporte de una visita
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: El archivo, siempre como descarga.
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          description: El almacenamiento no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [soportes_no_disponibles]
+
+  /mantenimientos/activos/{id}:
+    get:
+      tags: [mantenimientos]
+      operationId: mantenimientosDeActivo
+      summary: Planes y visitas de un activo, para su ficha
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Planes y visitas, de la más nueva a la más vieja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MantenimientosDeActivo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+
+  /reportes:
+    post:
+      tags: [reportes]
+      operationId: crearReporte
+      summary: Reportar un daño (los dos roles; spec 032)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CrearReporteBody" }
+      responses:
+        "200":
+          description: Ya estaba guardado (mismo id).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "201":
+          description: Guardado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El activo está dado de baja.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [activo_dado_de_baja]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+    get:
+      tags: [reportes]
+      operationId: verReportes
+      summary: Bandeja de reportes (solo admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: estado
+          in: query
+          required: true
+          schema: { type: string, enum: [abiertos, cerrados] }
+      responses:
+        "200":
+          description: Los 100 más nuevos del grupo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reportes" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+
+  /reportes/{id}:
+    patch:
+      tags: [reportes]
+      operationId: cerrarReporte
+      summary: Marcar como resuelto o descartar (solo admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CerrarReporteBody" }
+      responses:
+        "200":
+          description: Cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El reporte ya está cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [reporte_cerrado]
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+
+  /reportes/{id}/foto:
+    put:
+      tags: [reportes]
+      operationId: subirFotoReporte
+      summary: Poner o cambiar la foto de un reporte abierto (su autor o un admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SubirSoporteBody" }
+      responses:
+        "200":
+          description: El reporte con su foto.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporteRespuesta" }
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/Prohibido"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "409":
+          description: El reporte ya está cerrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [reporte_cerrado]
+        "413":
+          description: La foto pesa más de 10 MB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [cuerpo_demasiado_grande, imagen_demasiado_grande]
+        "415":
+          description: Formato no admitido.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [tipo_no_admitido]
+        "422":
+          description: La imagen no se pudo leer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [imagen_invalida]
+        "429":
+          description: Demasiadas subidas en poco tiempo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [demasiadas_subidas]
+        "503":
+          description: El almacenamiento de fotos no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [fotos_no_disponibles]
+    get:
+      tags: [reportes]
+      operationId: verFotoReporte
+      summary: La foto de un reporte
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: La imagen.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, enum: [no-store] }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string, enum: [nosniff] }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
+        "503":
+          description: El almacenamiento de fotos no está disponible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+          x-codigos: [fotos_no_disponibles]
+
+  /reportes/activos/{id}:
+    get:
+      tags: [reportes]
+      operationId: reportesDeActivo
+      summary: Reportes de un activo, para su ficha
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Del más nuevo al más viejo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportesDeActivo" }
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "404":
+          $ref: "#/components/responses/NoEncontrado"
 
   /valor-actual:
     get:
@@ -2648,6 +3326,14 @@ components:
       schema: { type: string }
 
   responses:
+    CopiasNoDisponibles:
+      description: >-
+        Las copias no están configuradas, no se llegó a donde se guardan o el archivo pedido
+        falta o está dañado.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+      x-codigos: [copias_no_disponibles, almacen_no_disponible, copia_danada]
     SesionPlataformaIniciada:
       description: >-
         Sesión de plataforma emitida; deja la cookie de refresh de plataforma (HttpOnly,
@@ -2885,6 +3571,15 @@ components:
         - cambio_propio_no_permitido
         - empresa_sin_admin
         - logos_no_disponibles
+        - copias_no_disponibles
+        - soporte_demasiado_grande
+        - soporte_invalido
+        - demasiadas_subidas
+        - reporte_cerrado
+        - soportes_no_disponibles
+        - copia_en_curso
+        - copia_danada
+        - almacen_no_disponible
     Error:
       type: object
       required: [error]
@@ -3406,6 +4101,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         nombre: { type: string }
+        vida_util_anios:
+          type: [integer, "null"]
+          description: >-
+            Años de vida útil para la depreciación de referencia (spec 028); null = sin regla.
+            Viene en la lista de categorías, no dentro de un activo.
     CategoriaRespuesta:
       type: object
       required: [categoria]
@@ -3429,6 +4129,16 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Categoria" }
         creadas: { type: integer, minimum: 0 }
+    CategoriaBody:
+      type: object
+      required: [nombre]
+      additionalProperties: false
+      properties:
+        nombre: { $ref: "#/components/schemas/NombreVisible" }
+        vida_util_anios:
+          type: [integer, "null"]
+          minimum: 1
+          description: Años de vida útil, hasta 50; null la quita y sin el campo no cambia (spec 028).
     NombreBody:
       type: object
       required: [nombre]
@@ -3471,6 +4181,14 @@ components:
           description: Versión para If-Match al cambiar el activo (spec 005).
         creado_en: { type: string, format: date-time }
         precio_compra: { $ref: "#/components/schemas/Precio" }
+        vida_util_anios:
+          type: [integer, "null"]
+          description: Vida útil propia, si se aparta de la de su categoría (spec 028). Solo admin.
+        depreciacion:
+          description: Valor de referencia de hoy (spec 028); null sin vida útil. Solo admin; no viene en la búsqueda.
+          oneOf:
+            - { $ref: "#/components/schemas/Depreciacion" }
+            - { type: "null" }
         foto:
           description: >-
             Foto principal vigente (spec 012); viene en la ficha, en por-codigo y en la
@@ -3479,6 +4197,19 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Foto" }
             - { type: "null" }
+    Depreciacion:
+      type: object
+      required: [vida_util_anios, origen, valor_hoy, falta]
+      additionalProperties: false
+      properties:
+        vida_util_anios: { type: integer, minimum: 1 }
+        origen: { type: string, enum: [activo, categoria] }
+        valor_hoy:
+          description: En línea recta, por meses completos; null si falta un dato.
+          oneOf:
+            - { $ref: "#/components/schemas/Precio" }
+            - { type: "null" }
+        falta: { type: [string, "null"], enum: [fecha_compra, precio_compra, null] }
     Foto:
       type: object
       required: [id, creada_en, ancho, alto]
@@ -3501,6 +4232,189 @@ components:
       properties:
         foto_id: { type: string, format: uuid }
         archivo: { type: string, description: "Archivo de imagen (binario)." }
+    TipoMantenimiento: { type: string, enum: [mantenimiento, calibracion] }
+    ProgramarMantenimientoBody:
+      type: object
+      required: [activo_ids, tipo, cada_meses, proxima_fecha]
+      additionalProperties: false
+      properties:
+        activo_ids: { type: array, description: Entre 1 y 100 sin repetir., items: { type: string, format: uuid } }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, description: De 1 a 60. }
+        proxima_fecha: { type: string, format: date, description: "Puede ser pasada: queda vencido." }
+    RegistrarMantenimientoBody:
+      type: object
+      required: [id, activo_ids, tipo, fecha, realizado_por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: Lo genera el cliente. }
+        activo_ids: { type: array, description: Entre 1 y 100 sin repetir., items: { type: string, format: uuid } }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        fecha: { type: string, format: date, description: No puede ser futura. }
+        realizado_por: { type: string, minLength: 1, maxLength: 120 }
+        nota: { type: [string, "null"], maxLength: 500 }
+    SubirSoporteBody:
+      type: object
+      required: [archivo]
+      additionalProperties: false
+      properties:
+        archivo: { type: string, description: "PDF, JPG o PNG (binario)." }
+    Programados:
+      type: object
+      required: [programados]
+      additionalProperties: false
+      properties:
+        programados: { type: integer }
+    PlanMantenimiento:
+      type: object
+      required: [id, tipo, cada_meses, proxima_fecha, dias, ultima_fecha]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, minimum: 1 }
+        proxima_fecha: { type: string, format: date }
+        dias: { type: integer, description: Días que faltan; negativo si está vencido. }
+        ultima_fecha: { type: [string, "null"], format: date }
+    PlanConActivo:
+      type: object
+      required: [id, tipo, cada_meses, proxima_fecha, dias, ultima_fecha, activo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        cada_meses: { type: integer, minimum: 1 }
+        proxima_fecha: { type: string, format: date }
+        dias: { type: integer, description: Días que faltan; negativo si está vencido. }
+        ultima_fecha: { type: [string, "null"], format: date }
+        activo: { $ref: "#/components/schemas/Activo" }
+    VisitaMantenimiento:
+      type: object
+      required: [id, tipo, fecha, realizado_por, nota, activos, soporte, registrado_por]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoMantenimiento" }
+        fecha: { type: string, format: date }
+        realizado_por: { type: string }
+        nota: { type: [string, "null"] }
+        activos: { type: integer, description: A cuántos activos cubre. }
+        soporte:
+          type: [object, "null"]
+          required: [nombre, bytes]
+          additionalProperties: false
+          properties:
+            nombre: { type: string }
+            bytes: { type: integer }
+        registrado_por: { type: string }
+    VisitaRespuesta:
+      type: object
+      required: [visita]
+      additionalProperties: false
+      properties:
+        visita: { $ref: "#/components/schemas/VisitaMantenimiento" }
+    MantenimientosDeActivo:
+      type: object
+      required: [planes, visitas]
+      additionalProperties: false
+      properties:
+        planes: { type: array, items: { $ref: "#/components/schemas/PlanMantenimiento" } }
+        visitas: { type: array, items: { $ref: "#/components/schemas/VisitaMantenimiento" } }
+    Mantenimientos:
+      type: object
+      required: [planes, sin_programar]
+      additionalProperties: false
+      properties:
+        planes: { type: array, items: { $ref: "#/components/schemas/PlanConActivo" } }
+        sin_programar: { type: array, items: { $ref: "#/components/schemas/Activo" } }
+    CrearReporteBody:
+      type: object
+      required: [id, activo_id, descripcion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid, description: Lo genera el cliente. }
+        activo_id: { type: string, format: uuid }
+        descripcion: { type: string, minLength: 3, maxLength: 500 }
+    CerrarReporteBody:
+      type: object
+      required: [estado]
+      additionalProperties: false
+      properties:
+        estado: { type: string, enum: [resuelto, descartado] }
+        respuesta: { type: [string, "null"], maxLength: 500 }
+    Reporte:
+      type: object
+      required: [id, descripcion, canal, estado, respuesta, con_foto, creado_por, creado_en, atendido_por, atendido_en, activo]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        descripcion: { type: string }
+        canal: { type: string, enum: [web, whatsapp] }
+        estado: { type: string, enum: [abierto, resuelto, descartado] }
+        respuesta: { type: [string, "null"] }
+        con_foto: { type: boolean }
+        creado_por: { type: string }
+        creado_en: { type: string, format: date-time }
+        atendido_por: { type: [string, "null"] }
+        atendido_en: { type: [string, "null"], format: date-time }
+        activo:
+          type: object
+          required: [id, codigo, nombre, estado, ubicacion]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            codigo: { type: string }
+            nombre: { type: string }
+            estado: { $ref: "#/components/schemas/EstadoActivo" }
+            ubicacion: { type: string }
+    ReporteRespuesta:
+      type: object
+      required: [reporte]
+      additionalProperties: false
+      properties:
+        reporte: { $ref: "#/components/schemas/Reporte" }
+    ReportesDeActivo:
+      type: object
+      required: [reportes]
+      additionalProperties: false
+      properties:
+        reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
+    Reportes:
+      type: object
+      required: [abiertos, reportes]
+      additionalProperties: false
+      properties:
+        abiertos: { type: integer, description: Cuántos hay abiertos en total. }
+        reportes: { type: array, items: { $ref: "#/components/schemas/Reporte" } }
+    ConfiguracionCopias:
+      type: object
+      required: [frecuencia, conservar]
+      additionalProperties: false
+      properties:
+        frecuencia: { type: string, enum: [diaria, semanal, apagada] }
+        conservar: { type: integer, description: Cuántas automáticas se conservan (7 a 90). }
+    Copias:
+      type: object
+      required: [configuracion, guardada_aparte, atrasada, copias]
+      additionalProperties: false
+      properties:
+        configuracion: { $ref: "#/components/schemas/ConfiguracionCopias" }
+        guardada_aparte: { type: boolean, description: "Si se guardan en un proveedor distinto al de la base y las fotos." }
+        atrasada: { type: boolean, description: La última copia es más vieja de lo que pide la frecuencia. }
+        copias:
+          type: array
+          items: { $ref: "#/components/schemas/Copia" }
+    Copia:
+      type: object
+      required: [id, origen, creada_en, creada_por, bytes, activos]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        origen: { type: string, enum: [automatica, manual] }
+        creada_en: { type: string, format: date-time }
+        creada_por: { type: [string, "null"], description: Quién la hizo; null en las automáticas. }
+        bytes: { type: integer }
+        activos: { type: integer, description: "Activos que llevaba, incluidos los dados de baja." }
     Empresa:
       type: object
       required: [nombre, direccion, nit, telefono, correo, logo, completa]
@@ -3586,6 +4500,24 @@ components:
         id: { type: string, format: uuid }
         nombre: { type: string }
         ruta: { type: string, description: '"Sala › Box" o el nombre de la sala.' }
+    PorCompletar:
+      type: object
+      required: [conteos, activos]
+      additionalProperties: false
+      properties:
+        conteos:
+          type: object
+          required: [precio, fecha, serial, marca, foto]
+          additionalProperties: false
+          properties:
+            precio: { type: integer, minimum: 0 }
+            fecha: { type: integer, minimum: 0 }
+            serial: { type: integer, minimum: 0 }
+            marca: { type: integer, minimum: 0 }
+            foto: { type: integer, minimum: 0 }
+        activos:
+          type: array
+          items: { $ref: "#/components/schemas/Activo" }
     ListaActivos:
       type: object
       required: [activos, total, pagina, por_pagina]
@@ -3691,6 +4623,7 @@ components:
         modelo: { $ref: "#/components/schemas/TextoOpcional" }
         subtipo: { $ref: "#/components/schemas/TextoOpcional" }
         fecha_compra: { type: [string, "null"], format: date, description: No futura. }
+        vida_util_anios: { type: [integer, "null"], minimum: 1, description: Hasta 50. Solo admin; null vuelve a la de la categoría (spec 028). }
     Autor:
       type: object
       required: [id, nombre]
@@ -3840,6 +4773,81 @@ components:
         estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
         nota: { $ref: "#/components/schemas/NotaMotivo" }
         ocurrido_en: { type: [string, "null"], format: date-time, description: "Reloj del cliente, informativo." }
+    VerificarLoteBody:
+      type: object
+      required: [metodo, ubicacion_encontrada_id, verificaciones]
+      additionalProperties: false
+      properties:
+        metodo: { type: string, enum: [lista, escaneo], description: Cómo se contó. }
+        ubicacion_encontrada_id: { type: string, format: uuid, description: Lugar donde se está contando. }
+        ocurrido_en: { type: [string, "null"], format: date-time, description: "Reloj del cliente, informativo." }
+        verificaciones:
+          type: array
+          description: Entre 1 y 25, sin activos ni identificadores repetidos.
+          items:
+            type: object
+            required: [id, activo_id, estado_fisico]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid, description: Lo genera el cliente; reintentar con el mismo id no duplica. }
+              activo_id: { type: string, format: uuid }
+              ubicacion_encontrada_id: { type: string, format: uuid, description: Solo si se vio en otro lugar. }
+              estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
+              nota: { $ref: "#/components/schemas/NotaMotivo" }
+    ResultadosLote:
+      type: object
+      required: [resultados]
+      additionalProperties: false
+      properties:
+        resultados:
+          type: array
+          items:
+            type: object
+            required: [id, activo_id, resultado]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
+              activo_id: { type: string, format: uuid }
+              resultado: { type: string, enum: [guardada, ya_guardada, dado_de_baja, no_encontrado] }
+    ActivoDeLugar:
+      type: object
+      required: [id, codigo, nombre, subtipo, marca, modelo, serial, categoria, estado, foto_id, verificacion]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        nombre: { type: string }
+        subtipo: { type: [string, "null"] }
+        marca: { type: [string, "null"] }
+        modelo: { type: [string, "null"] }
+        serial: { type: [string, "null"] }
+        categoria: { $ref: "#/components/schemas/Categoria" }
+        estado: { $ref: "#/components/schemas/EstadoActivo" }
+        foto_id: { type: [string, "null"], format: uuid }
+        precio_compra: { $ref: "#/components/schemas/Precio" }
+        verificacion:
+          oneOf:
+            - { $ref: "#/components/schemas/VistoEnSesion" }
+            - { type: "null" }
+    VistoEnSesion:
+      type: object
+      required: [id, estado_fisico, nota, ubicacion_encontrada, recibido_en]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        estado_fisico: { $ref: "#/components/schemas/EstadoFisico" }
+        nota: { type: [string, "null"] }
+        ubicacion_encontrada: { $ref: "#/components/schemas/UbicacionRuta" }
+        recibido_en: { type: string, format: date-time }
+    LugarConteo:
+      type: object
+      required: [ubicacion, activos]
+      additionalProperties: false
+      properties:
+        ubicacion: { $ref: "#/components/schemas/UbicacionRuta" }
+        activos:
+          type: array
+          items: { $ref: "#/components/schemas/ActivoDeLugar" }
     ActivoConEstado:
       type: object
       required: [id, codigo, nombre, estado]
@@ -4125,6 +5133,17 @@ components:
               oneOf:
                 - { $ref: "#/components/schemas/RefSesion" }
                 - { type: "null" }
+        reportes_abiertos: { type: integer, minimum: 0, description: Solo admin. Reportes de daño sin atender. }
+        mantenimientos:
+          description: Solo admin. Planes vencidos y los de los próximos 30 días; null sin ninguno.
+          oneOf:
+            - type: object
+              required: [vencidos, proximos]
+              additionalProperties: false
+              properties:
+                vencidos: { type: integer, minimum: 0 }
+                proximos: { type: integer, minimum: 0 }
+            - { type: "null" }
         ultimo_informe:
           description: Solo admin. Tres cifras congeladas del último cierre de tipo conteo.
           oneOf:

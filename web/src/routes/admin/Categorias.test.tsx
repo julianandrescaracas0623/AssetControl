@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -54,7 +54,7 @@ describe('/admin/categorias', () => {
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Crear' }))
     expect(await fila('Equipo de laboratorio')).toBeTruthy()
 
-    fireEvent.click(within(await fila('CPU')).getByRole('button', { name: 'Renombrar CPU' }))
+    fireEvent.click(within(await fila('CPU')).getByRole('button', { name: 'Editar CPU' }))
     dialogo = await screen.findByRole('dialog')
     fireEvent.change(within(dialogo).getByLabelText('Nombre'), { target: { value: 'Computadores' } })
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
@@ -170,7 +170,7 @@ describe('/admin/categorias con muchas categorías (spec 015, T6)', () => {
 
   it('si una recarga reduce el total, la página se corrige a la última', async () => {
     const { catalogo } = abrir(crearCatalogo({ categorias: muchas(120) }), '/admin/categorias?pagina=5')
-    fireEvent.click(within(await fila('Categoría 101')).getByRole('button', { name: 'Renombrar Categoría 101' }))
+    fireEvent.click(within(await fila('Categoría 101')).getByRole('button', { name: 'Editar Categoría 101' }))
     const dialogo = await screen.findByRole('dialog')
     // Otra persona borró del catálogo mientras tanto: la recarga trae 50.
     catalogo.categorias.splice(30, 70)
@@ -234,7 +234,7 @@ describe('/admin/categorias con muchas categorías (spec 015, T6)', () => {
     const item = await screen.findByRole('listitem', { name: 'Categoría 001' })
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(25)
-    const boton = within(item).getByRole('button', { name: 'Renombrar Categoría 001' })
+    const boton = within(item).getByRole('button', { name: 'Editar Categoría 001' })
     // Spec 016, T9: selector de clase visual size-11 → size-control (48 px en el teléfono, D6).
     expect(boton.className).toContain('size-control')
     fireEvent.click(boton)
@@ -282,5 +282,35 @@ describe('/admin/categorias: ir al primer error (022-T2)', () => {
     fireEvent.click(crear)
     expect(await within(dialogo).findByText('Ya existe una categoría con ese nombre.')).toBeTruthy()
     await vigilar.enfocado(within(dialogo).getByLabelText('Nombre'))
+  })
+})
+
+describe('vida útil por categoría (spec 028)', () => {
+  const abrirDialogo = async () => {
+    const salida = abrir(crearCatalogo({ categorias: [{ id: 'c1', nombre: 'CPU', vida_util_anios: 5 }] }))
+    expect((await fila('CPU')).textContent).toContain('5 años')
+    fireEvent.click(screen.getByRole('button', { name: 'Editar CPU' }))
+    const dialogo = await screen.findByRole('dialog')
+    const vida = within(dialogo).getByLabelText<HTMLInputElement>('Vida útil en años (opcional)')
+    const guardar = () => fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }))
+    return { ...salida, dialogo, vida, guardar }
+  }
+
+  it('se cambia y se quita dejándola vacía', async () => {
+    const { catalogo, vida, guardar } = await abrirDialogo()
+    expect(vida.value).toBe('5')
+    fireEvent.change(vida, { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(catalogo.categorias[0].vida_util_anios).toBeNull())
+    expect((await fila('CPU')).textContent).toContain('—')
+  })
+
+  it.each(['0', '51', '2,5', 'x'])('«%s» no se envía y lo dice en el campo', async (valor) => {
+    const { catalogo, dialogo, vida, guardar } = await abrirDialogo()
+    fireEvent.change(vida, { target: { value: valor } })
+    guardar()
+    expect(await within(dialogo).findByText(/de 1 a 50/)).toBeTruthy()
+    expect(vida.getAttribute('aria-invalid')).toBe('true')
+    expect(catalogo.categorias[0].vida_util_anios).toBe(5)
   })
 })

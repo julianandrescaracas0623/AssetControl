@@ -21,6 +21,7 @@ from sqlalchemy import Select, case, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app.activos import depreciacion
 from app.activos.dominio import normalizar_codigo, parsear_precio
 from app.activos.models import Activo, ActivoEvento
 from app.catalogo.models import Categoria, Ubicacion
@@ -118,6 +119,9 @@ def vista(session: Session, activo: Activo, *, con_precio: bool) -> dict[str, ob
     }
     if con_precio:
         datos["precio_compra"] = str(activo.precio_compra)
+        # Spec 028: solo admin, como el precio del que sale.
+        datos["vida_util_anios"] = activo.vida_util_anios
+        datos["depreciacion"] = depreciacion.vista(activo, categoria, depreciacion.hoy_colombia())
     return datos
 
 
@@ -557,6 +561,8 @@ def _fila_lista(
     }
     if con_precio:
         datos["precio_compra"] = str(activo.precio_compra)
+        # Spec 028: «Editar» se abre desde la lista. El valor de hoy es solo de la ficha.
+        datos["vida_util_anios"] = activo.vida_util_anios
     return datos
 
 

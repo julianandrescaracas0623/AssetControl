@@ -58,9 +58,12 @@ from app.activos import models as activos_models  # noqa: F401 - registra activo
 from app.auth import models
 from app.catalogo import models as catalogo_models  # noqa: F401 - registra ubicacion y categoria
 from app.conteo import models as conteo_models  # noqa: F401 - registra las tablas del conteo
+from app.copias import models as copias_models  # noqa: F401 - registra las copias
 from app.empresa import models as empresa_models  # noqa: F401 - registra las tablas de 0014
 from app.fotos import models as fotos_models  # noqa: F401 - registra la tabla foto
+from app.mantenimientos import models as mantenimientos_models  # noqa: F401 - registra sus tablas
 from app.plataforma import models as plataforma_models  # noqa: F401 - tablas de 0017
+from app.reportes import models as reportes_models  # noqa: F401 - registra reporte
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = BACKEND_DIR / "alembic.ini"
@@ -128,6 +131,14 @@ TENANT_TABLES = frozenset(
         "sesion_empresa",
         "sesion_detalle",
         "recuperacion_contrasena",
+        # Spec 030 (0037): copias de seguridad.
+        "copia_config",
+        "copia_seguridad",
+        # Spec 031 (0038): mantenimientos y calibraciones.
+        "mantenimiento_plan",
+        "mantenimiento",
+        "mantenimiento_activo",
+        "reporte",
     }
 )
 
@@ -244,6 +255,48 @@ EXPECTED_POLICIES = {
         ISOLATION_EXPR,
         ISOLATION_EXPR,
     ),
+    ("copia_config", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("copia_seguridad", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento_plan", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("mantenimiento_activo", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
+    ("reporte", "tenant_isolation"): (
+        "PERMISSIVE",
+        "ALL",
+        "{app}",
+        ISOLATION_EXPR,
+        ISOLATION_EXPR,
+    ),
     ("foto", "tenant_isolation"): (
         "PERMISSIVE",
         "ALL",
@@ -347,6 +400,7 @@ ACTIVO_UPDATE = {
     "estado",
     "row_version",
     "actualizado_en",
+    "vida_util_anios",
 }
 EVENTO_INSERT = {
     "tenant_id",
@@ -444,7 +498,62 @@ VERIFICACION_INSERT = {
     "verificado_por",
     "ocurrido_en",
 }
+COPIA_CONFIG = {"frecuencia", "conservar", "actualizada_por"}
+COPIA_INSERT = {
+    "id",
+    "tenant_id",
+    "clave",
+    "origen",
+    "bytes",
+    "sha256",
+    "activos",
+    "creada_por",
+}
+
+PLAN_DATOS = {"cada_meses", "proxima_fecha", "actualizado_por"}
+PLAN_INSERT = {*PLAN_DATOS, "id", "tenant_id", "activo_id", "tipo"}
+PLAN_UPDATE = {*PLAN_DATOS, "actualizado_en", "retirado_en"}
+VISITA_INSERT = {"id", "tenant_id", "tipo", "fecha", "realizado_por", "nota", "creado_por"}
+VISITA_UPDATE = {
+    "soporte_clave",
+    "soporte_nombre",
+    "soporte_tipo",
+    "soporte_bytes",
+    "anulado_en",
+    "anulado_por",
+}
+VISITA_ACTIVO = {"tenant_id", "mantenimiento_id", "activo_id"}
+
+REPORTE_INSERT = {"id", "tenant_id", "activo_id", "descripcion", "canal", "creado_por"}
+REPORTE_UPDATE = {"estado", "respuesta", "atendido_por", "atendido_en", "foto_clave"}
+
 EXPECTED_APP_COLUMNS = {
+    "reporte": {
+        "SELECT": {*REPORTE_INSERT, *REPORTE_UPDATE, "creado_en"},
+        "INSERT": REPORTE_INSERT,
+        "UPDATE": REPORTE_UPDATE,
+    },
+    "mantenimiento_plan": {
+        "SELECT": PLAN_INSERT | PLAN_UPDATE,
+        "INSERT": PLAN_INSERT,
+        "UPDATE": PLAN_UPDATE,
+    },
+    "mantenimiento": {
+        "SELECT": {*VISITA_INSERT, *VISITA_UPDATE, "creado_en"},
+        "INSERT": VISITA_INSERT,
+        "UPDATE": VISITA_UPDATE,
+    },
+    "mantenimiento_activo": {"SELECT": VISITA_ACTIVO, "INSERT": VISITA_ACTIVO},
+    "copia_config": {
+        "SELECT": {*COPIA_CONFIG, "tenant_id", "actualizada_en"},
+        "INSERT": {*COPIA_CONFIG, "tenant_id"},
+        "UPDATE": {*COPIA_CONFIG, "actualizada_en"},
+    },
+    "copia_seguridad": {
+        "SELECT": {*COPIA_INSERT, "creada_en", "retirada_en"},
+        "INSERT": COPIA_INSERT,
+        "UPDATE": {"retirada_en"},
+    },
     # Spec 017, T3a (0018): SELECT por columna; la aplicación no lee desactivado_en ni
     # desactivado_por (quién y cuándo desactivó la empresa).
     "tenant": {"SELECT": {"id", "nombre", "creado_en", "activo"}},
@@ -517,15 +626,22 @@ EXPECTED_APP_COLUMNS = {
         "UPDATE": {"nombre", "nombre_clave", "activa"},
     },
     "categoria": {
-        "SELECT": {"id", "tenant_id", "nombre", "nombre_clave", "creado_en"},
-        "INSERT": {"tenant_id", "nombre", "nombre_clave"},
-        "UPDATE": {"nombre", "nombre_clave"},
+        "SELECT": {"id", "tenant_id", "nombre", "nombre_clave", "creado_en", "vida_util_anios"},
+        "INSERT": {"tenant_id", "nombre", "nombre_clave", "vida_util_anios"},
+        "UPDATE": {"nombre", "nombre_clave", "vida_util_anios"},
     },
     # Spec 004, T1 (0007): estado, row_version y fechas por DEFAULT. Spec 005, T1 (0008):
     # UPDATE por columna sin codigo, id, tenant_id, creado_por, creado_en ni atributos
     # (el código es inmutable); el historial es inmutable (sin UPDATE nunca).
     "activo": {
-        "SELECT": {*ACTIVO_INSERT, "estado", "row_version", "creado_en", "actualizado_en"},
+        "SELECT": {
+            *ACTIVO_INSERT,
+            "estado",
+            "row_version",
+            "creado_en",
+            "actualizado_en",
+            "vida_util_anios",  # Spec 028 (0036): se edita, no se envía en el alta.
+        },
         "INSERT": ACTIVO_INSERT,
         "UPDATE": ACTIVO_UPDATE,
     },
@@ -585,6 +701,12 @@ EXPECTED_APP_COLUMNS = {
 # Privilegios a nivel de tabla del rol de la aplicación (sin columnas).
 
 EXPECTED_APP_TABLE_PRIVILEGES = {
+    "reporte": {"SELECT"},
+    "mantenimiento_plan": {"SELECT"},
+    "mantenimiento": {"SELECT"},
+    "mantenimiento_activo": {"SELECT"},
+    "copia_config": {"SELECT"},
+    "copia_seguridad": {"SELECT"},
     "alembic_version": set(),
     "tenant": set(),
     "usuario": set(),
@@ -1042,6 +1164,12 @@ FUNCTION_CALLS = {
 }
 # GRANT de auth_owner (0003): tabla -> privilegio -> columnas; nada a nivel de tabla.
 EXPECTED_OWNER_COLUMNS = {
+    "reporte": {},
+    "mantenimiento_plan": {},
+    "mantenimiento": {},
+    "mantenimiento_activo": {},
+    "copia_config": {},
+    "copia_seguridad": {},
     "alembic_version": {},
     # SELECT solo de id y creado_en, y solo de la fila creada en su transacción (I2);
     # creado_en nunca en INSERT.

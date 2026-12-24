@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { type Activo, aPrecioCanonico, CLAVE_ACTIVOS, precioParaCampo } from '@/lib/activos'
 import { api, ErrorApi, type Esquemas, mensajeDeError, type Rol } from '@/lib/api/cliente'
+import { aAnios, ERROR_VIDA_UTIL } from '@/lib/depreciacion'
 import { useApiAutenticada } from '@/lib/sesion'
 
 // Cambios sobre un activo existente e historial (spec 005, T5–T7). Toda escritura va
@@ -109,7 +110,7 @@ export function useHistorial(id: string | undefined) {
 
 // --- Editar (T5) ------------------------------------------------------------------------
 
-export type CampoEdicion = 'nombre' | 'precio' | 'categoria' | 'serial' | 'marca' | 'modelo' | 'subtipo' | 'fecha'
+export type CampoEdicion = 'nombre' | 'precio' | 'categoria' | 'serial' | 'marca' | 'modelo' | 'subtipo' | 'fecha' | 'vida'
 export type CamposEdicion = Record<CampoEdicion, string>
 export type ErroresEdicion = Partial<Record<CampoEdicion, string>>
 
@@ -122,6 +123,7 @@ export const ETIQUETAS: Record<CampoEdicion, string> = {
   modelo: 'Modelo',
   subtipo: 'Subtipo',
   fecha: 'Fecha de compra',
+  vida: 'Vida útil',
 }
 const OPCIONALES = ['serial', 'marca', 'modelo', 'subtipo'] as const
 
@@ -144,6 +146,7 @@ export function camposDe(activo: Activo): CamposEdicion {
     modelo: activo.modelo ?? '',
     subtipo: activo.subtipo ?? '',
     fecha: activo.fecha_compra ?? '',
+    vida: activo.vida_util_anios ? String(activo.vida_util_anios) : '',
   }
 }
 
@@ -168,6 +171,9 @@ export function cuerpoDeEdicion(
   if (conPrecio && !campos.precio.trim()) e.precio = 'Escribe el precio'
   else if (conPrecio && !precio) e.precio = 'Escribe el precio en pesos, por ejemplo 389.900'
   if (campos.fecha && campos.fecha > new Date().toISOString().slice(0, 10)) e.fecha = 'La fecha no puede ser futura'
+  // Spec 028: la vida útil propia es solo del admin, como el precio.
+  const vida = conPrecio ? aAnios(campos.vida) : null
+  if (vida === undefined) e.vida = ERROR_VIDA_UTIL
   if (Object.keys(e).length > 0) return { errores: e }
 
   const cuerpo: Esquemas['EditarActivoBody'] = {}
@@ -181,6 +187,7 @@ export function cuerpoDeEdicion(
   }
   const fecha = campos.fecha || null
   if (fecha !== (base.fecha_compra ?? null)) cuerpo.fecha_compra = fecha
+  if (conPrecio && vida !== (base.vida_util_anios ?? null)) cuerpo.vida_util_anios = vida
   return { errores: e, cuerpo }
 }
 

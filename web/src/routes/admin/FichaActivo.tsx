@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Ellipsis, Lock, type LucideIcon, MapPin, Pencil, ReceiptText, Tag, Wrench } from 'lucide-react'
+import { Archive, ArchiveRestore, CalendarClock, Ellipsis, Lock, type LucideIcon, MapPin, Pencil, ReceiptText, Tag, TriangleAlert, Wrench } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
@@ -6,11 +6,14 @@ import { DarDeBaja, MoverActivo, Reactivar } from '@/components/app/AccionesActi
 import { EditarActivo } from '@/components/app/EditarActivo'
 import { EstadoActivoBadge } from '@/components/app/EstadoActivoBadge'
 import { FotoActivo } from '@/components/app/FotoActivo'
+import { ReportesDelActivo } from '@/components/app/Reportes'
+import { MantenimientosDelActivo } from '@/components/app/Mantenimientos'
 import { HistorialActivo } from '@/components/app/LineaDeTiempo'
 import { Aviso, Boton, Confirmar, EncabezadoPagina, Esqueleto, Estado, Insignia, ListaDatos, Menu, Panel } from '@/components/kit'
 import { type Activo, normalizarCodigo, useActivoPorCodigo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { etiquetaMotivo, useAlternarReparacion, useHistorial } from '@/lib/cambiosActivo'
+import { textoAnios } from '@/lib/depreciacion'
 import { formatCOP, NO_APLICA } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { rutaApp } from '@/lib/rutas'
@@ -208,6 +211,8 @@ function useMargenPegado(ref: RefObject<HTMLElement | null>, listo: boolean) {
   return pegado
 }
 
+const FALTA = { fecha_compra: 'Falta la fecha de compra', precio_compra: 'Falta el precio' } as const
+
 /** Sección del expediente: región nombrada por el encabezado, sin tarjeta propia. */
 function Seccion({
   titulo,
@@ -344,7 +349,7 @@ export default function FichaActivo() {
                 activo.precio_compra !== undefined && (
                   <p className="mt-3 flex items-center gap-1.5 text-etiqueta font-normal text-muted-foreground">
                     <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-                    El precio solo lo ven los administradores.
+                    {activo.depreciacion ? 'Solo lo ven los administradores. «Valor hoy» es una referencia, no la contabilidad.' : 'El precio solo lo ven los administradores.'}
                   </p>
                 )
               }
@@ -362,6 +367,18 @@ export default function FichaActivo() {
                     siVacio: '—',
                   },
                   { rotulo: 'Fecha de compra', valor: activo.fecha_compra ? fecha.format(new Date(`${activo.fecha_compra}T12:00:00`)) : '', siVacio: '—' },
+                  // Spec 028: solo con vida útil configurada (el servidor solo se la manda al admin).
+                  esAdmin &&
+                    activo.depreciacion && {
+                      rotulo: 'Valor hoy',
+                      valor: activo.depreciacion.valor_hoy ? formatCOP(activo.depreciacion.valor_hoy) : FALTA[activo.depreciacion.falta ?? 'fecha_compra'],
+                      tipo: activo.depreciacion.valor_hoy ? 'cifra' : 'texto',
+                    },
+                  esAdmin &&
+                    activo.depreciacion && {
+                      rotulo: 'Vida útil',
+                      valor: `${textoAnios(activo.depreciacion.vida_util_anios)} (${activo.depreciacion.origen === 'activo' ? 'propia' : 'de su categoría'})`,
+                    },
                   { rotulo: 'Registrado', valor: fecha.format(new Date(activo.creado_en)) },
                 ]}
               />
@@ -369,10 +386,18 @@ export default function FichaActivo() {
           </div>
           <aside
             ref={margenRef}
-            aria-label="Historial y ubicación"
+            aria-label="Daños, mantenimiento, historial y ubicación"
             className={cn('min-w-0 self-start border-t xl:border-t-0 xl:border-l', margenPegado && 'xl:sticky xl:top-18')}
           >
-            <Seccion titulo="Historial" className="p-4 md:p-5">
+            {/* Spec 032: cualquiera reporta; cerrar es del admin. */}
+            <Seccion titulo="Daños" icono={TriangleAlert} className="p-4 md:p-5">
+              <ReportesDelActivo activo={{ id: activo.id, nombre: activo.nombre }} puedeReportar={!deBaja} esAdmin={esAdmin} />
+            </Seccion>
+            {/* Spec 031: el contador lo consulta; programar y registrar es del admin. */}
+            <Seccion titulo="Mantenimiento" icono={CalendarClock} className="border-t p-4 md:p-5">
+              <MantenimientosDelActivo activo={{ id: activo.id, nombre: activo.nombre }} editable={esAdmin && !deBaja} />
+            </Seccion>
+            <Seccion titulo="Historial" className="border-t p-4 md:p-5">
               <HistorialActivo activoId={activo.id} />
             </Seccion>
             <Seccion titulo="Ubicación" icono={MapPin} className="border-t p-4 md:p-5">

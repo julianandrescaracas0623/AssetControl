@@ -71,18 +71,18 @@ export function MarcoCampo({ id, etiqueta, ayuda, error, ayudaFija = false, obli
 }
 
 /** Clases comunes de los controles de una línea. */
-const CONTROL = 'h-control bg-card px-3 text-base shadow-xs disabled:bg-muted md:text-sm'
+const CONTROL = 'h-control bg-card px-3 text-base disabled:bg-muted md:text-sm'
 
 /**
  * Campo protagonista: alto de acción en lugar de h-control (tailwind-merge no reconoce
  * las alturas de la densidad, así que no se ponen las dos) y letra de 24 px.
  */
-const GRANDE = 'h-accion bg-card px-3 text-center text-2xl tracking-widest shadow-xs disabled:bg-muted md:text-2xl'
+const GRANDE = 'h-accion bg-card px-3 text-center text-2xl tracking-widest disabled:bg-muted md:text-2xl'
 /**
  * Captura de escritorio (lector USB + búsqueda): mismo alto de acción, alineado a la
  * izquierda, sin tracking. El `grande` centrado es el código del sticker en el teléfono.
  */
-const CAPTURA = 'h-accion bg-card px-3 text-left text-base tracking-normal font-mono shadow-xs disabled:bg-muted md:text-base'
+const CAPTURA = 'h-accion bg-card px-3 text-left text-base tracking-normal font-mono disabled:bg-muted md:text-base'
 
 type InputNativo = Omit<ComponentProps<'input'>, 'id' | 'className' | 'children'>
 type TextareaNativo = Omit<ComponentProps<'textarea'>, 'id' | 'className' | 'children'>
@@ -191,7 +191,7 @@ export function Campo(props: CampoProps) {
           aria-describedby={describedBy}
           aria-invalid={error ? true : nativo['aria-invalid']}
           aria-required={obligatorio || nativo['aria-required']}
-          className="min-h-24 bg-card px-3 py-2.5 text-base shadow-xs disabled:bg-muted md:text-sm"
+          className="min-h-24 bg-card px-3 py-2.5 text-base disabled:bg-muted md:text-sm"
         />
       </MarcoCampo>
     )

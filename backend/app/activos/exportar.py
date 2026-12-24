@@ -34,12 +34,14 @@ compra vacías siguen como celda vacía. El informe congelado de la sesión
 
 import io
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activos import depreciacion
 from app.activos.models import Activo
 from app.activos.service import _ruta as _ruta_de_ubicacion
 from app.activos.valor import CERO, ESTADOS_QUE_CUENTAN
@@ -71,6 +73,17 @@ COLUMNAS = (
     "Fecha de compra",
     "Precio de compra",
     "Registrado el",
+)
+# Spec 028: al final y solo si algún activo exportado tiene vida útil; sin configurarla, el
+# archivo es el de siempre.
+COLUMNAS_DEPRECIACION = ("Vida útil (años)", "Valor hoy")
+PLANTILLA_DEPRECIACION = replace(
+    PLANTILLA,
+    ultima_columna_banda=PLANTILLA.ultima_columna_banda + 2,
+    ultima_columna_bloque=PLANTILLA.ultima_columna_bloque + 2,
+    columnas=(*PLANTILLA.columnas, est.Columnas(12, 12, 16), est.Columnas(13, 13, 20)),
+    estilos_cabecera=PLANTILLA.estilos_cabecera + ("cabecera_activos",) * 2,
+    estilos_datos=(*PLANTILLA.estilos_datos, "datos", "datos_cop"),
 )
 
 
@@ -149,31 +162,57 @@ def a_excel(
     # volvería a la base (2 o 3 consultas por activo) y la descarga vencería su plazo.
     catalogo = (list(session.scalars(select(Categoria))), list(session.scalars(select(Ubicacion))))
 
-    cabecera = PLANTILLA.fila_cabecera
+    categorias = {c.id: c for c in catalogo[0]}
+    vidas = [depreciacion.vida_util(a, categorias.get(a.categoria_id)) for a in activos]
+    con_depreciacion = any(vidas)
+    plantilla = PLANTILLA_DEPRECIACION if con_depreciacion else PLANTILLA
+    columnas = COLUMNAS + (COLUMNAS_DEPRECIACION if con_depreciacion else ())
+    hoy_vale: list[Decimal | None] = [
+        depreciacion.valor_hoy(a, categorias.get(a.categoria_id), hoy) for a in activos
+    ]
+
+    def extra(i: int) -> tuple:
+        return (vidas[i], hoy_vale[i]) if con_depreciacion else ()
+
+    cabecera = plantilla.fila_cabecera
     ultima_fila = cabecera + len(activos)
     # El área de impresión incluye la fila del total; el filtro, solo los activos.
-    est.preparar_hoja(hoja, PLANTILLA, ultima_fila + 1 if activos else ultima_fila)
-    est.dibujar_bloque(hoja, estilos, PLANTILLA, empresa, hoy)
+    est.preparar_hoja(hoja, plantilla, ultima_fila + 1 if activos else ultima_fila)
+    est.dibujar_bloque(hoja, estilos, plantilla, empresa, hoy)
     est.escribir_fila(
-        hoja, estilos, cabecera, list(zip(COLUMNAS, PLANTILLA.estilos_cabecera, strict=True))
+        hoja, estilos, cabecera, list(zip(columnas, plantilla.estilos_cabecera, strict=True))
     )
-    for fila, a in enumerate(activos, start=PLANTILLA.fila_datos):
+    for i, a in enumerate(activos):
         est.escribir_fila(
             hoja,
             estilos,
-            fila,
-            list(zip(_valores(session, a), PLANTILLA.estilos_datos, strict=True)),
-            PLANTILLA.alto_datos,
+            plantilla.fila_datos + i,
+            list(zip((*_valores(session, a), *extra(i)), plantilla.estilos_datos, strict=True)),
+            plantilla.alto_datos,
         )
     del catalogo
     if activos:
+        total, estilos_total = _fila_total(activos), ESTILOS_TOTAL
+        if con_depreciacion:
+            # Como «Valor total»: sin los dados de baja. Los que no se pueden calcular (sin
+            # fecha, precio o vida útil) salen vacíos y no suman.
+            suma = sum(
+                (
+                    v
+                    for a, v in zip(activos, hoy_vale, strict=True)
+                    if v is not None and a.estado in ESTADOS_QUE_CUENTAN
+                ),
+                CERO,
+            )
+            total = (*total, None, suma)
+            estilos_total = (*estilos_total, "total_fondo", "total_fondo_cop")
         est.escribir_fila(
             hoja,
             estilos,
             ultima_fila + 1,
-            list(zip(_fila_total(activos), ESTILOS_TOTAL, strict=True)),
+            list(zip(total, estilos_total, strict=True)),
             ALTO_TOTAL,
         )
-    hoja.autofilter(cabecera, 0, ultima_fila, len(COLUMNAS) - 1)
+    hoja.autofilter(cabecera, 0, ultima_fila, len(columnas) - 1)
     libro.close()
     return salida.getvalue()

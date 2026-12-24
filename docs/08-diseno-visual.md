@@ -59,7 +59,7 @@ Variables CSS de shadcn (`--background`, `--primary`, etc.) en un único archivo
 | Bordes y sombras | Tarjetas y tablas con borde de 1 px y `shadow-xs`; `shadow-lg` solo en sheet, diálogo y menú | Sin sombras de color |
 | Espaciado base | 4 px (escala Tailwind); bloques `gap-4` (16 px) por debajo de `md`, `gap-6` (24 px) desde `md`; márgenes de página 24–32 px desde `md` | Mucho blanco, nunca aire vacío sin propósito |
 | Ancho de contenido admin | Fluido con máximo **1320 px** (D2 de la spec 001b, 2026-11-13) | Tablas a ancho completo del área |
-| Objetivo táctil (densidad) | Control `--control-h` **48 px** y fila `--fila-h` 56 px en `/contar/**` y en `/app/**` por debajo de `md` (el mínimo de 44 px se cumple con margen); botón principal de conteo `--accion-h` 56 px y secundario 48 px | `/app/**` desde `md`: control 36 px y fila 44 px (`data-densidad="admin"`); el conteo conserva la densidad de pulgar también en computador (`data-densidad="conteo"`) (spec 016) |
+| Objetivo táctil (densidad) | Control `--control-h` **44 px** y fila `--fila-h` 52 px en `/contar/**` y en `/app/**` por debajo de `md` (el mínimo táctil es 44 px); botón principal de conteo `--accion-h` 48 px y secundario 44 px; con mouse y ≥ 1024 px, el conteo mide 36 y 40 px (spec 027) | `/app/**` desde `md`: control 36 px y fila 44 px (`data-densidad="admin"`); el conteo conserva la densidad de pulgar también en computador (`data-densidad="conteo"`) (spec 016) |
 | Separación entre objetivos | ≥ 8 px (`--separacion-objetivo`) | Evita toques erróneos |
 
 - **Foco de los botones** (spec 016, T10): contorno de 2 px en `--ring` con 2 px de separación transparente (`outline`, no el anillo de sombra de shadcn, que pintaba la separación de blanco sobre `--page`).
@@ -147,7 +147,7 @@ Copiar un componente de shadcn/ui no es "cero dependencias": muchos instalan paq
 
 | Componente | Responsabilidad |
 |---|---|
-| `Boton` | Variantes `principal`, `secundario` (contorno), `fuerte` (`--ink`), `fantasma` y `peligro`; `cargando` (deshabilita, `aria-busy`, «…ando»), ícono, tamaño `accion` (56 px) y ancho completo |
+| `Boton` | Variantes `principal`, `secundario` (contorno), `fuerte` (`--ink`), `fantasma` y `peligro`; `cargando` (deshabilita, `aria-busy`, «…ando»), ícono, tamaño `accion` (48 px; 40 px en computador) y ancho completo |
 | `Campo` | Etiqueta, ayuda, error y control (texto, selección, área); con `ayudaFija` la ayuda (p. ej. la política de contraseña) sigue a la vista junto al error (T10) |
 | `Panel` | Superficie blanca con borde y `shadow-xs`; título con ícono, `plegable` (con `montarCerrado`, spec 022) y `pieFijo` |
 | `EncabezadoPagina` | Título, descripción, migas y acciones de la página |
@@ -337,10 +337,11 @@ Mismo lenguaje visual que admin (tipografía, color, radios, íconos, badges), c
 - **Encabezado compacto** (blanco, borde inferior; spec 016, T10): retroceso a la izquierda (y atajo al inicio del conteo si «Volver» lleva a otra pantalla), con objetivos de 48 px; a su lado, en dos líneas alineadas a la izquierda, el título y debajo la sala junto a `NetworkStatus` (chip "En línea", "Enviando…", "No confirmado", una `Insignia` del kit). Sin menús en la esquina superior.
 - **Contenido**: tarjeta con borde, sin sombra; datos en filas rótulo/valor; badges de estado iguales a los de admin.
 - **Barra de acción fija abajo**: fondo `--background`, borde superior, respeta el área segura del teléfono; contiene la acción principal a ancho completo y, si hace falta, una secundaria `outline` encima. En el alta (`/contar/nuevo` y `/app/activos/nuevo` por debajo de `md`; spec 022, T8), la barra se vuelve invisible mientras el teclado está en pantalla, sin perder su lugar (7.3).
-- La barra es la `BarraAccion` del kit dentro de un `<footer>`: principal de 56 px y secundaria de 48 px (spec 016).
+- La barra es la `BarraAccion` del kit dentro de un `<footer>`: principal de 48 px y secundaria de 44 px (spec 027).
 - **Campo del código** («Escribir código»): 56 px de alto y 24 px de letra. La hoja «¿Dónde lo encontraste?» ofrece opciones de 48 px.
 - **Mensajes de pantalla completa** del conteo (p. ej. la sesión cerrada): panel tonal (fondo suave y borde de aviso o de error).
-- **Conteo de escritorio**: densidad de 48 px, cabecera de 72 px y la cola con pestañas subrayadas.
+- **Contar por lugar** (spec 027): en el teléfono, filas con foto, nombre, código y marca, y una sola acción «Guardar N vistos»; la foto abre la ficha en una hoja. En el computador, lugares a la izquierda, tarjetas al centro y ficha a la derecha.
+- **Conteo de escritorio**: densidad de 36 px, cabecera de 72 px y la cola con pestañas subrayadas.
 - **Alta en el teléfono**: paneles por bloque y «Más datos» plegable (7.3).
 - Sheets inferiores para elegir y confirmar; nada de diálogos centrados en móvil salvo `alert-dialog`.
 - **En computador** (desde `md`): columna centrada con ancho máximo de **480 px** (D5 de la spec 001b); mismo layout de una mano, verificado también a 1440 px.

@@ -50,7 +50,7 @@ export function useCrearCategoria() {
   const conToken = useApiAutenticada()
   const cliente = useQueryClient()
   return useMutation({
-    mutationFn: (nombre: string) => conToken((t) => api.crearCategoria(t, { nombre })),
+    mutationFn: (cuerpo: { nombre: string; vida_util_anios: number | null }) => conToken((t) => api.crearCategoria(t, cuerpo)),
     onSuccess: () => cliente.invalidateQueries({ queryKey: CLAVE_CATEGORIAS }),
   })
 }
@@ -59,9 +59,13 @@ export function useRenombrarCategoria() {
   const conToken = useApiAutenticada()
   const cliente = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, nombre }: { id: string; nombre: string }) =>
-      conToken((t) => api.renombrarCategoria(t, id, { nombre })),
-    onSuccess: () => cliente.invalidateQueries({ queryKey: CLAVE_CATEGORIAS }),
+    mutationFn: ({ id, ...cuerpo }: { id: string; nombre: string; vida_util_anios: number | null }) =>
+      conToken((t) => api.renombrarCategoria(t, id, cuerpo)),
+    onSuccess: () => {
+      // Spec 028: la vida útil cambia el «Valor hoy» de las fichas de esa categoría.
+      void cliente.invalidateQueries({ queryKey: ['activos'] })
+      return cliente.invalidateQueries({ queryKey: CLAVE_CATEGORIAS })
+    },
   })
 }
 

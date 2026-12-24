@@ -1137,6 +1137,7 @@ class SinCatalogo:
 def _activo(**cambios) -> SimpleNamespace:
     fila = {
         "codigo": "FIC-0001",
+        "vida_util_anios": None,
         "nombre": "Activo ficticio",
         "categoria_id": uuid.uuid4(),
         "ubicacion_id": uuid.uuid4(),

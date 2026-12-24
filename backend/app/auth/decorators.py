@@ -36,6 +36,7 @@ from flask import abort, g, request
 from sqlalchemy.orm import Session
 
 from app.auth import service
+from app.copias import visto as copias_visto
 from app.db import tenant_session
 from app.errors import error_response
 
@@ -76,6 +77,7 @@ def require_role(*roles: str) -> Callable[[Callable[..., Any]], Callable[..., An
                     return error_response(403, *PASSWORD_CHANGE_REQUIRED)
                 if user.rol not in allowed:
                     abort(403)
+                copias_visto(claims.tenant)
                 setattr(g, _USER_KEY, user)
                 setattr(g, _SESSION_KEY, session)
                 try:

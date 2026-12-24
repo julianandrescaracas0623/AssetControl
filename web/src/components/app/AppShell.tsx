@@ -278,7 +278,7 @@ function MenuUsuario() {
 }
 
 // Pantallas que ya muestran datos reales de la API: sin la banda de maqueta.
-const RUTAS_CON_DATOS_REALES = new Set(['usuarios', 'ubicaciones', 'categorias', 'sesiones', 'discrepancias', 'valor', 'empresa'].map((r) => rutaApp(r)))
+const RUTAS_CON_DATOS_REALES = new Set(['usuarios', 'ubicaciones', 'categorias', 'sesiones', 'discrepancias', 'valor', 'empresa', 'por-completar', 'copias', 'mantenimientos', 'reportes'].map((r) => rutaApp(r)))
 const conDatosReales = (ruta: string) =>
   ruta === RAIZ_APP ||
   RUTAS_CON_DATOS_REALES.has(ruta) ||

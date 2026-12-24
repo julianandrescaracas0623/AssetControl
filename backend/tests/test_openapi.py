@@ -61,17 +61,21 @@ from app.config import RateLimits
 from app.conteo import cierre as conteo_cierre
 from app.conteo import service as conteo_service
 from app.conteo import verificaciones as conteo_verificaciones
+from app.copias import service as copias_service
 from app.db import CounterRow, CounterUnavailableError
 from app.empresa import service as empresa_service
+from app.fotos import cupo
 from app.fotos import imagen as fotos_imagen
 from app.fotos import service as fotos_service
 from app.fotos.almacen import EXTENSION_KEY as ALMACEN_KEY
 from app.fotos.almacen import CarpetaLocal
 from app.invitaciones import routes as invitaciones_routes
+from app.mantenimientos import service as mantenimientos_service
 from app.plataforma.config import PlataformaConfig
 from app.plataforma.modulos.actividad import service as plataforma_actividad_service
 from app.plataforma.modulos.empresas import service as plataforma_empresas_service
 from app.plataforma.modulos.usuarios import service as plataforma_usuarios_service
+from app.reportes import service as reportes_service
 from app.usuarios import routes as usuarios_routes
 
 CONTRACT_FILE = Path(__file__).resolve().parent.parent / "openapi.yaml"
@@ -360,9 +364,9 @@ def check(method: str, path: str, response) -> dict | None:
         return None
     if "application/json" not in content:
         # Respuesta binaria (spec 009): el tipo declarado y un cuerpo no vacío.
-        (mime,) = content
-        assert content[mime]["schema"] == {"type": "string", "format": "binary"}
-        assert response.mimetype == mime, (method, path, response.mimetype)
+        assert response.mimetype in content, (method, path, response.mimetype)
+        for tipo in content.values():
+            assert tipo["schema"] == {"type": "string", "format": "binary"}
         assert response.data, f"{method.upper()} {path} {status}: archivo vacío"
         return None
     assert response.mimetype == "application/json"
@@ -753,6 +757,8 @@ def test_categorias_responses(client):
     patch(categoria["id"], {"nombre": f"{nombre} renombrada"})
     patch(categoria["id"], {"nombre": otra["nombre"]})
     patch(categoria["id"], {})
+    patch(categoria["id"], {"nombre": nombre, "vida_util_anios": 10})
+    patch(categoria["id"], {"nombre": nombre, "vida_util_anios": 51})
     patch(categoria["id"], {"nombre": "X"}, headers={})
     patch(categoria["id"], {"nombre": "X"}, headers=contador)
     patch(uuid.uuid4(), {"nombre": "X"})
@@ -952,6 +958,11 @@ def test_activos_responses(client, contrato_db, monkeypatch):
     assert check("get", "/activos", filtrada)["total"] >= 1
 
     # Spec 015, T4: exportar la lista (solo admin; tope de filas).
+    completar = "/activos/por-completar"
+    for falta, headers in (("precio", admin), ("otro", admin), ("precio", contador), ("foto", {})):
+        respuesta = client.get(completar, query_string={"falta": falta}, headers=headers)
+        check("get", completar, respuesta)
+
     exportar = "/activos/exportar"
     for params, headers in (
         ({"q": "contrato"}, admin),
@@ -1064,6 +1075,41 @@ def test_sesiones_responses(client, contrato_db):
         "post",
         "/sesiones/{id}/verificaciones",
         client.post(ver, data="x" * (AUTH_MAX_BODY_BYTES + 1), headers=admin),
+    )
+
+    # Spec 027: contar por lugar.
+    def lote(body, headers=contador):
+        plantilla = "/sesiones/{id}/verificaciones/lote"
+        return check("post", plantilla, client.post(f"{ver}/lote", json=body, headers=headers))
+
+    cuerpo_l = {
+        "metodo": "lista",
+        "ubicacion_encontrada_id": sala_id,
+        "verificaciones": [
+            {"id": str(uuid.uuid4()), "activo_id": id_activo, "estado_fisico": "ok"}
+            for id_activo in (a1, baja, str(uuid.uuid4()))
+        ],
+    }
+    lote(cuerpo_l)
+    lote(cuerpo_l, headers=admin)
+    lote({**cuerpo_l, "metodo": "otro"})
+    lote(cuerpo_l, headers={})
+    lote({**cuerpo_l, "ubicacion_encontrada_id": str(uuid.uuid4())})
+    check(
+        "post",
+        "/sesiones/{id}/verificaciones/lote",
+        client.post(f"{ver}/lote", data="x" * (AUTH_MAX_BODY_BYTES + 1), headers=admin),
+    )
+    for headers in (admin, contador, {}):
+        check(
+            "get",
+            "/sesiones/{id}/lugares/{ubicacion_id}",
+            client.get(f"{ruta}/lugares/{sala_id}", headers=headers),
+        )
+    check(
+        "get",
+        "/sesiones/{id}/lugares/{ubicacion_id}",
+        client.get(f"{ruta}/lugares/{uuid.uuid4()}", headers=admin),
     )
 
     # Spec 007: discrepancias y pendientes.
@@ -1195,6 +1241,9 @@ def test_sesiones_responses(client, contrato_db):
         check("get", plantilla, client.get(f"/sesiones/{otra}/informe/{formato}", headers=admin))
     cerrada = verificar({**cuerpo_v, "id": str(uuid.uuid4())})
     assert cerrada["error"]["code"] == "sesion_cerrada"
+    nuevo = {**cuerpo_l["verificaciones"][0], "id": str(uuid.uuid4())}
+    tarde = lote({**cuerpo_l, "verificaciones": [nuevo]})
+    assert tarde["error"]["code"] == "sesion_cerrada"
 
 
 def _jpeg() -> bytes:
@@ -1462,6 +1511,249 @@ def test_plataforma_responses(client, contrato_db):
         logout_path,
         client.post(logout_path, data=big, content_type="text/plain", headers=CSRF),
     )
+
+
+def test_reportes_responses(client, contrato_app, monkeypatch, tmp_path):
+    """Spec 032: reportes de daño."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    admin, contador = bearer(ADMIN_A, TENANT_A), bearer(CONTADOR_A, TENANT_A)
+    monkeypatch.setitem(contrato_app.extensions, ALMACEN_KEY, CarpetaLocal(tmp_path))
+    raiz, uno, foto = "/reportes", "/reportes/{id}", "/reportes/{id}/foto"
+    ficha = "/reportes/activos/{id}"
+
+    def crear(ruta: str, clave: str, **cuerpo) -> dict:
+        return client.post(ruta, json=cuerpo, headers=admin).get_json()[clave]
+
+    sede = crear("/ubicaciones", "ubicacion", nombre="Sede reportes", tipo="sede")
+    sala = crear("/ubicaciones", "ubicacion", nombre="Sala", tipo="sala", padre_id=sede["id"])
+    categoria = crear("/categorias", "categoria", nombre="Reportables")
+    vigente, baja = (
+        crear(
+            "/activos",
+            "activo",
+            id=str(uuid.uuid4()),
+            codigo=codigo,
+            nombre="Compresor",
+            precio_compra="10.00",
+            categoria_id=categoria["id"],
+            ubicacion_id=sala["id"],
+        )
+        for codigo in ("REP-1", "REP-2")
+    )
+    dado = client.post(
+        f"/activos/{baja['id']}/baja",
+        json={"motivo": "perdido"},
+        headers={**admin, "If-Match": '"1"'},
+    )
+    assert dado.status_code == 200
+    bueno = {"id": str(uuid.uuid4()), "activo_id": vigente["id"], "descripcion": "No enciende"}
+    otro = {**bueno, "id": str(uuid.uuid4())}
+    for cuerpo, headers in (
+        (bueno, contador),
+        (bueno, contador),
+        (bueno, {}),
+        ({}, admin),
+        ({**otro, "activo_id": str(uuid.uuid4())}, admin),
+        ({**otro, "activo_id": baja["id"]}, admin),
+        ({**otro, "descripcion": "x" * 5000}, admin),
+    ):
+        check("post", raiz, client.post(raiz, json=cuerpo, headers=headers))
+    for consulta, headers in (
+        ("abiertos", admin),
+        ("x", admin),
+        ("abiertos", contador),
+        ("abiertos", {}),
+    ):
+        check("get", raiz, client.get(f"{raiz}?estado={consulta}", headers=headers))
+    for id_, headers in ((vigente["id"], contador), (vigente["id"], {}), (uuid.uuid4(), admin)):
+        check("get", ficha, client.get(f"{raiz}/activos/{id_}", headers=headers))
+    check("get", "/inicio", client.get("/inicio", headers=admin))
+
+    lienzo = BytesIO()
+    Image.new("RGB", (20, 20)).save(lienzo, "PNG")
+    png = lienzo.getvalue()
+    camino = f"{raiz}/{bueno['id']}"
+
+    def subir(datos=png, camino=camino, headers=admin):
+        form = {} if datos is None else {"archivo": (BytesIO(datos), "foto.png")}
+        return client.put(
+            f"{camino}/foto", data=form, headers=headers, content_type="multipart/form-data"
+        )
+
+    check("get", foto, client.get(f"{camino}/foto", headers=admin))  # 404
+    for respuesta in (
+        subir(),
+        subir(headers={}),
+        subir(None),
+        subir(camino=f"{raiz}/{uuid.uuid4()}"),
+        subir(b"GIF89a"),
+        subir(_jpeg()[:200]),  # 422
+        subir(b"0" * (fotos_imagen.MAX_BYTES + 1)),
+    ):
+        check("put", foto, respuesta)
+    client.post(raiz, json=otro, headers=admin)
+    check("put", foto, subir(camino=f"{raiz}/{otro['id']}", headers=contador))  # 403
+    with monkeypatch.context() as mp:
+        mp.setattr(cupo, "SUBIDAS", cupo.VentanaDeSubidas(0, 1))
+        check("put", foto, subir())  # 429
+    for headers in (admin, {}):
+        check("get", foto, client.get(f"{camino}/foto", headers=headers))
+    with monkeypatch.context() as mp:
+        mp.setitem(contrato_app.extensions, ALMACEN_KEY, None)
+        check("put", foto, subir())
+        check("get", foto, client.get(f"{camino}/foto", headers=admin))
+    cierre = {"estado": "resuelto", "respuesta": "Listo"}
+    for cuerpo, headers in (
+        (cierre, contador),
+        (cierre, {}),
+        ({}, admin),
+        ({**cierre, "respuesta": "x" * 5000}, admin),
+        (cierre, admin),
+        (cierre, admin),
+    ):
+        check("patch", uno, client.patch(camino, json=cuerpo, headers=headers))
+    check("patch", uno, client.patch(f"{raiz}/{uuid.uuid4()}", json=cierre, headers=admin))
+    check("put", foto, subir())  # 409
+
+
+def test_mantenimientos_responses(client, contrato_app, monkeypatch, tmp_path):
+    """Spec 031: planes, visitas y soportes."""
+    from io import BytesIO
+
+    admin, contador = bearer(ADMIN_A, TENANT_A), bearer(CONTADOR_A, TENANT_A)
+    monkeypatch.setitem(contrato_app.extensions, ALMACEN_KEY, CarpetaLocal(tmp_path))
+    raiz, planes = "/mantenimientos", "/mantenimientos/planes"
+    una, plan_ruta = "/mantenimientos/{id}", "/mantenimientos/planes/{id}"
+    soporte, ficha = "/mantenimientos/{id}/soporte", "/mantenimientos/activos/{id}"
+    sala = client.post(
+        "/ubicaciones", json={"nombre": "Sala mantenimientos", "tipo": "sede"}, headers=admin
+    ).get_json()["ubicacion"]["id"]
+    sala = client.post(
+        "/ubicaciones",
+        json={"nombre": "Sala mantenimientos", "tipo": "sala", "padre_id": sala},
+        headers=admin,
+    ).get_json()["ubicacion"]["id"]
+    categoria = client.post(
+        "/categorias", json={"nombre": "Mantenibles"}, headers=admin
+    ).get_json()["categoria"]["id"]
+
+    def activo(codigo: str) -> dict:
+        cuerpo = {
+            "id": str(uuid.uuid4()),
+            "codigo": codigo,
+            "nombre": "Autoclave",
+            "precio_compra": "10.00",
+            "categoria_id": categoria,
+            "ubicacion_id": sala,
+        }
+        return client.post("/activos", json=cuerpo, headers=admin).get_json()["activo"]
+
+    vigente, baja = activo("MANT-1"), activo("MANT-2")
+    dado = client.post(
+        f"/activos/{baja['id']}/baja",
+        json={"motivo": "perdido"},
+        headers={**admin, "If-Match": '"1"'},
+    )
+    assert dado.status_code == 200
+    plan = {
+        "activo_ids": [vigente["id"]],
+        "tipo": "calibracion",
+        "cada_meses": 6,
+        "proxima_fecha": "2026-01-15",
+    }
+    visita = {
+        "id": str(uuid.uuid4()),
+        "activo_ids": [vigente["id"]],
+        "tipo": "calibracion",
+        "fecha": "2026-01-10",
+        "realizado_por": "Metrología SAS",
+    }
+    grande = b"{" + b" " * 20000 + b"}"
+    for ruta, bueno in ((planes, plan), (raiz, visita)):
+        for headers in (admin, contador, {}):
+            check("post", ruta, client.post(ruta, json=bueno, headers=headers))
+        check("post", ruta, client.post(ruta, json=bueno, headers=admin))  # la visita: 200
+        check("post", ruta, client.post(ruta, json={}, headers=admin))
+        for malos in ([str(uuid.uuid4())], [baja["id"]]):
+            cuerpo = {**bueno, "activo_ids": malos}
+            if "id" in cuerpo:
+                cuerpo["id"] = str(uuid.uuid4())
+            check("post", ruta, client.post(ruta, json=cuerpo, headers=admin))
+        check(
+            "post",
+            ruta,
+            client.post(ruta, data=grande, content_type="application/json", headers=admin),
+        )
+    for headers in (admin, contador, {}):
+        check("get", raiz, client.get(raiz, headers=headers))
+    for headers in (admin, {}):
+        check("get", ficha, client.get(f"{raiz}/activos/{vigente['id']}", headers=headers))
+    check("get", ficha, client.get(f"{raiz}/activos/{uuid.uuid4()}", headers=admin))
+    check("get", "/inicio", client.get("/inicio", headers=admin))
+
+    def subir(datos=b"%PDF-1.7", id_=visita["id"], headers=admin):
+        form = {} if datos is None else {"archivo": (BytesIO(datos), "certificado.pdf")}
+        return client.put(
+            f"{raiz}/{id_}/soporte",
+            data=form,
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+
+    check("get", soporte, client.get(f"{raiz}/{visita['id']}/soporte", headers=admin))  # 404
+    for respuesta in (
+        subir(),
+        subir(headers=contador),
+        subir(headers={}),
+        subir(None),
+        subir(id_=uuid.uuid4()),
+        subir(b"GIF89a"),
+        subir(b"%PDF-" + b"0" * mantenimientos_service.SOPORTE_MAX_BYTES),
+    ):
+        check("put", soporte, respuesta)
+    with monkeypatch.context() as mp:
+        mp.setattr(cupo, "SUBIDAS", cupo.VentanaDeSubidas(0, 1))
+        check("put", soporte, subir())  # 429
+    for headers in (admin, {}):
+        check("get", soporte, client.get(f"{raiz}/{visita['id']}/soporte", headers=headers))
+    monkeypatch.setitem(contrato_app.extensions, ALMACEN_KEY, None)
+    check("put", soporte, subir())
+    check("get", soporte, client.get(f"{raiz}/{visita['id']}/soporte", headers=admin))
+
+    plan_id = client.get(raiz, headers=admin).get_json()["planes"][0]["id"]
+    for ruta, camino in ((plan_ruta, f"{planes}/{plan_id}"), (una, f"{raiz}/{visita['id']}")):
+        for headers in (contador, {}, admin, admin):
+            check("delete", ruta, client.delete(camino, headers=headers))
+
+
+def test_copias_responses(client, contrato_app, monkeypatch, tmp_path):
+    """Spec 030: copias de seguridad (solo admin)."""
+    admin, contador = bearer(ADMIN_A, TENANT_A), bearer(CONTADOR_A, TENANT_A)
+    destino = copias_service.Destino(CarpetaLocal(tmp_path), aparte=False)
+    monkeypatch.setitem(contrato_app.extensions, copias_service.EXTENSION_KEY, destino)
+    lista, ruta_config, ruta = "/copias", "/copias/configuracion", "/copias/{id}/archivo"
+    buena = {"frecuencia": "diaria", "conservar": 30}
+    for headers in (admin, contador, {}):
+        check("post", lista, client.post(lista, headers=headers))
+        check("get", lista, client.get(lista, headers=headers))
+        check("put", ruta_config, client.put(ruta_config, json=buena, headers=headers))
+    check("put", ruta_config, client.put(ruta_config, json={}, headers=admin))
+    id_ = client.get(lista, headers=admin).get_json()["copias"][0]["id"]
+    for headers in (admin, contador, {}):
+        check("get", ruta, client.get(f"/copias/{id_}/archivo", headers=headers))
+    check("get", ruta, client.get(f"/copias/{uuid.uuid4()}/archivo", headers=admin))
+    with monkeypatch.context() as mp:
+        mp.setattr(copias_service, "crear", lambda *_: False)
+        check("post", lista, client.post(lista, headers=admin))  # 409 copia_en_curso
+    monkeypatch.delitem(contrato_app.extensions, copias_service.EXTENSION_KEY)
+    check("get", lista, client.get(lista, headers=admin))
+    check("post", lista, client.post(lista, headers=admin))
+    check("get", ruta, client.get(f"/copias/{id_}/archivo", headers=admin))
+    monkeypatch.setitem(contrato_app.extensions, copias_service.EXTENSION_KEY, None)
+    check("put", ruta_config, client.put(ruta_config, json=buena, headers=admin))
 
 
 def test_plataforma_empresas_responses(client, contrato_db, monkeypatch):
@@ -2036,6 +2328,10 @@ def backend_error_codes() -> set[str]:
     codes |= {error.code for error in conteo_cierre.ERRORES}
     codes |= {error.code for error in fotos_service.ERRORES}
     codes |= {error.code for error in empresa_service.ERRORES}
+    codes |= {code for _, code, _ in copias_service.ERRORES}
+    codes |= {code for _, code, _ in mantenimientos_service.ERRORES}
+    codes |= {code for _, code, _ in reportes_service.ERRORES}
+    codes.add(cupo.SubidasExcedidas.code)
     codes |= {error.code for error in plataforma_empresas_service.ERRORES}
     codes |= {error.code for error in plataforma_usuarios_service.ERRORES}
     codes |= {error.code for error in plataforma_actividad_service.ERRORES}

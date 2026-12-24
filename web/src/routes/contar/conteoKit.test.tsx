@@ -160,7 +160,6 @@ describe('diseño del conteo con el kit (T5)', () => {
   const principal = () => barra()?.querySelector('[data-variante=principal]') as HTMLElement | null
 
   it.each([
-    ['/contar', /Escanear/],
     ['/contar/pendientes', /Escanear/],
     ['/contar/activo/000215', /Confirmar/],
     ['/contar/escribir', /Buscar/],
@@ -174,6 +173,16 @@ describe('diseño del conteo con el kit (T5)', () => {
     expect(principal()!.parentElement?.className).toContain('h-accion')
     expect(barra()!.querySelector('[class*="min-h-14"]')).toBeNull()
     expect(barra()!.tagName).toBe('FOOTER')
+  })
+
+  it('/contar: la acción principal es el lugar que sigue y escanear va sin relleno (spec 027)', async () => {
+    abrir('/contar')
+    const siguiente = await screen.findByRole('link', { name: /Empieza a contar/ })
+    expect(siguiente.getAttribute('href')).toBe(`/contar/lugar/${ADMINISTRACION}`)
+    expect(siguiente.textContent).toContain('Falta 1 de 1')
+    const escanear = within(barra()!).getByRole('link', { name: 'Contar escaneando' })
+    expect(escanear.getAttribute('data-variante')).toBe('secundario')
+    expect(escanear.parentElement?.className).toContain('h-accion')
   })
 
   it('Inicio: avance con la barra del kit y «Activos hoy» como cifra del kit', async () => {

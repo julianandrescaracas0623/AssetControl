@@ -65,7 +65,7 @@ Ningún mensaje de este módulo incluye la URL de la base ni credenciales.
 
 import logging
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -1538,3 +1538,39 @@ def plataforma_actualizar_empresa(
     if type(cambiado) is not bool:
         raise RuntimeError("Resultado inesperado de plataforma_actualizar_empresa.")
     return cambiado
+
+
+# --- Copias de seguridad (spec 030) -----------------------------------------------------
+
+_COLUMNAS_LEGIBLES = text(
+    "select string_agg(quote_ident(attname), ', ' order by attnum) from pg_attribute "
+    "where attrelid = cast(:tabla as regclass) and attnum > 0 and not attisdropped "
+    "and has_column_privilege(attrelid, attnum, 'SELECT')"
+)
+
+
+def leer_tablas(tenant_id: uuid.UUID, tablas: Sequence[str]) -> dict[str, str]:
+    """Las filas de una empresa en cada tabla, como el arreglo JSON que arma PostgreSQL.
+
+    Conexión propia, de solo lectura y en ``REPEATABLE READ``: todas las tablas salen de la
+    misma foto de la base aunque alguien esté escribiendo. Se leen **solo las columnas que el
+    rol de la aplicación puede leer**: los hashes de contraseñas y enlaces quedan fuera por
+    permisos, no por una lista. RLS sigue siendo la barrera entre empresas. ``tablas`` es una
+    constante del código, nunca de una petición.
+    """
+    tenant = _normalize_tenant(tenant_id)
+    engine = _get_database().engine.execution_options(
+        isolation_level="REPEATABLE READ", postgresql_readonly=True
+    )
+    filas = {}
+    with engine.begin() as connection:
+        connection.execute(_SET_TENANT, {"tenant_id": str(tenant)})
+        for tabla in tablas:
+            columnas = connection.scalar(_COLUMNAS_LEGIBLES, {"tabla": f"public.{tabla}"})
+            filas[tabla] = connection.scalar(
+                text(
+                    "select coalesce(json_agg(row_to_json(t)), '[]')::text "  # noqa: S608
+                    f"from (select {columnas} from public.{tabla} order by 1) t"
+                )
+            )
+    return filas

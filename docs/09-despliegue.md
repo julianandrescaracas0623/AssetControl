@@ -105,6 +105,7 @@ Los dos usan `ENVIRONMENT=production`, `ALMACEN=s3`, `TRUSTED_PROXY_HOPS=1` y la
 | `ALMACEN` | `s3` (spec 012). Sin esta variable la app arranca con las **fotos desactivadas** (responden `503`) y lo avisa en el registro; `carpeta` no se admite en producción (el contenedor no guarda archivos). |
 | `S3_ENDPOINT_URL`, `S3_REGION`, `S3_BUCKET` | Los de la sección 3, paso 4 (`S3_BUCKET=fotos`). |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Las llaves S3 de Supabase, como **secretos** de la plataforma. Si falta alguna con `ALMACEN=s3`, la app no arranca y dice cuál. |
+| `COPIAS_S3_ENDPOINT_URL`, `COPIAS_S3_REGION`, `COPIAS_S3_BUCKET`, `COPIAS_S3_ACCESS_KEY_ID`, `COPIAS_S3_SECRET_ACCESS_KEY` | Opcionales (spec 030): otro proveedor S3 para las copias de seguridad. Van las cinco o ninguna; a medias, la app no arranca. Sin ellas, las copias se guardan en el bucket de las fotos. |
 | `CORREO_MODO` | `smtp` (spec 014). Sin esta variable la app arranca con la **recuperación de contraseña desactivada** y lo avisa una vez en el registro: `/auth/recuperar` responde el mismo `202` sin tocar la base ni enviar nada. `carpeta` no se admite en producción (la app se niega a arrancar). |
 | `CORREO_REMITENTE` | Obligatoria con `smtp`: `Nombre <correo@dominio>` o `correo@dominio`, de un dominio verificado en el proveedor (SPF y DKIM). |
 | `SMTP_HOST` | Obligatoria con `smtp`: el servidor del proveedor. |
@@ -242,7 +243,7 @@ Como «pruebas» se despliega automáticamente en cada push a `develop` (P10, de
 
 **Ensayado en local el 2026-11-30** (spec 018, T9) con PostgreSQL 17.11, en una base preparada como Supabase (igual que el trabajo `c8` de la CI: migrador `postgres` sin superusuario y con `BYPASSRLS`, conexión con `sslmode=require`) y con los comandos de esta sección tal cual, cambiando solo host, puerto, base y contraseñas. Tres restauraciones encadenadas a partir de la base local de desarrollo (la última con el script de comprobación final): filas, huellas, totales congelados, secuencias, RLS y permisos idénticos en las 24 tablas. **Falta repetirlo en Supabase** (8.4).
 
-**Qué entra en el respaldo:** solo los **datos** del esquema `public` (24 tablas y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
+**Qué entra en el respaldo:** solo los **datos** del esquema `public` (30 tablas desde `0039_reportes` y `alembic_version`). El esquema (tablas, funciones de `acceso`, políticas RLS, disparadores y permisos) no va en el respaldo: lo recrean las migraciones (sección 4); `acceso` no tiene tablas. `--schema=public` deja fuera los esquemas propios de Supabase (`auth`, `storage`, `extensions`, …). Las fotos y los logos tampoco entran (8.5).
 
 **Qué hace falta:** Docker Desktop. Los comandos usan la imagen `postgres:17` para `pg_dump`, `pg_restore` y `psql`; no hay que instalar las herramientas cliente. Su versión mayor debe ser igual o mayor que la de Supabase (la comprobación la muestra en `version_postgres`); si Supabase usa una más nueva, cambia `postgres:17` por esa.
 
@@ -398,6 +399,26 @@ $faltan
 ```
 
 `sin archivo` debe ser `0`; si no, la lista muestra las claves sin archivo. Ensayado en local contra el almacén en carpeta (`backend/.almacen`): 4 claves, 0 sin archivo; contra una carpeta equivocada, 4 sin archivo. La descarga del bucket desde Supabase no se ensayó.
+
+Los **soportes de mantenimiento** (spec 031) están en el mismo bucket, en `<tenant>/soportes/`, y tampoco van en el respaldo de la base. Si el bucket limita los tipos de archivo, permite `application/pdf`, `image/jpeg` e `image/png`.
+
+### 8.6 Copias automáticas de la aplicación (spec 030)
+
+Además del respaldo de 8.1, la aplicación guarda sola una copia diaria de cada empresa. El admin las ve, las descarga y las configura en *Ajustes › Copias de seguridad*.
+
+- **Dónde quedan:** en el bucket de las fotos, en `<tenant>/copias/`. Eso no protege de perder la cuenta de Supabase. Para guardarlas en otro proveedor (Cloudflare R2, Backblaze B2, AWS S3), crea un bucket **privado** y define las cinco `COPIAS_S3_*` como secretos de la plataforma. Las copias hechas antes del cambio se quedan en el bucket anterior y la pantalla ya no las puede descargar: baja la última antes de cambiar.
+- **Si el bucket limita los tipos de archivo,** permite `application/zip`.
+- **Si falla:** el registro dice `Falló la copia automática` con el tipo del error, se reintenta cada 10 minutos y la pantalla avisa cuando pasa más de un día de atraso.
+
+**Restaurar** en un proyecto nuevo y vacío:
+
+1. Prepara los roles y migra a **la versión de la copia**, no a `head`. La versión está en `revision`, dentro de `manifiesto.json`: `uv run alembic upgrade <revision>`.
+2. Con la `MIGRATION_DATABASE_URL` del proyecto nuevo solo en esa ventana: `uv run flask --app app restaurar-copia <archivo.zip>`. Es todo o nada y se niega si la base ya tiene empresas.
+3. `uv run alembic upgrade head`, si la copia era de una versión anterior.
+4. Copia el bucket de las fotos (8.5): la copia solo trae sus claves.
+5. Cada persona entra con «Olvidé mi contraseña». Las cuentas de la consola de plataforma no van en la copia: créalas con `crear-desarrollador`.
+
+Ensayado en las pruebas automáticas contra PostgreSQL local. **Falta ensayarlo en Supabase.**
 
 ## 9. Rotación de secretos
 
