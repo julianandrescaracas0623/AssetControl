@@ -30,6 +30,8 @@ type CampoBase = {
   obligatorio?: boolean
   /** Clases del contenedor (p. ej. `sm:col-span-2`). */
   className?: string
+  /** La etiqueta solo para el lector (filas de una lista): sin hueco sobre el control. */
+  etiquetaOculta?: boolean
 }
 
 /** Marca de campo obligatorio: visible, pero el lector la recibe del control. */
@@ -44,11 +46,11 @@ export function MarcaObligatorio() {
 type MarcoCampoProps = CampoBase & Omit<ComponentProps<'div'>, 'id' | 'className'> & { children: ReactNode }
 
 /** Solo el marco (etiqueta, ayuda y error) alrededor de un control propio. */
-export function MarcoCampo({ id, etiqueta, ayuda, error, ayudaFija = false, obligatorio, className, children, ...props }: MarcoCampoProps) {
+export function MarcoCampo({ id, etiqueta, ayuda, error, ayudaFija = false, obligatorio, className, etiquetaOculta = false, children, ...props }: MarcoCampoProps) {
   return (
     <div data-kit="campo" className={cn('flex min-w-0 flex-col gap-1.5', className)} {...props}>
       {/* Spec 016, T10: la escala va en un span (ui/label la borraría al fusionar clases). */}
-      <Label htmlFor={id} className="leading-snug text-foreground">
+      <Label htmlFor={id} className={cn('leading-snug text-foreground', etiquetaOculta && 'sr-only')}>
         <span className="text-etiqueta">
           {etiqueta}
           {obligatorio && <MarcaObligatorio />}
@@ -148,8 +150,8 @@ function describir(id: string, error: string | undefined, ayuda: ReactNode, ayud
  * el valor es el texto tal cual, nunca un float), codigo (mono), area o seleccion.
  */
 export function Campo(props: CampoProps) {
-  const { id, etiqueta, ayuda, error, ayudaFija = false, obligatorio, className, ...resto } = props
-  const marco = { id, etiqueta, ayuda, error, ayudaFija, obligatorio, className }
+  const { id, etiqueta, ayuda, error, ayudaFija = false, obligatorio, className, etiquetaOculta, ...resto } = props
+  const marco = { id, etiqueta, ayuda, error, ayudaFija, obligatorio, className, etiquetaOculta }
   const describedBy = describir(id, error, ayuda, ayudaFija, resto['aria-describedby'])
 
   if (resto.tipo === 'seleccion') {

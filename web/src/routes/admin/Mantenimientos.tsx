@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { FotoConteo } from '@/components/app/FichaConteo'
 import { DialogoProgramar, DialogoRegistrar, Vence } from '@/components/app/Mantenimientos'
-import { Boton, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
+import { Boton, Buscador, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { normalizarBusqueda } from '@/lib/catalogo'
@@ -77,7 +77,7 @@ function Lista({ filas, pestana }: { filas: Fila[]; pestana: Pestana }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Campo id="filtro-mantenimientos" etiqueta="Buscar en esta lista" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Autoclave, Box 1…" autoComplete="off" className="w-full md:w-72" />
+      <Buscador etiqueta="Buscar en esta lista" valor={filtro} onCambio={setFiltro} placeholder="Autoclave, Box 1…" className="w-full md:w-72" />
       <Panel relleno={false} className="overflow-visible">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-separacion border-b py-2 pr-4 pl-2 md:sticky md:top-14 md:z-10 md:rounded-t-xl md:bg-card">
           <Casilla

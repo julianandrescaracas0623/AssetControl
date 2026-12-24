@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { FotoConteo } from '@/components/app/FichaConteo'
-import { Boton, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
+import { Boton, Buscador, Campo, Casilla, EncabezadoPagina, Estado, Panel, Pestanas } from '@/components/kit'
 import type { Activo } from '@/lib/activos'
 import { mensajeDeError } from '@/lib/api/cliente'
 import { useEditarActivo, vigenteDe } from '@/lib/cambiosActivo'
@@ -86,18 +86,17 @@ function Fila({
           {avance.texto}
         </p>
       ) : (
-        <div className="col-[-2/-1] flex items-start gap-separacion md:col-auto md:w-auto">
+        <div className="col-[-2/-1] flex flex-wrap items-start gap-separacion md:col-auto md:w-auto md:flex-nowrap [&>[data-slot=button]]:flex-1 md:[&>[data-slot=button]]:flex-none">
           {admiteNoAplica(falta) && (
-            <Boton variante="fantasma" className="shrink-0 px-2.5" disabled={avance?.tipo === 'guardando'} onClick={() => onGuardar(NO_APLICA)}>
+            <Boton variante="fantasma" className="shrink-0 px-2.5 md:w-36" disabled={avance?.tipo === 'guardando'} onClick={() => onGuardar(NO_APLICA)}>
               {NO_APLICA}
             </Boton>
           )}
-          <div data-celda="" className="min-w-0 flex-1 md:w-52 md:flex-none">
+          <div data-celda="" className="order-first min-w-0 basis-full md:order-none md:w-52 md:basis-auto">
             <Campo
-              // La etiqueta es solo para el lector: sin este margen el campo baja 6 px.
-              className="-mt-1.5"
+              etiquetaOculta
               id={`dato-${activo.id}`}
-              etiqueta={<span className="sr-only">{`${ROTULO[falta]} de ${nombre} ${activo.codigo}`}</span>}
+              etiqueta={`${ROTULO[falta]} de ${nombre} ${activo.codigo}`}
               {...CAMPO[falta as Escribible]}
               max={falta === 'fecha' ? hoyEnColombia() : undefined}
               value={escrito}
@@ -109,7 +108,7 @@ function Fila({
               onKeyDown={alTeclear}
             />
           </div>
-          <Boton variante="secundario" className="shrink-0" disabled={!escrito.trim()} cargando={avance?.tipo === 'guardando'} onClick={() => onGuardar(escrito)}>
+          <Boton variante="secundario" className="shrink-0 md:w-32" disabled={!escrito.trim()} cargando={avance?.tipo === 'guardando'} onClick={() => onGuardar(escrito)}>
             Guardar
           </Boton>
         </div>
@@ -187,8 +186,8 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
   return (
     <div className="flex flex-col gap-3">
       <p className="max-w-3xl text-cuerpo text-muted-foreground">{AYUDA[falta]}</p>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Campo id="filtro-completar" etiqueta="Buscar en esta lista" value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Silla, Box 1…" autoComplete="off" className="w-full md:w-72" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Buscador etiqueta="Buscar en esta lista" valor={filtro} onCambio={setFiltro} placeholder="Silla, Box 1…" className="w-full" />
         {hechos > 0 && (
           <Boton variante="secundario" icono={<RefreshCw />} cargando={actualizando} onClick={onActualizar}>
             {hechos === 1 ? 'Quitar el guardado' : `Quitar los ${formatEntero(hechos)} guardados`}
@@ -208,20 +207,21 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
             />
             {marcados.length > 0 && (
               <form
-                className="flex flex-1 items-start justify-end gap-separacion"
+                className="flex flex-1 basis-full flex-wrap items-start justify-end gap-separacion md:basis-auto md:flex-nowrap [&>[data-slot=button]]:flex-1 md:[&>[data-slot=button]]:flex-none"
                 onSubmit={(e) => {
                   e.preventDefault()
                   void aplicar(comun)
                 }}
               >
                 {admiteNoAplica(falta) && (
-                  <Boton variante="fantasma" className="shrink-0 px-2.5" disabled={aplicando} onClick={() => void aplicar(NO_APLICA)}>
+                  <Boton variante="fantasma" className="shrink-0 px-2.5 md:w-36" disabled={aplicando} onClick={() => void aplicar(NO_APLICA)}>
                     {NO_APLICA} a todos
                   </Boton>
                 )}
                 <Campo
                   id="valor-comun"
-                  etiqueta={<span className="sr-only">{`${ROTULO[falta]} para los elegidos`}</span>}
+                  etiquetaOculta
+                  etiqueta={`${ROTULO[falta]} para los elegidos`}
                   {...CAMPO[falta as Escribible]}
                   max={falta === 'fecha' ? hoyEnColombia() : undefined}
                   value={comun}
@@ -232,9 +232,9 @@ function Bandeja({ falta, activos, total, onGuardado, onActualizar, actualizando
                     setComun(e.target.value)
                     setErrorComun('')
                   }}
-                  className="-mt-1.5 md:w-52"
+                  className="order-first min-w-0 basis-full md:order-none md:w-52 md:basis-auto"
                 />
-                <Boton type="submit" cargando={aplicando} textoCargando="Guardando…" disabled={!comun.trim()} className="shrink-0">
+                <Boton type="submit" cargando={aplicando} textoCargando="Guardando…" disabled={!comun.trim()} className="shrink-0 md:w-32">
                   Poner a {formatEntero(marcados.length)}
                 </Boton>
               </form>

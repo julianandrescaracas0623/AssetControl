@@ -1,7 +1,6 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, FilterX, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, FilterX } from 'lucide-react'
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -9,6 +8,7 @@ import { formatEntero } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { Boton } from './Boton'
+import { Buscador } from './Buscador'
 import { EstadoCargando, EstadoError, EstadoVacio, type EstadoErrorProps, type EstadoVacioProps } from './Estado'
 import { ListaDatos } from './ListaDatos'
 
@@ -280,19 +280,7 @@ function Barra({ barra }: { barra: BarraTabla }) {
   return (
     <div className="flex flex-col gap-separacion border-b p-3 md:flex-row md:flex-wrap md:items-center md:px-4">
       {busqueda && (
-        <div className="relative min-w-0 md:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label={busqueda.etiqueta}
-            placeholder={busqueda.placeholder}
-            value={busqueda.valor}
-            maxLength={busqueda.maxLength ?? 120}
-            autoComplete="off"
-            onChange={(e) => busqueda.onCambio(e.target.value)}
-            className="h-control bg-card pl-9"
-          />
-        </div>
+        <Buscador etiqueta={busqueda.etiqueta} placeholder={busqueda.placeholder} valor={busqueda.valor} maxLength={busqueda.maxLength} onCambio={busqueda.onCambio} />
       )}
       {(filtros || (hayFiltros && onLimpiar)) && (
         <div className="flex flex-wrap items-center gap-separacion">
